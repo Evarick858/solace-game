@@ -1,0 +1,492 @@
+// Buildings. Planning (where, how flat) uses only the seed; the blocks are stamped later, when a chunk asks for them.
+import type { Structure, StructureKind } from './api';
+import { B, CS, H, HOME, PropType, SEA, SOLID_PROP, World, NEW_FAR, clamp, hash } from './world';
+import { NEW_KINDS, PLACES, PLACE_NAME, PLACE_R, drySide, fits, placePad } from './places';
+export { PLACE_USE } from './places';
+
+export const REGION = 88;
+export interface Pad { r: number; blend: number; /** ground height at an offset; nat = the land already there, d = distance outside r */ h(dx: number, dz: number, nat: number, d: number): number; top?(dx: number, dz: number, h: number): number }
+export interface Site { s: Structure; x: number; z: number; y: number; rot: number; pad: Pad; build(p: Stamp): void; done: Stamp | null }
+type Rect = [number, number, number, number];
+interface Part { /** index, id pairs */ cells: number[]; props: { type: PropType; x: number; y: number; z: number; rot: number; links?: [number, number, number][] }[]; /** column, new ground height: keeps water out of hulls */ dry: number[] }
+
+const C = [1, 0, -1, 0], S = [0, 1, 0, -1]; // same turning rule as Builder.add: at rot 0 a thing faces +v
+/** A brush with its own origin and quarter turn: u = right, h = height above the floor, v = towards the front. */
+export class Stamp {
+  parts = new Map<string, Part>(); spots: Structure['spots'] = []; private n = 0;
+  ox: number; oz: number; y: number; rot: number;
+  constructor(public w: World, public site: Site) { this.ox = site.x; this.oz = site.z; this.y = site.y; this.rot = site.rot; }
+  X(u: number, v: number) { return this.ox + u * C[this.rot] + v * S[this.rot]; }
+  Z(u: number, v: number) { return this.oz - u * S[this.rot] + v * C[this.rot]; }
+  /** next number of this building's own dice */
+  rnd() { return hash(this.site.x * 7 + ++this.n, this.site.z, this.w.seed + 700); }
+  int(a: number, b: number) { return a + Math.floor(this.rnd() * (b - a + 1)); }
+  /** steady noise per cell, for weathering */
+  wear(u: number, h: number, v: number) { return hash(this.X(u, v) * 3 + h * 17, this.Z(u, v) * 5 - h * 29, this.w.seed + 701); }
+  private part(x: number, z: number): Part { const k = Math.floor(x / CS) + ',' + Math.floor(z / CS); let p = this.parts.get(k); if (!p) this.parts.set(k, (p = { cells: [], props: [], dry: [] })); return p; }
+  b(u: number, h: number, v: number, id: number) {
+    const x = this.X(u, v), z = this.Z(u, v), y = this.y + h; if (y < 1 || y >= H) return;
+    this.part(x, z).cells.push((y * CS + (z - Math.floor(z / CS) * CS)) * CS + (x - Math.floor(x / CS) * CS), id);
+  }
+  fill(u0: number, h0: number, v0: number, u1: number, h1: number, v1: number, id: number | ((u: number, h: number, v: number) => number)) {
+    for (let h = h0; h <= h1; h++) for (let v = v0; v <= v1; v++) for (let u = u0; u <= u1; u++) { const q = typeof id === 'number' ? id : id(u, h, v); if (q >= 0) this.b(u, h, v, q); }
+  }
+  p(type: PropType, u: number, h: number, v: number, rot = 0, links?: [number, number, number][]) { const x = this.X(u, v), z = this.Z(u, v), l = this.part(x, z).props, i = l.findIndex(q => q.x === x && q.z === z); if (i >= 0) l.splice(i, 1); l.push({ type, x, y: this.y + h, z, rot: (rot + this.rot) & 3, links }); }
+  /** Keep a cell open for people: whatever solid thing ended up here goes. */
+  clear(u: number, v: number) { const x = this.X(u, v), z = this.Z(u, v), l = this.part(x, z).props, i = l.findIndex(q => q.x === x && q.z === z); if (i >= 0 && SOLID_PROP[l[i].type] && l[i].y === this.y) l.splice(i, 1); this.b(u, 0, v, B.air); this.b(u, 1, v, B.air); }
+  spot(type: string, u: number, h: number, v: number) { this.spots.push({ type, x: this.X(u, v) + 0.5, y: this.y + h, z: this.Z(u, v) + 0.5 }); }
+  dry(u: number, v: number, h: number) { const x = this.X(u, v), z = this.Z(u, v); this.part(x, z).dry.push((z - Math.floor(z / CS) * CS) * CS + (x - Math.floor(x / CS) * CS), this.y + h); }
+  /** Work in a turned, moved frame for a while. */
+  at(u: number, v: number, rot: number, f: () => void) { const o = [this.ox, this.oz, this.rot]; const x = this.X(u, v), z = this.Z(u, v); this.ox = x; this.oz = z; this.rot = (this.rot + rot) & 3; f(); [this.ox, this.oz, this.rot] = o; }
+  /** natural land height relative to the floor */
+  land(u: number, v: number) { return this.w.landHeight(this.X(u, v), this.Z(u, v)) - this.y; }
+}
+
+const flat = (r: number, y: number, blend = 10): Pad => ({ r, blend, h: (_x, _z, nat, d) => { const e = Math.ceil(d); return d <= 0 ? y : clamp(nat, y - e, y + e); } });
+
+/* ---------- names ---------- */
+const NAME: Partial<Record<StructureKind, string[]>> = {
+  beacon: ['Ember', 'Wren', 'Hollow', 'Maple', 'Thistle', 'Gull', 'Foxglove', 'Lantern', 'Marrow', 'Clover', 'Sorrow', 'Bramble', 'Widow', 'Honey', 'Raven', 'Cinder'],
+  village: ['Little Oxley', 'Butterwick', 'Nettlecombe', 'Dunmarrow', 'Pebble End', 'Lower Snoring', 'Applegarth', 'Tansy Hollow', 'Crumbleford', 'Mossbeck', 'Goosegreen', 'Hobbleton'],
+  camp: ['Cutpurse Camp', 'Rattlebone Camp', 'Sour Ale Camp', 'Three-Finger Camp', 'Mudboot Camp'],
+  ruin: ['Ruins of Elennar', 'The Broken Choir', 'Moonfall Arches', 'Ruins of Ithil Vey', 'The Quiet Court'],
+  greattree: ['Grandmother Oak', 'The Listening Tree', 'Old Hush', 'The Hundred Rings'],
+  cavemouth: ['Drip Hole', 'The Yawning Door', 'Grumblecave', 'Glimmer Deep', 'Badger\'s Regret'],
+  ...PLACE_NAME,
+};
+const TAIL = [' Beacon', ' Hill Beacon', ' Watch', ' Light'];
+
+/* ---------- planning ---------- */
+const LAND: { kind: StructureKind; name: string; near: number; far: number; r: number; tier: number }[] = [
+  { kind: 'keep', name: 'Hollow Keep', near: 152, far: 188, r: 27, tier: 3 }, { kind: 'galleon', name: 'Drowned Galleon', near: 234, far: 286, r: 30, tier: 4 }, { kind: 'nest', name: 'Dragon Nest', near: 334, far: 396, r: 34, tier: 5 },
+];
+const RADIUS: Record<string, number> = { beacon: 8, village: 21, camp: 9, ruin: 10, greattree: 11, cavemouth: 10, ...PLACE_R };
+
+export class Planner {
+  private regions = new Map<string, Site[]>(); private big: Site[] | null = null; private nearKey = ''; private nearVal: Site[] = [];
+  constructor(private w: World) {}
+
+  private rough(x: number, z: number, r: number): [number, number, number] { // mean height, unevenness, wet share
+    let sum = 0, lo = 99, hi = 0, wet = 0;
+    for (let k = 0; k < 9; k++) { const q = k ? r * 0.9 : 0, h = this.w.genHeight(Math.round(x + Math.cos(k * 0.785) * q), Math.round(z + Math.sin(k * 0.785) * q)); sum += h; lo = Math.min(lo, h); hi = Math.max(hi, h); if (h <= SEA) wet++; }
+    return [Math.round(sum / 9), hi - lo, wet / 9];
+  }
+
+  private make(kind: StructureKind, x: number, z: number, id: string, o: { name?: string; y?: number; rot?: number; r?: number; tier?: number; deep?: [number, number] } = {}): Site {
+    const w = this.w, sp = w.findSpawn(), q = hash(x, z, w.seed + 801), list = NAME[kind], r = o.r ?? RADIUS[kind], y = o.y ?? clamp(this.rough(x, z, r)[0], SEA + 1, 32), rot = o.rot ?? Math.floor(hash(x, z, w.seed + 802) * 4);
+    const name = o.name ?? (list ? list[Math.floor(q * list.length)] + (kind === 'beacon' ? TAIL[Math.floor(q * 997) % TAIL.length] : '') : kind);
+    const top = kind === 'beacon' ? 3 : 0;
+    const s: Structure = { id, kind, name, x: x + 0.5, y: y + top, z: z + 0.5, r, biome: w.biome(x, z), tier: o.tier ?? clamp(1 + Math.floor(Math.hypot(x - sp[0], z - sp[2]) / 85), 1, 5), spots: [] };
+    const site: Site = { s, x, z, y, rot, pad: flat(r, y), build: () => {}, done: null };
+    // spots come with the blocks, so asking for far away names and places stays cheap
+    Object.defineProperty(s, 'spots', { enumerable: true, get: () => this.stamp(site).spots });
+    site.build = kind === 'cavemouth' ? p => cavemouth(p, ...o.deep!) : BUILD[kind] ?? camp;
+    if (kind === 'nest') site.pad = nestPad(w, site); else if (kind === 'galleon') site.pad = bayPad(w, site); else if (kind === 'cavemouth') site.pad = moundPad(site);
+    else if (PLACES[kind]) { site.build = PLACES[kind]!; site.pad = placePad(w, site); }
+    else if (kind === 'greattree') site.pad.top = (dx, dz) => (dx * dx + dz * dz < 121 && hash(x + dx, z + dz, 811) < 0.8 ? B.forest : 0);
+    return site;
+  }
+
+  /** The hand-placed part: home beacon, first village and the three great places. */
+  private globals(): Site[] {
+    if (this.big) return this.big;
+    const w = this.w, [sx, , sz] = w.findSpawn(), out: Site[] = []; let best: [number, number, number] = [HOME + 23, HOME, 1e9], turn = hash(1, 2, w.seed + 820) * 6.283;
+    for (let k = 0; k < 24; k++) for (const d of [21, 23.5, 26]) { const a = turn + k / 24 * 6.283, x = Math.round(sx - 0.5 + Math.cos(a) * d), z = Math.round(sz - 0.5 + Math.sin(a) * d); if (Math.min(x, z) < 10 || Math.max(x, z) > 77) continue; const [m, u, wet] = this.rough(x, z, 9), c = u + wet * 50 - m * 0.3 + hash(k, 1, w.seed); if (c < best[2]) best = [x, z, c]; }
+    const [bx, bz] = best; out.push(this.make('beacon', bx, bz, 'beacon:0,0', { name: 'Firstlight Beacon' })); best = [bx, bz + 40, 1e9];
+    for (let k = 0; k < 32; k++) for (const d of [35, 39, 43]) { const a = turn + k / 32 * 6.283, x = Math.round(bx + Math.cos(a) * d), z = Math.round(bz + Math.sin(a) * d); if (Math.hypot(x - sx, z - sz) < 26) continue; const [m, u, wet] = this.rough(x, z, 21), c = u + wet * 60 - m * 0.2 + Math.hypot(x - HOME, z - HOME) * 0.12; if (c < best[2]) best = [x, z, c]; }
+    out.push(this.make('village', best[0], best[1], 'village:0,0', { name: 'Little Oxley', tier: 1 }));
+    turn = hash(3, 4, w.seed + 821) * 6.283;
+    LAND.forEach((L, i) => {
+      let b: [number, number, number] = [0, 0, 1e9];
+      for (let k = 0; k < 40; k++) {
+        const a = turn + hash(k, i, w.seed + 822) * 6.283, d = L.near + hash(k, i, w.seed + 823) * (L.far - L.near), x = Math.round(sx + Math.cos(a) * d), z = Math.round(sz + Math.sin(a) * d);
+        let far = 1e9; for (const o of out) far = Math.min(far, Math.hypot(o.x - x, o.z - z)); if (far < 130) continue;
+        const [m, u, wet] = this.rough(x, z, L.r), ex = Math.abs(((x % REGION) + REGION) % REGION - 44), ez = Math.abs(((z % REGION) + REGION) % REGION - 44);
+        const c = (L.kind === 'galleon' ? Math.abs(m - SEA) * 2 - Math.min(wet, 0.55) * 26 : u * 0.6 + wet * 22 + Math.abs(m - SEA - (L.kind === 'nest' ? 6 : 4))) + (ex + ez) * 0.04; // a middle spot leaves the region room for its beacon
+        if (c < b[2]) b = [x, z, c];
+      }
+      const m = this.rough(b[0], b[1], L.r)[0];
+      let rot = Math.floor(hash(i, 9, w.seed) * 4);
+      if (L.kind === 'galleon') { let lo = 99; for (let k = 0; k < 4; k++) { let h = 0; for (let q = -12; q <= 12; q += 6) h += Math.min(SEA + 3, w.genHeight(b[0] + q * C[k] - 22 * S[k], b[1] - q * S[k] - 22 * C[k])); if (h / 5 < lo) { lo = h / 5; rot = k; } } } // the ship lies on the wettest side
+      out.push(this.make(L.kind, b[0], b[1], L.kind, { name: L.name, tier: L.tier, r: L.r, rot, y: L.kind === 'galleon' ? SEA + 1 : clamp(m, SEA + 2, SEA + 12) }));
+    });
+    return (this.big = out);
+  }
+
+  private region(rx: number, rz: number): Site[] {
+    const k = rx + ',' + rz; let l = this.regions.get(k); if (l) return l;
+    const w = this.w, big = this.globals(), X = rx * REGION, Z = rz * REGION, home = rx === 0 && rz === 0, ring = Math.max(Math.abs(rx), Math.abs(rz)) === 1; let n = 0;
+    const rnd = () => hash(rx * 101 + ++n, rz * 7, w.seed + 830);
+    l = big.filter(b => Math.floor(b.x / REGION) === rx && Math.floor(b.z / REGION) === rz); this.regions.set(k, l);
+    const free = (x: number, z: number, r: number) => { let m = Math.hypot(x - HOME, z - HOME) - 16 - r; for (const o of big) m = Math.min(m, Math.hypot(o.x - x, o.z - z) - o.pad.r - r); for (const o of l!) m = Math.min(m, Math.hypot(o.x - x, o.z - z) - o.pad.r - r); return m; };
+    const place = (kind: StructureKind, tries: number, must = false) => {
+      const r = RADIUS[kind], edge = r + 3; let best: [number, number, number] | null = null;
+      for (let q = 0; q < tries; q++) {
+        const x = X + edge + Math.floor(rnd() * (REGION - 2 * edge)), z = Z + edge + Math.floor(rnd() * (REGION - 2 * edge)), gap = free(x, z, r); if (gap < 5 && !must) continue;
+        const [m, u, wet] = this.rough(x, z, r), b = w.baseBiome(x, z); let c = u * (kind === 'beacon' ? 0.7 : 1) + wet * 30 + (gap < 5 ? (5 - gap) * 50 : 0) + Math.max(0, m - SEA - 14);
+        if (kind === 'greattree') c += (b === 'desert' || b === 'snow' ? 40 : 0) + Math.max(0, SEA + 3 - m) * 4;
+        if (!best || c < best[2]) best = [x, z, c];
+      }
+      if (best && (must || best[2] < (kind === 'village' ? 15 : 13))) l!.push(this.make(kind, best[0], best[1], `${kind}:${rx},${rz}`));
+    };
+    if (!home) place('beacon', 40, true);
+    if (!home && !l.some(s => s.pad.r > 25)) { if (rnd() < 0.36) place('village', 24); }
+    const tree = hash(5, 5, w.seed) < 0.5 ? 1 : -1; // one great tree always stands next door
+    if (rnd() < 0.14 || (rx === tree && rz === 0)) place('greattree', 40);
+    if (rnd() < 0.8 || home) this.dig(l, X, Z, rx, rz, rnd, free);
+    if (rnd() < (ring ? 0.7 : 0.5)) place('ruin', 14);
+    if (!home && rnd() < 0.55) place('camp', 14);
+    this.fresh(l, X, Z, rx, rz);
+    return l;
+  }
+
+  /** The places of 4.0: chosen after everything else, with dice of their own, so nothing older ever moves. At most two per region. */
+  private fresh(l: Site[], X: number, Z: number, rx: number, rz: number) {
+    const w = this.w, big = this.globals(), old = l.length, dice = (a: number, b: number) => hash(rx * 131 + a, rz * 17 + b, w.seed + 870), last = w.gen === 1 ? NEW_FAR + 30 : 108; // far enough that not even their slopes touch the land around home
+    if (Math.hypot(X + 44 - HOME, Z + 44 - HOME) + 62 < last) return;
+    // kinds are dealt like cards to every 4 x 3 regions, so none of them stays away for long
+    const bx = Math.floor(rx / 4), bz = Math.floor(rz / 3), seat = rx - bx * 4 + (rz - bz * 3) * 4, deck = NEW_KINDS.map((k, i) => [hash(bx * 37 + i, bz * 53, w.seed + 871), k] as const).sort((a, b) => a[0] - b[0]), dealt = [deck[seat][1], deck[(seat + 5) % 12][1]];
+    for (let turn = 0; turn < 2; turn++) {
+      if (turn && dice(9, 1) > 0.5) break; let best: [number, number, StructureKind, number] | null = null;
+      for (let q = 0; q < 30; q++) {
+        const x = X + 16 + Math.floor(dice(q, 2 + turn) * (REGION - 32)), z = Z + 16 + Math.floor(dice(q, 5 + turn) * (REGION - 32)); if (Math.hypot(x - HOME, z - HOME) < last) continue;
+        let gap = 99; for (const o of big) gap = Math.min(gap, Math.hypot(o.x - x, o.z - z) - o.pad.r); l.forEach((o, i) => { gap = Math.min(gap, Math.hypot(o.x - x, o.z - z) - o.pad.r - (o.s.kind === 'cavemouth' ? 7 : i < old ? 0 : 6)); }); if (gap < 14) continue; // a cave's way down reaches behind its door
+        const [m, u, wet] = this.rough(x, z, 11), b = w.biome(x, z);
+        NEW_KINDS.forEach((k, i) => { if (gap < PLACE_R[k]! + 6 || x < X + PLACE_R[k]! + 4 || z < Z + PLACE_R[k]! + 4 || x > X + REGION - PLACE_R[k]! - 5 || z > Z + REGION - PLACE_R[k]! - 5 || l.some(o => o.s.kind === k)) return; const f = fits(k, b, m, u, wet), c = f + (f > -20 ? dice(i, 8 + turn) * 5 + (k === dealt[turn] ? 8 : 0) : 0); if (f > -20 && c > 4 && (!best || c > best[3])) best = [x, z, k, c]; });
+      }
+      if (!best) continue; const [x, z, kind] = best as [number, number, StructureKind, number], [m] = this.rough(x, z, 11), r = PLACE_R[kind]!;
+      l.push(this.make(kind, x, z, `${kind}:${rx},${rz}`, { y: ['hotspring', 'oasis', 'stilts', 'wreck'].includes(kind) ? SEA + 1 : clamp(m + (kind === 'observatory' ? 1 : 0), SEA + 1, kind === 'observatory' ? 29 : 27), rot: drySide(w, x, z, r, kind === 'stilts' || kind === 'wreck') }));
+    }
+  }
+
+  /** Look for a deep cave big enough to be worth a door, and a straight way down to it. */
+  private dig(l: Site[], X: number, Z: number, rx: number, rz: number, rnd: () => number, free: (x: number, z: number, r: number) => number) {
+    const w = this.w;
+    for (let q = 0, looked = 0; q < 90 && looked < 5; q++) {
+      const px = X + 14 + Math.floor(rnd() * (REGION - 28)), pz = Z + 14 + Math.floor(rnd() * (REGION - 28)), c = w.cave(px, pz, w.genHeight(px, pz)); if (!c) continue;
+      const f = c & 255;
+      for (let rot = 0; rot < 4; rot++) {
+        const ex = (len: number) => px + S[rot] * len, ez = (len: number) => pz + C[rot] * len;
+        for (let len = 5; len < 15; len++) {
+          const x = ex(len), z = ez(len), g = w.genHeight(x, z); if (g <= SEA || g - f + 1 !== len) continue;
+          if (x < X + 13 || z < Z + 13 || x > X + REGION - 14 || z > Z + REGION - 14 || free(x, z, 10) < 4 || w.genHeight(x + S[rot] * 4, z + C[rot] * 4) <= SEA || Math.abs(w.genHeight(x + S[rot] * 5, z + C[rot] * 5) - g) > 3) continue;
+          let roofed = true; // the way down must stay under solid ground
+          for (let i = 2; i <= len + 2 && roofed; i++) for (const u of [-2, 0, 2]) { const h = w.genHeight(x - S[rot] * i + u * C[rot], z - C[rot] * i - u * S[rot]); if (h <= SEA || (i > 7 && h < g - Math.min(i, len - 1) + 6)) roofed = false; }
+          if (!roofed) continue;
+          looked++; if (this.room(px, pz) < 160) break;
+          l.push(this.make('cavemouth', x, z, `cavemouth:${rx},${rz}`, { rot, y: g, deep: [f - g, len] })); return;
+        }
+      }
+    }
+  }
+  private room(x: number, z: number): number { // walkable cave cells reachable from here, counted up to 160
+    const w = this.w, seen = new Set<number>([0]), list: [number, number, number][] = [[x, z, w.cave(x, z, w.genHeight(x, z)) & 255]];
+    for (let i = 0; i < list.length && list.length < 160; i++) for (let k = 0; k < 4; k++) {
+      const a = list[i][0] + C[k], b = list[i][1] + S[k], key = (a - x) * 1000 + (b - z); if (seen.has(key)) continue; seen.add(key);
+      const c = w.cave(a, b, w.genHeight(a, b)); if (c && Math.abs((c & 255) - list[i][2]) < 2) list.push([a, b, c & 255]);
+    }
+    return list.length;
+  }
+
+  /** Everything that shapes the ground inside a rectangle of cells. */
+  near(x0: number, z0: number, x1: number, z1: number): Site[] {
+    const M = 46, a = Math.floor((x0 - M) / REGION), b = Math.floor((x1 + M) / REGION), c = Math.floor((z0 - M) / REGION), d = Math.floor((z1 + M) / REGION), out: Site[] = [];
+    const key = a + ',' + b + ',' + c + ',' + d; if (key !== this.nearKey) { const all: Site[] = []; for (let r = c; r <= d; r++) for (let q = a; q <= b; q++) all.push(...this.region(q, r)); this.nearKey = key; this.nearVal = all; }
+    for (const s of this.nearVal) { const R = s.pad.r + s.pad.blend + 1, dx = Math.max(x0 - s.x, 0, s.x - x1), dz = Math.max(z0 - s.z, 0, s.z - z1); if (dx * dx + dz * dz <= R * R) out.push(s); }
+    return out;
+  }
+  stamp(s: Site): Stamp { if (!s.done) { s.done = new Stamp(this.w, s); s.build(s.done); } return s.done; }
+  around(x: number, z: number, radius: number): Structure[] {
+    const R = radius + 35, out: [number, Structure][] = [];
+    for (let r = Math.floor((z - R) / REGION); r <= Math.floor((z + R) / REGION); r++) for (let q = Math.floor((x - R) / REGION); q <= Math.floor((x + R) / REGION); q++) for (const { s } of this.region(q, r)) { const d = Math.hypot(s.x - x, s.z - z); if (d <= radius + s.r) out.push([d, s]); }
+    return out.sort((a, b) => a[0] - b[0]).map(o => o[1]);
+  }
+  beacon(x: number, z: number): Structure { return this.region(Math.floor(x / REGION), Math.floor(z / REGION)).find(s => s.s.kind === 'beacon')!.s; }
+  landmarks(): Structure[] { return this.globals().filter(s => s.pad.r > 25).map(s => s.s); }
+}
+
+/* ---------- shaped ground ---------- */
+const local = (s: Site, dx: number, dz: number): [number, number] => [dx * C[s.rot] - dz * S[s.rot], dx * S[s.rot] + dz * C[s.rot]];
+
+/** Volcano: gentle outer slope, jagged rim, sheer inner wall, flat floor, and one canyon in from the front. */
+function nestPad(w: World, s: Site): Pad {
+  const R = 34, y = s.y;
+  const h = (dx: number, dz: number, nat: number, d: number) => {
+    if (d > 0) { const e = Math.ceil(d); return clamp(nat, y - e, y + e); }
+    const [u, v] = local(s, dx, dz), q = Math.hypot(u, v); if (q <= 12.5 || (v > 0 && Math.abs(u) <= 2)) return y;
+    const jag = hash(s.x + dx, s.z + dz, w.seed + 840) * 2.4;
+    if (q < 15) return y + (q - 12.5) * 3.4; if (q < 18) return y + 9 + jag; return y + 10 - (q - 18) * (10 / 16);
+  };
+  const top = (dx: number, dz: number, g: number) => {
+    const [u, v] = local(s, dx, dz), q = Math.hypot(u, v), n = w.noise((s.x + dx) * 0.11, (s.z + dz) * 0.11, 841), e = hash(s.x + dx, s.z + dz, 842);
+    if (q > 34 + n * 14 + e * 3) return 0;
+    if (g === y && q > 11.2 && q <= 12.5 && !(v > 0 && Math.abs(u) < 5)) return B.lava; // moat of fire under the wall
+    if (q > 14 && Math.abs(n) < 0.035 && !(v > 0 && Math.abs(u) < 5) && q < 33) return B.lava; // streams down the outside
+    return e < 0.07 && q > 12 ? B.obsidian : B.basalt;
+  };
+  return { r: R, blend: 10, h, top };
+}
+/** Beach in front, a round bay dug out behind for the ship. */
+function bayPad(w: World, s: Site): Pad {
+  const y = s.y, R = 30;
+  return {
+    r: R, blend: 14,
+    h: (dx, dz, nat, d) => {
+      const [u, v] = local(s, dx, dz), e = Math.max(0, Math.ceil(d)), k = Math.abs(u) - 17, line = -12 + (k > 0 ? k * 0.5 + w.noise((s.x + dx) * 0.13, (s.z + dz) * 0.13, 846) * Math.min(5, k) : 0);
+      if (v >= line) return clamp(nat, y - e, y + e);
+      const q = Math.hypot(u, v + 21) - 24; return Math.min(nat, q < 0 ? Math.max(SEA - 3, SEA - 1 + Math.ceil(q / 1.5)) : SEA + Math.floor(q));
+    },
+    top: (dx, dz) => (Math.hypot(dx, dz) < R + 1 + w.noise((s.x + dx) * 0.12, (s.z + dz) * 0.12, 843) * 6 ? B.sand : 0),
+  };
+}
+/** A rocky hump behind the doorway, level ground before it. */
+function moundPad(s: Site): Pad {
+  const y = s.y, hump = (u: number, v: number) => y + 6 - Math.max(0, Math.hypot(u, v + 4) - 3.4) * 1.05 + (hash(s.x + u, s.z + v, 844) < 0.25 ? 1 : 0);
+  return {
+    r: 10, blend: 0,
+    h: (dx, dz, nat) => { const [u, v] = local(s, dx, dz); if (v <= 0) return Math.max(nat, Math.floor(hump(u, v))); const e = Math.max(Math.abs(u) - 4, v - 3, 0); return clamp(nat, y - e, y + e); },
+    top: (dx, dz, g) => { const [u, v] = local(s, dx, dz); return v <= 0 && g > y + 1 && Math.hypot(u, v + 4) < 8 ? (hash(s.x + dx, s.z + dz, 845) < 0.25 ? B.mossy_brick : B.stone) : 0; },
+  };
+}
+
+/* ---------- the buildings ---------- */
+const old = (p: Stamp, moss = 0.35) => (u: number, h: number, v: number) => (p.wear(u, h, v) < moss ? B.mossy_brick : B.stone_brick);
+
+function beacon(p: Stamp) {
+  const br = old(p), oct = (u: number, v: number) => Math.max(Math.abs(u), Math.abs(v), (Math.abs(u) + Math.abs(v)) * 0.72);
+  for (let v = -7; v <= 7; v++) for (let u = -7; u <= 7; u++) {
+    const o = oct(u, v), stair = Math.min(Math.abs(u), Math.abs(v)) <= 1;
+    if (o <= 7 && o > 6 && (stair || p.wear(u, 0, v) < 0.6)) p.b(u, -1, v, stair ? B.paver : br(u, -1, v));
+    for (let k = 0; k < 3; k++) if (o <= 6 - k * 1.5) p.b(u, k, v, stair && o > 1 ? (k & 1 ? B.slate : B.marble) : k === 2 && o > 2 ? B.paver : br(u, k, v));
+  }
+  for (const [a, b] of [[4, 4], [-4, 4], [4, -4], [-4, -4]]) { const t = p.int(2, 5); for (let k = 0; k < t; k++) { const o = k > 1 ? Math.sign(a) : 0, q = k > 1 ? Math.sign(b) : 0; p.b(a + o, k, b + q, k === t - 1 && t > 3 ? B.slate : k === 2 ? B.marble : br(a, k, b)); if (k === 2) p.b(a, k, b, B.stone_brick); } } // tusks of stone, leaning away from the light
+  p.p('beacon', 0, 3, 0); p.p('sign', 2, 0, 7); p.spot('sign', 2, 0, 7);
+  p.spot('npc', -2, 0, 7); for (const [a, b] of [[7, 5], [-7, 5], [0, -7]]) p.spot('enemy', a, 0, b);
+}
+
+/* ---------- the lantern-keepers' village ---------- */
+interface Style { wall: number; base: number; roof: number; band: number; swirl?: boolean }
+/** How high a swept roof stands above its eaves, by the distance in from its rim: shallow at the skirt, steep towards the tip. */
+const SWEEP = [0.95, 1.85, 2.55, 3.25, 3.95, 4.6, 5.3];
+const lift = (t: number) => { let k = 0; while (k < SWEEP.length && t >= SWEEP[k]) k++; return k; };
+/** A hollow roof over any round-ish plan. rho = distance from the middle in the plan's own measure, R = its rim. */
+function sweep(p: Stamp, rho: (u: number, v: number) => number, R: number, h0: number, st: Style, reach: number, up = lift) {
+  const top = (u: number, v: number) => { const t = R - rho(u, v); return t < 0 ? -1 : h0 + up(t); };
+  for (let v = -reach; v <= reach; v++) for (let u = -reach; u <= reach; u++) {
+    const t = top(u, v); if (t < 0) continue; let lo = t; for (let k = 0; k < 4; k++) { const n = top(u + C[k], v + S[k]); if (n >= 0) lo = Math.min(lo, n + 1); }
+    for (let h = lo; h <= t; h++) p.b(u, h, v, (st.swirl ? Math.floor((Math.atan2(v, u) / 6.283 + 1) * 6 + (h - h0) * 0.55) % 2 === 0 : (h - h0) % 3 === 1) ? st.band : st.roof);
+  }
+  return top;
+}
+/** Round (or drop-shaped) walls on a ring of stone. gap = half width of the way in at the front. */
+function walls(p: Stamp, rho: (u: number, v: number) => number, R: number, st: Style, reach: number, front: number, gap: number, win: [number, number][], tall = 3) {
+  const inn = (u: number, v: number) => rho(u, v) <= R;
+  for (let v = -reach; v <= reach; v++) for (let u = -reach; u <= reach; u++) {
+    if (!inn(u, v)) continue; const edge = !inn(u + 1, v) || !inn(u - 1, v) || !inn(u, v + 1) || !inn(u, v - 1); p.b(u, -1, v, edge ? B.stone_brick : (u * u + v * v) % 5 === 0 ? B.timber : B.plank); if (!edge) { for (let h = 0; h < tall + 1; h++) p.b(u, h, v, B.air); continue; }
+    const door = v === front && Math.abs(u) <= gap, post = v === front && Math.abs(u) === gap + 1, w = win.some(q => q[0] === u && q[1] === v);
+    for (let h = 0; h < tall; h++) p.b(u, h, v, door ? (h < (gap ? 3 : 2) ? B.air : B.timber) : post ? B.timber : h === 0 ? st.base : w && h === 1 ? (st.swirl ? B.stained_glass : B.glass) : st.wall);
+  }
+}
+const ring = (u: number, v: number) => Math.hypot(u, v);
+/** The plan of a drop of water: round in front, drawn out to a tail behind. */
+const drop = (u: number, v: number) => (v >= 0 ? Math.hypot(u, v) : Math.hypot(u * (1 - v / 16), v * 0.55));
+/** A flue that has settled over the years. */
+function chimney(p: Stamp, u: number, v: number, s: number, top: number) { p.fill(u, 0, v, u, top - 3, v, B.stone_brick); p.fill(u + s, top - 3, v, u + s, top - 1, v, B.stone_brick); p.b(u + s, top, v, B.slate); }
+
+type House = 'kitchen' | 'forge' | 'hall' | 'home';
+/** All face +v. The middle stays free for sleepers, the way from door to middle too. */
+function house(p: Stamp, kind: House, st: Style, k: number) {
+  if (kind === 'hall') { // the long hall, tail to the wind
+    walls(p, drop, 4.4, st, 9, 4, 1, [[4, 1], [-4, 1], [4, -1], [-4, -1], [3, -3], [-3, -3], [2, -5], [-2, -5]]); sweep(p, drop, 5.5, 3, st, 10); p.p('finial', 0, 10, 0);
+    for (const s of [-1, 1]) { p.p('bench', s * 3, 0, 1, s > 0 ? 3 : 1); p.p('shelf', s * 3, 0, -1, s > 0 ? 3 : 1); p.p('banner', s * 3, 0, 5); p.p('niche', s * 2, 0, 5); } p.p('roundtable', 1, 0, -3); p.p('stool', -1, 0, -3); p.p('bed', 1, 0, -5); p.p('table', -1, 0, -5); p.p('lantern', 0, 0, -6); p.p('chest', 0, 0, -4); p.p('rug', 0, 0, 2); p.spot('chest', 0, 0, -4);
+    p.spot('door', 0, 0, 4); p.spot('npc', 1, 0, 6); p.spot('home', 0, 0, 0); return;
+  }
+  const f = kind === 'forge';
+  walls(p, ring, 3.4, st, 4, 3, f ? 1 : 0, f ? [[3, 0], [-3, 0]] : [[3, 0], [-3, 0], [2, -2], [-2, -2], [2, 2], [-2, 2]]); sweep(p, ring, 4.45, 3, st, 5); p.p('finial', 0, 9, 0);
+  if (kind !== 'home') chimney(p, 0, -4, k & 1 ? 1 : -1, f ? 9 : 8);
+  if (f) { p.p('forge', 0, 0, -2); p.p('bed', -2, 0, 0, 1); p.p('barrel', 2, 0, -1); p.p('crate', 2, 0, 0); p.p('lantern', -1, 0, -2); p.p('barrel', 4, 0, 3); p.p('crate', -3, 0, 4); p.p('niche', 2, 0, 3); p.p('niche', -2, 0, 3); }
+  else if (kind === 'kitchen') { p.p('oven', 0, 0, -2); p.p('potrack', -1, 0, -2); p.p('table', 2, 0, 0, 3); p.p('bed', -2, 0, 0, 1); p.p('lantern', 1, 0, -2); p.p('crate', 2, 0, 1); p.p('barrel', 2, 0, -1); p.p('shelf', -2, 0, -1, 1); p.p('awning', 0, 0, 4); p.p('campfire', 4, 0, 4); p.p('stool', 5, 0, 5); p.p('haystack', -4, 0, 3); }
+  else { p.p('bed', k & 1 ? -1 : 1, 0, -2); p.p('shelf', 0, 0, -2); p.p('lantern', k & 1 ? 1 : -1, 0, -2); p.p('table', 2, 0, k & 1 ? 0 : -1, 3); p.p('chair', 2, 0, 1, 3); p.p(k % 3 ? 'barrel' : 'crate', -2, 0, 1); p.p(k % 3 === 1 ? 'easel' : k % 3 ? 'roundtable' : 'planter', -2, 0, 0, 1); p.p('rug', 0, 0, 1); p.p('awning', 0, 0, 4); p.p(k & 1 ? 'windchime' : 'planter', 3, 0, 4); p.p('flowerpot', -2, 0, 4); }
+  p.spot('door', 0, 0, 3); p.spot('npc', 1, 0, 5); p.spot('home', 0, 0, 0);
+}
+
+/** Plan of a village: one plaza with a lantern tree, everything else in a ring of sectors around it. */
+function village(p: Stamp) {
+  const b = p.site.s.biome, hot = b === 'desert', cold = b === 'snow', way = p.rnd() < 0.5 ? 1 : -1, turn = p.int(0, 3) * 90 + p.int(-7, 7), lane = new Set<string>(), solid: [number, number, number][] = [];
+  const S2 = (wall: number, base: number, roof: number, band: number, swirl = false): Style => ({ wall, base, roof, band, swirl });
+  const looks: Style[] = hot ? [S2(B.plaster_cream, B.stone_brick, B.roof_amber, B.wool), S2(B.stone_brick, B.slate, B.roof_red, B.roof_amber), S2(B.plaster_rose, B.stone_brick, B.roof_teal, B.wool, true), S2(B.plaster_cream, B.stone_brick, B.thatch, B.roof_red), S2(B.plaster_rose, B.stone_brick, B.roof_amber, B.roof_teal)]
+    : cold ? [S2(B.plaster_cream, B.slate, B.roof_red, B.wool), S2(B.stone_brick, B.slate, B.roof_blue, B.roof_teal), S2(B.plaster_sky, B.slate, B.roof_plum, B.wool, true), S2(B.plaster_sky, B.slate, B.roof_blue, B.wool), S2(B.plaster_rose, B.slate, B.roof_teal, B.wool)]
+      : [S2(B.plaster_cream, B.stone_brick, B.thatch, B.roof_red), S2(B.stone_brick, B.slate, B.roof_blue, B.roof_teal), S2(B.plaster_sky, B.stone_brick, B.roof_teal, B.wool, true), S2(B.plaster_rose, B.stone_brick, B.roof_plum, B.wool), S2(B.plaster_sage, B.stone_brick, B.roof_red, B.roof_amber)];
+  // who sits where: sector width in degrees and distance from the middle
+  const plan: [string, number, number][] = [['hall', 48, 11.5], ['home', 42, 13.5], ['garden', 38, 13.5], ['kitchen', 42, 13.2], ['market', 40, 10.5], ['forge', 42, 13.4], ['mill', 28, 15.5], ['home2', 42, 13.5], ['deck', 36, 12.8]];
+  const at = new Map<string, [number, number, number]>(); let deg = turn - 24 * way; for (const [k, w, d] of plan) { const a = (deg + w / 2 * way) * Math.PI / 180; deg += w * way; const u = Math.round(Math.cos(a) * d), v = Math.round(Math.sin(a) * d); at.set(k, [u, v, Math.abs(u) > Math.abs(v) ? (u > 0 ? 3 : 1) : v > 0 ? 2 : 0]); }
+  // the plaza: a swirl of pale stone around a round of soft ground
+  for (let v = -6; v <= 6; v++) for (let u = -6; u <= 6; u++) { const d = Math.hypot(u, v); if (d > 5.5) continue; const a = Math.atan2(v, u) / 6.283 + 1, arm = (a * 5 + d * 0.16) % 1; p.b(u, -1, v, d > 4.8 ? B.stone_brick : arm < 0.24 ? B.marble : arm < 0.3 ? B.stone_brick : B.paver); if (d < 2.3) p.b(u, -1, v, hot ? B.sand : cold ? B.snow : B.petal_grass); }
+  // stepping stones wander from a door to the plaza
+  const steps = (u: number, v: number, f: number, off: number) => { const x0 = u + S[f] * off, z0 = v + C[f] * off, d = Math.hypot(x0, z0) || 1, bow = (p.rnd() - 0.5) * 7, cx = x0 * 0.55 + S[f] * 2 - z0 / d * bow, cz = z0 * 0.55 + C[f] * 2 + x0 / d * bow; for (let k = 0; k <= 26; k++) { const t = k / 26, q = 1 - t, x = Math.round(q * q * x0 + 2 * q * t * cx), z = Math.round(q * q * z0 + 2 * q * t * cz); if (Math.hypot(x, z) < 5.6) break; const key = x + ',' + z; if (lane.has(key)) continue; lane.add(key); if (!solid.some(s => Math.hypot(s[0] - x, s[1] - z) < s[2])) p.b(x, -1, z, B.path); } };
+  const kinds: [string, House][] = [['kitchen', 'kitchen'], ['forge', 'forge'], ['hall', 'hall'], ['home', 'home'], ['home2', 'home']]; for (const [k] of kinds) { const q = at.get(k)!; solid.push([q[0], q[1], k === 'hall' ? 4.6 : 3.7]); }
+  kinds.forEach(([key, kind], i) => { const [u, v, f] = at.get(key)!; p.at(u, v, f, () => house(p, kind, looks[i % looks.length], i + Math.abs(p.site.x))); steps(u, v, f, kind === 'hall' ? 5 : 4); lane.add(u + S[f] * 5 + ',' + (v + C[f] * 5)); });
+  { // market: a crescent counter under a cloth shell
+    const [u, v, f] = at.get('market')!; solid.push([u, v, 3.4]); p.at(u, v, f, () => {
+      for (let a = -3; a <= 3; a++) for (let c = -2; c <= 2; c++) if (Math.hypot(a, c * 1.3) < 3.5) p.b(a, -1, c, B.plank);
+      for (const [a, c] of [[-1, 1], [0, 1], [1, 1], [-2, 0], [2, 0]]) p.b(a, 0, c, a & 1 ? B.timber : B.plank); for (const a of [-3, 3]) p.fill(a, 0, -1, a, 2, -1, B.timber); for (const a of [-2, 2]) p.fill(a, 0, 1, a, 2, 1, B.timber);
+      const top = (a: number, c: number) => { const t = 4.4 - Math.hypot(a, c * 1.45); return t < 0 ? -1 : 3 + Math.min(2, Math.floor(t * 0.62)); }; for (let c = -3; c <= 3; c++) for (let a = -4; a <= 4; a++) { const t = top(a, c); if (t > 0) p.b(a, t, c, a & 1 ? (hot ? B.roof_teal : B.roof_amber) : B.wool); }
+      p.p('crate', -1, 1, 1); p.p('barrel', 1, 1, 1); p.p('flowerpot', 2, 1, 0); p.p('crate', 1, 0, -1); p.p('barrel', -2, 0, -1); p.p('lantern', 4, 0, 2); p.spot('npc', 0, 0, -1); p.spot('stall', 0, 0, 3); });
+    steps(u, v, f, 3);
+  }
+  { // ring garden: a walk between a curved field and a terraced mound, hedge outside
+    const [u, v, f] = at.get('garden')!; solid.push([u, v, 4.6]); p.at(u, v, f, () => {
+      for (let c = -5; c <= 5; c++) for (let a = -5; a <= 5; a++) { const d = Math.hypot(a, c), gate = a === 0 && c > 0; if (d > 4.5) continue; if (gate && d > 1.4) { p.b(a, -1, c, B.path); continue; } if (d > 3.6) { p.b(a, 0, c, B.hedge); continue; } if (d > 2.4) { p.b(a, -1, c, B.farmland); p.p('wheat', a, 0, c); continue; } if (d > 1.5) { p.b(a, -1, c, B.paver); continue; } p.b(a, 0, c, d < 1 && d > 0 || d === 0 ? B.farmland : B.stone_brick); if (d === 0) { p.b(0, 1, 0, B.stone_brick); p.p('planter', 0, 2, 0); } else p.p(d < 1.1 ? 'lanternflower' : 'flowerpot', a, 1, c); }
+      p.p('haystack', 3, 0, 5); p.p('lamppost', -2, 0, 5); p.spot('npc', 0, 0, 2); });
+    steps(u, v, f, 5);
+  }
+  { // wind tower with sails
+    const [u, v, f] = at.get('mill')!; solid.push([u, v, 3]); p.at(u, v, f, () => { const st = looks[(p.site.x & 1) + 3]; walls(p, ring, 2.3, { ...st, wall: B.plaster_cream }, 3, 99, 0, [[2, 0], [-2, 0]], 7); for (let q = 3; q < 6; q += 2) for (const [a, c] of [[2, 0], [-2, 0]]) p.b(a, q, c, B.glass); p.fill(-1, 0, 2, 1, 0, 2, B.stone_brick); p.b(0, 0, 2, B.timber); p.b(0, 1, 2, B.timber); sweep(p, ring, 3.3, 7, st, 4); p.p('finial', 0, 11, 0); p.p('windsail', 0, 6, 3); p.p('haystack', 3, 0, 1); p.p('barrel', -3, 0, 0); p.spot('npc', 2, 0, 4); });
+  }
+  { // a raised boardwalk with an arched bridge: the place to sit and paint the view
+    const [u, v, f] = at.get('deck')!; solid.push([u, v, 3.4]); p.at(u, v, f, () => {
+      for (let c = -4; c <= 4; c++) for (let a = -4; a <= 4; a++) { const d = Math.hypot(a, c); if (d < 3.5) { p.b(a, 0, c, d > 2.7 ? B.timber : B.plank); if (d > 2.7 && c < 2 && (a + c) & 1) p.p('fence', a, 1, c, Math.abs(a) > Math.abs(c) ? 1 : 0); } }
+      p.fill(-1, 0, 4, 1, 0, 6, B.plank); for (const a of [-1, 1]) { p.p('fence', a, 1, 5, 1); p.p('fence', a, 1, 6, 1); } p.p('lamppost', 2, 1, 1); p.p('bench', 0, 1, -2); p.p('easel', -2, 1, 1, 1); p.p('flowerpot', 1, 1, -2); p.p('windchime', -1, 1, -2); p.spot('npc', 0, 1, 0); });
+    steps(u, v, f, 7);
+  }
+  for (const [k] of kinds) { const [u, v, f] = at.get(k)!, o = k === 'hall' ? 5 : 4; p.at(u, v, f, () => { for (let q = o; q < o + 3; q++) p.clear(0, q); p.clear(1, o + 1); }); } // nobody gets walled in by a neighbour
+  p.p('lanterntree', 0, 0, 0); if (!hot && !cold) for (const [u, v] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) p.p('lanternflower', u, 0, v);
+  const open = (u: number, v: number, r = 0) => !lane.has(u + ',' + v) && !solid.some(s => Math.hypot(s[0] - u, s[1] - v) < s[2] + r);
+  // masts around the plaza, strung with lights
+  const masts: [number, number][] = []; for (let k = 0; k < 6; k++) { for (let q = 0; q < 9; q++) { const a = (k + 0.5) / 6 * 6.283 + (q & 1 ? 1 : -1) * (q >> 1) * 0.14, u = Math.round(Math.cos(a) * 6.2), v = Math.round(Math.sin(a) * 6.2); if (open(u, v, 1.1) && !masts.some(m => Math.hypot(m[0] - u, m[1] - v) < 3)) { masts.push([u, v]); break; } } }
+  masts.forEach(([u, v], k) => { const n = masts[(k + 1) % masts.length], far = Math.hypot(n[0] - u, n[1] - v); p.p('stringpost', u, 0, v, 0, masts.length > 2 && far < 11 ? [[p.X(n[0], n[1]) - p.X(u, v), 0, p.Z(n[0], n[1]) - p.Z(u, v)]] : undefined); });
+  const taken = (u: number, v: number) => masts.some(m => m[0] === u && m[1] === v), rim: [PropType, number][] = [['lantern', 0], ['bench', 1], ['sign', 0], ['lantern', 0], ['bench', 1], ['flowerpot', 0], ['lantern', 0], ['planter', 1], ['lantern', 0]];
+  rim.forEach(([t], k) => { for (let q = 0; q < 7; q++) { const a = k / rim.length * 6.283 + q * 0.11, u = Math.round(Math.cos(a) * 5.3), v = Math.round(Math.sin(a) * 5.3); if (!open(u, v, 0.4) || taken(u, v)) continue; masts.push([u, v]); p.p(t, u, 0, v, Math.abs(u) > Math.abs(v) ? (u > 0 ? 3 : 1) : v > 0 ? 2 : 0); if (t === 'sign') p.spot('sign', u, 0, v); return; } if (t === 'sign') { p.p('sign', 5, 0, 1, 1); p.spot('sign', 5, 0, 1); } });
+  // trees and pots in what is left
+  for (let q = 0, n = 0; q < 90 && n < 8; q++) { const a = p.rnd() * 6.283, d = 8 + p.rnd() * 11.5, u = Math.round(Math.cos(a) * d), v = Math.round(Math.sin(a) * d); if (!open(u, v, d < 12 ? 1.8 : 1.4) || [...lane].some(k => { const [x, z] = k.split(','); return Math.abs(+x - u) < 2 && Math.abs(+z - v) < 2; })) continue; solid.push([u, v, 1.8]); n++; p.p(hot ? (n % 3 ? 'cactus' : 'deadtree') : cold ? 'snowpine' : b === 'blossom' ? (n % 3 ? 'blossom' : 'willow') : (['blossom', 'birch', 'oak', 'willow'] as PropType[])[n & 3], u, 0, v); }
+}
+
+function camp(p: Stamp) {
+  const n = p.int(2, 3), t0 = p.int(0, 3);
+  for (let v = -3; v <= 3; v++) for (let u = -3; u <= 3; u++) if (Math.hypot(u, v) < 3.4 && p.wear(u, 0, v) < 0.75) p.b(u, -1, v, B.path);
+  p.p('campfire', 0, 0, 0);
+  for (let k = 0; k < n; k++) { // tents: 5 wide, 4 deep, open towards the fire
+    const r = (t0 + k) & 3; p.at(-S[r] * 6, -C[r] * 6, r, () => {
+      const c = k % 2 ? B.roof_amber : B.roof_plum; for (let v = -2; v <= 1; v++) for (const u of [-2, 2]) { p.b(u, 0, v, v === 0 ? B.wool : c); p.b(u / 2, 1, v, v === 0 ? B.wool : c); } p.fill(0, 2, -2, 0, 2, 1, (_u, _h, v) => (v === 0 ? B.wool : c)); p.p('banner', 3, 0, 1); p.fill(-1, 0, -2, 1, 1, -2, (u, h) => (h && u ? -1 : c)); p.b(0, 1, -2, c);
+      p.p(k ? 'crate' : 'chest', 0, 0, -1); if (!k) p.spot('chest', 0, 0, -1); p.spot('enemy', 0, 0, 3);
+    });
+  }
+  const r = (t0 + 3) & 3; p.at(-S[r] * 5, -C[r] * 5, r, () => { p.fill(-1, 0, 2, 1, 0, 2, B.log); p.p('crate', -3, 0, 0); p.p('barrel', 3, 0, 1); p.p('barrel', 3, 0, 0); p.p('torch', -3, 0, 2); if (n === 2) { p.p('crate', 0, 0, -1); p.p('bones', 1, 0, 0); } });
+  for (let k = 0; k < 26; k++) { const a = k / 26 * 6.283, u = Math.round(Math.cos(a) * 9), v = Math.round(Math.sin(a) * 9); if (k % 7 < 3 && Math.min(Math.abs(u), Math.abs(v)) > 2) { const h = 1 + (k % 2); p.fill(u, 0, v, u, h, v, B.log); } }
+  p.spot('enemy', 3, 0, 3); p.spot('enemy', -3, 0, -3); p.spot('enemy', 3, 0, -3);
+}
+
+function ruin(p: Stamp) {
+  const br = old(p, 0.45);
+  for (let v = -8; v <= 8; v++) for (let u = -8; u <= 8; u++) { const q = Math.hypot(u, v); if (q < 8.4 && p.wear(u, 0, v) < 1.05 - q * 0.09) p.b(u, -1, v, br(u, -1, v)); }
+  // a ring of columns, some still joined by arches
+  const N = 8, col: number[] = []; for (let k = 0; k < N; k++) col.push(p.rnd() < 0.45 ? 5 : p.int(1, 4)); col[1] = col[2] = col[5] = 5;
+  const at = (k: number): [number, number] => [Math.round(Math.cos((k + 0.5) / N * 6.283) * 7), Math.round(Math.sin((k + 0.5) / N * 6.283) * 7)];
+  for (let k = 0; k < N; k++) {
+    const [u, v] = at(k), [a, b] = at((k + 1) % N); p.fill(u, 0, v, u, Math.min(3, col[k] - 1), v, br); if (col[k] > 3) { p.b(u, 0, v, B.marble); p.b(Math.round(u * 0.86), 4, Math.round(v * 0.86), B.marble); } // ribs that bend towards the altar
+    if (col[k] === 5 && col[(k + 1) % N] === 5) for (let q = 0; q <= 8; q++) p.b(Math.round((u + (a - u) * q / 8) * 0.86), 5, Math.round((v + (b - v) * q / 8) * 0.86), q % 4 === 2 ? B.slate : br(u + q, 5, v)); // lintel
+  }
+  p.fill(-2, 0, -2, 2, 0, 2, br); p.fill(-1, 1, -1, 1, 1, 1, B.stone_brick); p.p('altar', 0, 2, 0); p.p('chest', 0, 1, -2, 2); p.spot('chest', 0, 1, -2);
+  for (const [u, v] of [[4, 1], [-4, -2], [2, -5]]) p.b(u, 0, v, br(u, 0, v)); // fallen stones
+  p.p('glowshroom', 4, 0, -4); p.p('crystal', -5, 0, 3); p.p('glowshroom', -3, 0, 5); p.p('tallgrass', 5, 0, 4); p.p('deadtree', -8, 0, -5); p.p('sign', 1, 0, 8);
+  p.spot('sign', 1, 0, 8); p.spot('npc', 0, 0, 5); p.spot('enemy', 5, 0, 0); p.spot('enemy', -5, 0, 0); p.spot('enemy', 0, 0, -5);
+}
+
+/** A hollow giant: walk in at the foot, or climb the steps that wind round the trunk to a look-out under the leaves. */
+function greattree(p: Stamp) {
+  const HT = 19;
+  const wall = (u: number, h: number, v: number) => { const q = Math.hypot(u, v), a = Math.atan2(v, u), out = 4.3 + (h < 3 ? (3 - h) * 0.5 * Math.max(0, Math.cos(a * 5 + 1)) : 0) - (h > 9 ? 0.5 : 0); return q <= out ? (q <= 2.9 && h < 12 ? 1 : 2) : 0; };
+  for (let h = 0; h < HT; h++) for (let v = -6; v <= 6; v++) for (let u = -6; u <= 6; u++) { const q = wall(u, h, v); if (q) p.b(u, h, v, q === 1 ? B.air : B.log); }
+  for (let k = 0; k < 6; k++) { const a = k * 1.047 + 0.45 + p.rnd() * 0.3; for (let q = 4; q < 9 + p.int(0, 1); q++) { const u = Math.round(Math.cos(a) * q), v = Math.round(Math.sin(a) * q); if (Math.abs(u) < 3 && v > 0) continue; p.b(u, 0, v, B.log); if (q < 6) p.b(u, 1, v, B.log); } } // roots
+  for (let v = -3; v <= 3; v++) for (let u = -3; u <= 3; u++) if (Math.hypot(u, v) <= 2.9) p.b(u, -1, v, p.wear(u, 0, v) < 0.5 ? B.plank : B.forest);
+  p.fill(-1, 0, 2, 1, 2, 7, B.air); p.b(0, 3, 4, B.air); p.fill(-1, -1, 3, 1, -1, 9, B.path); // the door, 3 wide
+  // crown: heavy cushions of leaves
+  const cr: number[][] = [[0, 21, 0, 8, 4.5], [6, 18, 3, 5, 3.2], [-6, 19, 3, 5, 3.4], [0, 18, -7, 5.5, 3.4], [2, 24, -1, 5, 3], [-4, 22, -4, 5, 3.2], [5, 21, -4, 5, 3.2]];
+  for (const [a, h, b, r, t] of cr) for (let k = Math.ceil(-t); k <= t; k++) for (let v = Math.ceil(-r); v <= r; v++) for (let u = Math.ceil(-r); u <= r; u++) if ((u * u + v * v) / (r * r) + (k * k) / (t * t) < 0.86 + p.wear(a + u, h + k, b + v) * 0.24 && Math.hypot(a + u, b + v) < 11.4) p.b(a + u, h + k, b + v, B.leaves);
+  // winding stair, 2 wide, one block up every few cells, up to h = 9
+  for (let v = -7; v <= 7; v++) for (let u = -7; u <= 7; u++) {
+    const q = Math.hypot(u, v); if (q <= 4.4 || q > 6.6) continue; let a = Math.atan2(u, v); if (a < 0) a += 6.283; // 0 = in front of the door
+    const s = (a - 0.42) / 5.3; if (s < 0 || s > 1) continue; const h = Math.floor(s * 9); p.b(u, h, v, B.plank); if (h > 1 && q > 5.6 && p.wear(u, 1, v) < 0.25) p.b(u, h - 1, v, B.log); for (let k = 1; k < 4; k++) p.b(u, h + k, v, B.air);
+  }
+  p.fill(-6, 9, 5, 1, 9, 8, B.plank); p.fill(-6, 10, 4, 1, 12, 8, (u, h, v) => (Math.hypot(u, v) > 4.4 ? B.air : -1)); for (const [u, v] of [[-6, 8], [1, 8]]) p.fill(u, 6, v, u, 8, v, B.log);
+  p.p('chest', 0, 10, 6, 0); p.spot('chest', 0, 10, 6); p.p('lantern', 1, 10, 8); p.p('lantern', -6, 10, 8);
+  p.p('altar', 0, 0, -1); p.p('glowshroom', -2, 0, 0); p.p('glowshroom', 2, 0, -1); p.p('mushroom', 2, 0, 1); p.p('lantern', -2, 0, -1); p.p('lantern', 2, 0, 8); p.p('lantern', -2, 0, 8); p.p('sign', 3, 0, 9);
+  p.spot('door', 0, 0, 4); p.spot('npc', 1, 0, 0); p.spot('npc', -3, 0, 9); p.spot('sign', 3, 0, 9); p.spot('enemy', 8, 0, -4); p.spot('enemy', -8, 0, -4);
+}
+
+/** Doorway in a rocky hump with steps down to the deep caves. drop = cave floor below the doorway, len = steps. */
+function cavemouth(p: Stamp, drop: number, len: number) {
+  const br = old(p, 0.5);
+  for (let i = -1; i <= len + 1; i++) { const f = Math.max(drop, -Math.max(0, i)); for (let u = -1; u <= 1; u++) { p.b(u, f - 1, -i, i > 0 && i < 6 ? B.stone_brick : i > 0 ? B.stone : B.path); for (let k = 0; k < (u ? 3 : 4); k++) p.b(u, f + k, -i, B.air); } }
+  for (const u of [-2, 2]) { p.fill(u, 0, 1, u, 3, 1, br); p.b(u, 0, 2, B.mossy_brick); p.p('torch', u * 1.5, 0, 2); } p.fill(-2, 4, 1, 2, 4, 1, br); p.fill(-1, 5, 1, 1, 5, 1, br); p.b(0, 5, 1, B.amber_lamp); p.b(-3, 0, 1, B.slate); p.b(3, 0, 1, B.slate); p.b(-3, 1, 1, B.mossy_brick); p.b(-1, 3, 1, B.mossy_brick); p.b(1, 3, 1, B.mossy_brick);
+  p.p('sign', 4, 0, 3); p.spot('sign', 4, 0, 3); p.spot('door', 0, 0, 0); p.p('bones', -3, 0, 4);
+  p.p('chest', 1, drop, -len - 1, 1); p.spot('chest', 1, drop, -len - 1); p.p('crystal', -1, drop, -len - 1); p.spot('enemy', 0, drop, -len);
+}
+
+function keep(p: Stamp) {
+  const br = (u: number, h: number, v: number) => { const q = p.wear(u, h, v); return h < 1 && q < 0.3 ? B.mossy_brick : q < 0.13 ? B.slate : B.dark_brick; };
+  for (let v = -15; v <= 15; v++) for (let u = -15; u <= 15; u++) { // courtyard floor with a ring and a cross
+    const m = Math.max(Math.abs(u), Math.abs(v)), line = m === 11 || m === 6 && (Math.abs(u) + Math.abs(v)) % 2 === 0 || Math.hypot(u, v) < 2.3; p.b(u, -1, v, m > 12 ? (p.wear(u, 0, v) < 0.4 ? B.mossy_brick : B.path) : line ? B.dark_brick : p.wear(u, 0, v) < 0.12 ? B.mossy_brick : (u + v * 2) % 5 === 0 ? B.paver : B.slate);
+  }
+  for (let q = -17; q <= 17; q++) for (const [k, sgn] of [[0, 1], [0, -1], [1, 1], [1, -1]]) for (const t of [16, 17]) { // walls, bitten by time
+    const u = k ? q : sgn * t, v = k ? sgn * t : q, bite = Math.max(0, Math.floor((p.w.noise(q * 0.21, k * 40 + sgn * 9, 850 + p.site.x) - 0.1) * 13)), top = Math.max(3, 6 - bite); if (k && sgn > 0 && Math.abs(u) <= 1) continue;
+    p.fill(u, 0, v, u, top - 1, v, br); if (top === 6 && t === 17 && q & 1) p.b(u, 6, v, B.dark_brick);
+  }
+  for (const a of [-16, 16]) for (const b of [-16, 16]) { // towers
+    const T = a < 0 && b < 0 ? 7 : 10; for (let v = -3; v <= 3; v++) for (let u = -3; u <= 3; u++) { const q = Math.hypot(u, v); if (q > 3.4) continue; p.fill(a + u, 0, b + v, a + u, T - (T < 10 ? Math.floor(p.wear(u, 0, v) * 4) : 0), b + v, br); if (q > 2.6) for (const k of [4, 7]) if (T === 10 && (!u || !v)) p.b(a + u, k, b + v, B.stained_glass); }
+    if (T === 10) for (let k = 0; k < 6; k++) { const r = 4.3 - k * 0.8; for (let v = -4; v <= 4; v++) for (let u = -4; u <= 4; u++) if (Math.hypot(u, v) <= r) p.b(a + u, 11 + k, b + v, B.roof_blue); }
+  }
+  // gatehouse
+  p.fill(-4, 0, 15, 4, 8, 18, (u, h, v) => (Math.abs(u) <= 1 && h < 4 ? B.air : h === 8 ? ((u + v) & 1 ? B.dark_brick : -1) : br(u, h, v))); p.b(0, 4, 18, B.air); for (const u of [-3, 3]) { p.fill(u, 3, 19, u, 6, 19, B.roof_red); p.p('torch', u, 0, 19); } p.fill(-1, -1, 13, 1, -1, 25, B.path);
+  // throne end
+  p.fill(-7, 0, -15, 7, 0, -12, B.stone_brick); p.fill(-5, 1, -15, 5, 1, -13, B.dark_brick); p.fill(-1, 2, -15, 1, 3, -15, B.dark_brick); p.fill(-1, 4, -15, 1, 4, -15, B.gold); p.b(-1, 2, -14, B.gold); p.b(1, 2, -14, B.gold);
+  for (const u of [-4, 4]) { p.fill(u, 2, -15, u, 5, -15, B.roof_red); p.fill(u + 1, 2, -15, u + 1, 4, -15, B.roof_red); p.p('lantern', u * 1.5 | 0, 1, -12); }
+  p.p('chest', 0, 2, -14); p.spot('chest', 0, 2, -14); p.p('altar', 3, 2, -13);
+  for (const u of [-13, 13]) for (const v of [-8, 0, 8]) { const t = p.int(2, 6); p.fill(u, 0, v, u, t, v, br); p.p('torch', u - Math.sign(u), 0, v); }
+  for (const [u, v] of [[-12, 12], [12, 13], [13, -11], [-14, 4]]) p.p(p.rnd() < 0.5 ? 'bones' : 'crate', u, 0, v);
+  p.spot('boss', 0, 0, 0); p.spot('door', 0, 0, 17); for (const [u, v] of [[-9, 9], [9, 9], [-9, -8], [9, -8]]) p.spot('enemy', u, 0, v); p.p('sign', 3, 0, 22); p.spot('sign', 3, 0, 22);
+}
+
+function galleon(p: Stamp) {
+  const V = -17, half = (u: number) => (u > 4 ? 5 * Math.sqrt(Math.max(0, 1 - ((u - 4) / 15) ** 2)) : u < -12 ? 4 : 5), hull = (u: number, h: number) => (p.wear(u, h, 3) < 0.12 ? B.log : (h & 1) === 0 ? B.plank : B.log);
+  for (let u = -16; u <= 18; u++) {
+    const w = Math.round(half(u)), hole = Math.abs(u) <= 3;
+    for (let k = -w; k <= w; k++) {
+      const v = V + k, edge = Math.abs(k) === w || u === -16 || u === 18; p.dry(u, v, 0);
+      for (let h = -4; h <= -2; h++) if (Math.abs(k) <= w - (-1 - h) * 0.8) p.b(u, h, v, hull(u, h)); else p.b(u, h, v, B.sand);
+      p.b(u, -1, v, B.plank);
+      for (let h = 0; h <= 2; h++) p.b(u, h, v, edge && !(hole && k === w && h <= 2 - (Math.abs(u) === 3 ? 2 : 0)) ? hull(u, h) : B.air);
+      p.b(u, 3, v, edge ? B.log : p.wear(u, 3, v) < 0.05 && Math.abs(u) > 4 ? B.air : B.plank); // deck, a few boards missing
+      if (edge && p.wear(u, 4, v) < 0.85) p.b(u, 4, v, B.plank);
+    }
+  }
+  p.fill(-3, -1, V + 6, 3, -1, V + 7, B.plank); // boarding planks on the sand
+  // stairs in the hold up to the deck
+  for (let k = 0; k < 4; k++) { p.fill(-9 + k, 0, V - 3, -9 + k, k, V - 2, B.plank); for (let h = k + 1; h < 7; h++) for (const v of [V - 3, V - 2]) p.b(-9 + k, h, v, B.air); }
+  // stern cabin
+  for (let u = -15; u <= -11; u++) for (let k = -3; k <= 3; k++) { const e = Math.abs(k) === 3 || u === -15 || u === -11; if (e) p.fill(u, 4, V + k, u, 6, V + k, (_u, h) => (h === 5 && (Math.abs(k) === 1 && u === -15 || Math.abs(k) === 3 && u === -13) ? B.glass : B.plank)); else p.fill(u, 4, V + k, u, 6, V + k, B.air); p.b(u, 7, V + k, e ? B.log : B.roof_red); }
+  p.b(-11, 4, V, B.air); p.b(-11, 5, V, B.air);
+  // masts and rags
+  const mast = (u: number, top: number) => p.fill(u, 0, V, u, top, V, B.log); mast(1, 16); mast(11, 8); p.b(12, 9, V, B.log); p.fill(1, 14, V - 6, 1, 14, V + 6, B.log); p.fill(1, 8, V - 4, 1, 8, V + 4, B.log);
+  for (let k = -5; k <= 5; k++) for (let h = 9; h <= 13; h++) if (p.w.noise(k * 0.45, h * 0.45, 860) < 0.12 && h > 8 + Math.abs(k) * 0.3 * p.wear(k, 0, 0)) p.b(2, h, V + k, h % 3 ? B.wool : B.roof_red);
+  for (let k = 0; k < 5; k++) p.b(18 + k, 4 + (k >> 1), V, B.log); p.fill(18, 0, V, 19, 2, V, B.gold); // bowsprit and figurehead
+  p.p('chest', -13, 0, V + 1, 1); p.spot('chest', -13, 0, V + 1); p.p('barrel', 6, 0, V - 3); p.p('barrel', 7, 0, V - 3); p.p('crate', 7, 0, V + 3); p.p('lantern', -4, 0, V + 3); p.p('lantern', 4, 0, V - 3); p.p('crate', 8, 4, V - 2); p.p('lantern', -10, 4, V + 2); p.p('bed', -14, 4, V - 1); p.p('table', -14, 4, V + 2);
+  // ribs of an older wreck around the beach
+  for (const [u, v] of [[-14, 2], [-14, 6], [14, 1], [14, 5], [14, 9]]) { const s = Math.sign(-u); p.fill(u, 0, v, u, 3, v, B.log); p.b(u + s, 4, v, B.log); p.b(u + 2 * s, 5, v, B.log); }
+  for (const [t, u, v] of [['bones', -12, 9], ['barrel', 12, -7], ['crate', -13, -6], ['barrel', -12, -8], ['bones', 13, 12], ['torch', -4, -10], ['torch', 4, -10], ['campfire', -10, 14]] as [PropType, number, number][]) p.p(t, u, 0, v);
+  for (let k = 0; k < 22; k++) { const a = p.rnd() * 6.283, d = 14 + p.rnd() * 14, u = Math.round(Math.cos(a) * d), v = Math.round(Math.sin(a) * d); if (v > -9 && Math.abs(u) > 4) p.p((['drygrass', 'rock', 'tallgrass', 'bones', 'drygrass', 'crate'] as PropType[])[k % 6], u, 0, v); }
+  p.spot('boss', 0, 0, 0); p.spot('door', 0, 0, V + 5); for (const [u, v] of [[-9, 5], [9, 5], [9, -5]]) p.spot('enemy', u, 0, v); p.spot('enemy', 8, 0, V); p.p('sign', 3, 0, 20); p.spot('sign', 3, 0, 20);
+}
+
+function nest(p: Stamp) {
+  for (const k of [-1, 1]) for (const v of [17, 24]) { p.fill(k * 3, 0, v, k * 3, 5, v, B.obsidian); p.b(k * 2, 6, v, B.obsidian); p.b(k * 3, 6, v, B.obsidian); } // claws over the way in
+  // the nest: a ring of charred trunks around the hoard
+  for (let v = -4; v <= 4; v++) for (let u = -4; u <= 4; u++) { const q = Math.hypot(u, v); if (q > 4.3) continue; const V = v - 7; if (q > 2.9) { if (!(v > 1 && Math.abs(u) <= 1)) p.fill(u, 0, V, u, p.wear(u, 0, v) < 0.5 ? 1 : 0, V, p.wear(u, 1, v) < 0.6 ? B.log : B.thatch); } else p.b(u, -1, V, p.wear(u, 0, v) < 0.45 ? B.gold : B.thatch); }
+  p.b(-2, 0, -8, B.gold); p.b(2, 0, -7, B.gold); p.b(-1, 0, -9, B.obsidian); p.b(1, 0, -9, B.obsidian); p.b(1, 1, -9, B.gold);
+  p.p('chest', 0, 0, -8); p.spot('chest', 0, 0, -8);
+  for (const [t, u, v] of [['bones', 8, 4], ['bones', -7, 6], ['bones', 6, -7], ['crystal', -10, 0], ['crystal', 10, 1], ['bones', -9, -4], ['deadtree', -3, 30], ['deadtree', 5, 28], ['torch', -2, 25], ['torch', 2, 25]] as [PropType, number, number][]) p.p(t, u, p.land(u, v), v);
+  for (let k = 0; k < 26; k++) { const a = p.rnd() * 6.283, d = 20 + p.rnd() * 13, u = Math.round(Math.cos(a) * d), v = Math.round(Math.sin(a) * d); if (Math.abs(u) > 3 || v < 0) p.p(k % 3 ? 'deadtree' : k % 2 ? 'bones' : 'crystal', u, p.land(u, v), v); }
+  p.spot('boss', 0, 0, 1); p.spot('door', 0, 0, 20); for (const [u, v] of [[8, 0], [-8, 0], [5, 8], [-5, 8]]) p.spot('enemy', u, 0, v); p.p('sign', 2, 0, 32); p.spot('sign', 2, 0, 32);
+}
+
+const BUILD: Partial<Record<StructureKind, (p: Stamp) => void>> & Record<string, (p: Stamp) => void> = { beacon, village, camp, ruin, keep, nest, galleon, greattree };

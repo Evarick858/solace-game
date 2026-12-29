@@ -1,0 +1,9 @@
+<!doctype html><html><head><meta charset="utf-8"><title>combat: real game, throwaway save</title></head><body>
+<script>
+// Runs the real index.html with localStorage/sessionStorage kept in memory, so a test never touches the player's save.
+fetch('/index.html').then(r => r.text()).then(html => {
+  const H = '<he' + 'ad>', stub = `<script>(()=>{const mem={};const P=Storage.prototype;P.getItem=k=>k in mem?mem[k]:null;P.setItem=(k,v)=>{mem[k]=String(v)};P.removeItem=k=>{delete mem[k]};window.__mem=mem;window.__errs=[];addEventListener('error',e=>__errs.push(e.message+' '+(e.filename||'')+':'+e.lineno));addEventListener('unhandledrejection',e=>__errs.push('rejection '+(e.reason&&e.reason.stack||e.reason)));window.WebSocket=class{addEventListener(){}send(){}close(){}}})()<\/script>`;
+  document.open(); document.write(html.replace(H, H + stub)); document.close();
+});
+</script>
+</body></html>

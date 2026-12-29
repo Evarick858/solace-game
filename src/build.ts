@@ -1,0 +1,152 @@
+// Building and digging with a cursor. On touch: hold the action button, a "+" appears, drag the same finger to move it. With a mouse the pointer is the cursor.
+import * as THREE from 'three';
+import type { Brush, Game, ItemId } from './api';
+import { ITEMS } from './items';
+import { uniforms } from './pixel';
+import * as W from './world';
+import { B, H, Prop, SEA, SOLID_PROP } from './world';
+
+export interface Target { x: number; y: number; z: number; /** outward normal of the face that was hit */ nx: number; ny: number; nz: number; p: Prop | null; /** only the water surface */ wet?: boolean }
+export interface Hooks { /** what the hero would touch without a cursor */ front(): { kind: 'prop'; p: Prop } | { kind: 'dig' | 'put'; x: number; y: number; z: number } | null; blocked(x: number, y: number, z: number): boolean; hitProp(p: Prop): void; refuse(x: number, y: number, z: number): string | null; plant(id: ItemId, x: number, y: number, z: number): void; changed(): void }
+type Cell = [number, number, number]; interface Step { cells: [number, number, number, number, number][]; props: { add: boolean; type: string; x: number; y: number; z: number; rot: number }[] }
+
+const TALL: Record<string, number> = { oak: 3, autumn: 3, pine: 3, snowpine: 3, birch: 3, blossom: 3, willow: 3, deadtree: 2, cactus: 2, boulder: 1, beacon: 3, lanterntree: 3, lamppost: 2, stringpost: 2, statue: 2, banner: 2, windchime: 2, palm: 3, mangotree: 3, bamboo: 3, banyan: 3, thorntree: 3, bottletree: 3, mangrove: 3, candletree: 3, podtree: 3, moontree: 3, crystaltree: 3, glasswillow: 3, chartree: 3, honeytree: 3, gianthood: 3, junglegiant: 5, tallcap: 2, antspire: 2, skull_post: 2, silk_net: 2 };
+const WOODY = new Set<number>([B.plank, B.log, B.leaves, B.thatch, B.hedge, B.timber, B.wool]);
+const DUST: [Set<number>, string[]][] = [[new Set<number>([B.sand]), ['#ecd08e', '#dcb878']], [new Set<number>([B.snow, B.wool, B.glass, B.marble, B.plaster_cream, B.stained_glass]), ['#eef4fb', '#d3e2f2']], [new Set<number>([B.dirt, B.grass, B.forest, B.path, B.farmland]), ['#8a5f5a', '#744d58']], [new Set<number>([B.plank, B.log, B.thatch, B.timber, B.amber_lamp]), ['#d9a070', '#a5674e']], [new Set<number>([B.leaves, B.hedge]), ['#5fa866', '#a6dca0']], [new Set<number>([B.petal_grass, B.plaster_rose]), ['#f4c0cc', '#e2a99a']], [new Set<number>([B.roof_red, B.roof_amber]), ['#e0705a', '#a03c44']], [new Set<number>([B.roof_blue, B.roof_teal, B.roof_plum, B.slate]), ['#6a80cc', '#45aca2', '#566083']], [new Set<number>([B.plaster_sage, B.plaster_sky]), ['#aecb9f', '#9fc4d8']]];
+const dust = (id: number) => DUST.find(d => d[0].has(id))?.[1] ?? ['#8c94a8', '#a3abba', '#6d7489'];
+const REACH = 5.4, FAR = 30, T = W as unknown as { BLOCK_HARD: Record<number, number>; BLOCK_DROP: Record<number, ItemId>; BLOCK_TIER: Record<number, number> };
+
+export class Build {
+  brush: Brush = 'single'; /** a finger or button is down */ held = false; /** the touch cursor is on screen */ aimed = false; /** 0..1 closer camera while working */ close = 0; note = '';
+  /** cursor in css pixels */ cx = 0; cy = 0; mouse = false; target: Target | null = null; private touchMoved = false; private busy = 0; private dig = { key: '', n: 0 }; private from: Cell | null = null; private plane: { a: number; v: number } | null = null; private lastCell = '';
+  private done: Step[] = []; private undone: Step[] = []; private now: Step | null = null; private rest = 9; private keep: { dx: number; dy: number; t: number } | null = null; private hit = 0;
+  private edges: THREE.LineSegments; private ghost: THREE.Mesh; private plus: HTMLElement; private ring: SVGCircleElement; private items = new Map<number, ItemId>(); private t = 0;
+  constructor(private g: Game, private h: Hooks) {
+    this.edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: '#fff1c4', depthTest: false, transparent: true })); this.ghost = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: '#ffd98a', transparent: true, opacity: 0.28, depthWrite: false })); this.edges.renderOrder = 8; this.edges.visible = this.ghost.visible = false; g.scene.add(this.edges, this.ghost);
+    this.plus = document.createElement('div'); this.plus.id = 'aim'; this.plus.setAttribute('aria-hidden', 'true');
+    this.plus.innerHTML = '<svg viewBox="-24 -24 48 48" width="56" height="56"><g stroke-linecap="square" fill="none"><path d="M0-15V-5M0 5V15M-15 0H-5M5 0H15" stroke="#10181d" stroke-width="7"/><path d="M0-15V-5M0 5V15M-15 0H-5M5 0H15" stroke="currentColor" stroke-width="3"/><circle r="20" stroke="#10181d99" stroke-width="5"/><circle r="20" stroke="#ffb454" stroke-width="3" stroke-dasharray="0 126" transform="rotate(-90)"/></g></svg><span></span>';
+    this.plus.style.cssText = 'position:fixed;left:-28px;top:-28px;width:56px;height:56px;pointer-events:none;z-index:4;color:#fff6e0;display:none;will-change:transform'; (this.plus.lastChild as HTMLElement).style.cssText = 'position:absolute;left:50%;top:58px;transform:translateX(-50%);white-space:nowrap;font:600 15px/1 Barlow,sans-serif;text-shadow:0 1px 0 #000,0 0 5px #000'; this.ring = this.plus.querySelectorAll('circle')[1]; document.body.append(this.plus);
+    for (const id in ITEMS) { const d = ITEMS[id as ItemId]; if (d.block !== undefined && !this.items.has(d.block)) this.items.set(d.block, d.id); }
+  }
+  /** Does the thing in the hand work with a cursor? */
+  get tool(): 'dig' | 'put' | null { const s = this.g.held(); if (!s) return this.g.creative ? 'dig' : null; const d = ITEMS[s.id]; return d.kind === 'block' ? 'put' : d.weapon === 'pick' || d.weapon === 'axe' ? 'dig' : null; }
+  get canUndo() { return this.g.creative && this.done.length > 0; } get canRedo() { return this.g.creative && this.undone.length > 0; }
+  private get reach() { return this.g.creative ? FAR : REACH; }
+
+  /* ---------- where is the cursor pointing ---------- */
+  cut(x: number, y: number, z: number) { const r = uniforms.uRoof.value, R = uniforms.uRoofR.value, p = uniforms.uPlayer.value; return y + 0.55 > r && (R > 90 || Math.hypot(x + 0.5 - p.x, z + 0.5 - p.z) < R - 0.6); }
+  screen(x: number, y: number, z: number): [number, number] { return this.g.view.project(x, y, z); }
+  ray(sx: number, sy: number, put: boolean): Target | null {
+    const w = this.g.world, o = new THREE.Vector3(), d = new THREE.Vector3(); this.g.view.ray(sx, sy, o, d); if (o.y > H + 2 && d.y < 0) o.addScaledVector(d, (H + 2 - o.y) / d.y); // start at the camera, or just above the world
+    let x = Math.floor(o.x), y = Math.floor(o.y), z = Math.floor(o.z); const s = [Math.sign(d.x) || 1, Math.sign(d.y) || -1, Math.sign(d.z) || 1], inv = [Math.abs(1 / (d.x || 1e-9)), Math.abs(1 / (d.y || 1e-9)), Math.abs(1 / (d.z || 1e-9))], t = [(s[0] > 0 ? x + 1 - o.x : o.x - x) * inv[0], (s[1] > 0 ? y + 1 - o.y : o.y - y) * inv[1], (s[2] > 0 ? z + 1 - o.z : o.z - z) * inv[2]]; let n: Cell = [0, 1, 0];
+    for (let i = 0; i < 190 && y >= 0; i++) {
+      if (y < H && !this.cut(x, y, z)) {
+        if (w.get(x, y, z)) return { x, y, z, nx: n[0], ny: n[1], nz: n[2], p: null };
+        const q = w.propAt(x, z, y); if (q && y >= q.y && y < q.y + (TALL[q.type] ?? 1) && (SOLID_PROP[q.type] || (!put && y === q.y && (this.g.creative || !w.get(x, y - 1, z))))) return { x, y, z, nx: n[0], ny: n[1], nz: n[2], p: q };
+        if (put && y === SEA - 1 && n[1] === 1 && w.isWater(x, z)) return { x, y: y - 1, z, nx: 0, ny: 1, nz: 0, p: null, wet: true };
+      }
+      const a = t[0] < t[1] ? (t[0] < t[2] ? 0 : 2) : t[1] < t[2] ? 1 : 2; t[a] += inv[a]; if (a === 0) x += s[0]; else if (a === 1) y += s[1]; else z += s[2]; n = [a === 0 ? -s[0] : 0, a === 1 ? -s[1] : 0, a === 2 ? -s[2] : 0];
+    }
+    return null;
+  }
+  private far(c: { x: number; y: number; z: number }) { const p = this.g.hero.pos; return Math.hypot(c.x + 0.5 - p.x, c.y + 0.5 - (p.y + 0.8), c.z + 0.5 - p.z) > this.reach; }
+  private cellOf(t: Target | null): Cell | null { if (!t) return null; if (this.tool === 'dig' || this.brush === 'pick') return [t.x, t.y, t.z]; if (t.p) return null; return [t.x + t.nx, t.y + t.ny, t.z + t.nz]; }
+  /** Without a cursor: the thing right in front of the hero. */
+  private front(): Target | null { const a = this.h.front(); if (!a) return null; if (a.kind === 'prop') return { x: a.p.x, y: a.p.y, z: a.p.z, nx: 0, ny: 1, nz: 0, p: a.p }; return a.kind === 'put' ? { x: a.x, y: a.y - 1, z: a.z, nx: 0, ny: 1, nz: 0, p: null } : { x: a.x, y: a.y, z: a.z, nx: 0, ny: 1, nz: 0, p: null }; }
+
+  /* ---------- input ---------- */
+  /** Action pressed with a tool or a block in hand. Returns false when the press belongs to fighting instead. */
+  press(mouse: boolean): boolean {
+    const g = this.g, m = this.tool; if (!m) return false; const e = g.enemies.nearest(g.hero.pos.x, g.hero.pos.z, 2.8); if (e && !g.creative && m === 'dig') return false;
+    this.held = true; this.mouse = mouse; this.busy = 0; this.lastCell = ''; this.plane = null; this.from = null; this.touchMoved = false; this.now = { cells: [], props: [] };
+    if (!mouse) { const c = this.keep && this.t - this.keep.t < 6 ? this.keep : null, f = this.front(), hero = this.screen(g.hero.pos.x, g.hero.pos.y + 0.6, g.hero.pos.z); this.aimed = true; if (g.view.first) { this.cx = innerWidth / 2; this.cy = innerHeight / 2; this.touchMoved = true; } else if (c) { this.cx = hero[0] + c.dx; this.cy = hero[1] + c.dy; this.touchMoved = true; } else if (f) [this.cx, this.cy] = this.screen(f.x + 0.5, f.y + (f.p ? 0.5 : 1), f.z + 0.5); else [this.cx, this.cy] = this.screen(g.hero.pos.x + Math.sin(g.hero.yaw) * 1.2, g.hero.pos.y, g.hero.pos.z + Math.cos(g.hero.yaw) * 1.2); }
+    this.look(); if (this.brush === 'line' || this.brush === 'box') this.from = this.cellOf(this.target); else if (mouse && (m === 'put' || this.brush === 'pick')) this.act();
+    return true;
+  }
+  /** The finger on the action button moved. */
+  drag(dx: number, dy: number) { if (!this.held || this.mouse) return; this.touchMoved = true; const k = 1.25; this.cx = Math.min(innerWidth - 12, Math.max(12, this.cx + dx * k)); this.cy = Math.min(innerHeight - 12, Math.max(12, this.cy + dy * k)); }
+  release() {
+    if (!this.held) return; const g = this.g; this.look();
+    if (this.from) this.fill(); else if (!this.mouse && (this.tool === 'put' || this.brush === 'pick') && this.brush !== 'paint') this.act();
+    this.held = false; this.from = null; if (this.now && (this.now.cells.length || this.now.props.length)) { this.done.push(this.now); if (this.done.length > 60) this.done.shift(); this.undone = []; } this.now = null; this.dig.key = '';
+    if (!this.mouse && this.touchMoved) { const s = this.screen(g.hero.pos.x, g.hero.pos.y + 0.6, g.hero.pos.z); this.keep = { dx: this.cx - s[0], dy: this.cy - s[1], t: this.t }; }
+  }
+  cancel() { this.held = false; this.from = null; this.now = null; this.aimed = false; this.dig.key = ''; }
+
+  private look() { const put = this.tool === 'put' && this.brush !== 'pick'; if (this.mouse || (this.held && this.touchMoved) || (this.held && this.g.creative)) { this.target = this.ray(this.cx, this.cy, put); if (this.mouse && (!this.target || this.far(this.target)) && !this.g.creative && !this.from) this.target = this.front(); } else if (this.g.view.first) { this.target = this.ray(innerWidth / 2, innerHeight / 2, put); if (this.target && this.far(this.target)) this.target = null; } else this.target = this.front(); }
+  update(dt: number, live: boolean) {
+    const g = this.g, m = this.tool; this.t += dt; this.busy -= dt; this.hit = Math.max(0, this.hit - dt * 5); this.rest = this.held ? 0 : this.rest + dt; this.note = ''; if (!live || !m || g.dreaming || g.hero.swimming && !g.creative) { if (this.held) this.cancel(); this.edges.visible = this.ghost.visible = false; this.plus.style.display = 'none'; this.close += (0 - this.close) * Math.min(1, dt * 4); return; }
+    this.close += ((this.rest < 2.5 ? 1 : 0) - this.close) * Math.min(1, dt * 4); this.look(); const t = this.target, c = this.cellOf(t), out = !!c && this.far({ x: c[0], y: c[1], z: c[2] });
+    if (this.held && t && c && !out) { g.hero.yaw = Math.atan2(c[0] + 0.5 - g.hero.pos.x, c[2] + 0.5 - g.hero.pos.z); if (!this.from) { if (m === 'dig' && this.brush !== 'pick') this.work(dt); else if (this.brush === 'paint' || (this.mouse && this.brush === 'single' && this.busy < -0.12)) this.paint(c); } }
+    if (this.held && out) this.note = 'Out of reach';
+    this.draw(c, out);
+  }
+  private paint(c: Cell) { const t = this.target!; if (!this.plane) { const a = t.nx ? 0 : t.ny ? 1 : 2; this.plane = { a, v: c[a] }; } if (c[this.plane.a] !== this.plane.v || this.busy > 0 || c.join() === this.lastCell) return; this.act(); }
+
+  /* ---------- placing ---------- */
+  private act() {
+    const c = this.cellOf(this.target), g = this.g; if (!c) return; if (this.brush === 'pick') { this.sample(); return; } if (this.far({ x: c[0], y: c[1], z: c[2] })) { g.sfx('deny', 0.5); return; }
+    this.lastCell = c.join(); this.busy = 0.07; if (this.put(c, true)) { g.sfx('place'); g.hero.play('poke', 0.2); this.hit = 1; this.h.changed(); }
+  }
+  /** Put whatever is held into one cell. */
+  private put(c: Cell, loud: boolean): boolean {
+    const g = this.g, w = g.world, s = g.held(), d = s && ITEMS[s.id], [x, y, z] = c; if (!s || !d || d.kind !== 'block' || y < 1 || y >= H - 1 || w.get(x, y, z)) return false;
+    const no = this.h.refuse(x, y, z); if (no) { if (loud) { g.say(no, 2.5); g.sfx('deny'); } return false; } const q = w.propAt(x, z, y); if (q && SOLID_PROP[q.type] && y >= q.y && y < q.y + (TALL[q.type] ?? 1)) return false;
+    const p = g.hero.pos, over = Math.abs(p.x - x - 0.5) < 0.77 && Math.abs(p.z - z - 0.5) < 0.77 && y + 1 > p.y + 0.01 && y < p.y + 1.5; if (over && !(d.prop && !SOLID_PROP[d.prop as never])) { if (y === Math.floor(p.y + 0.05) && !this.h.blocked(p.x, y + 1, p.z)) { p.y = y + 1; g.hero.vy = 0; } else return false; } // standing on your own tower
+    if (d.prop) { if (!w.get(x, y - 1, z)) return false; if (s.id.startsWith('seed_')) { this.h.plant(s.id, x, y, z); if (!g.creative) g.take(s.id, 1); g.emit({ k: 'place', id: s.id }); return true; } const rot = Math.round((g.hero.yaw + Math.PI) / (Math.PI / 2)) & 3; w.addProp(d.prop as never, x, y, z, rot); this.now?.props.push({ add: true, type: d.prop, x, y, z, rot }); } else if (d.block) { this.now?.cells.push([x, y, z, 0, d.block]); w.set(x, y, z, d.block); } else return false;
+    if (!g.creative) g.take(s.id, 1); g.bits.burst(x + 0.5, y + 0.3, z + 0.5, d.block ? dust(d.block) : ['#cbbf9a'], loud ? 6 : 2, 1.5); g.emit({ k: 'place', id: s.id }); return true;
+  }
+  private span(): Cell[] {
+    const a = this.from, t = this.target; if (!a || !t) return []; let b = this.cellOf(t); if (!b) return [a]; b = [...b] as Cell; const cap = this.g.creative ? 4096 : 96, out: Cell[] = [];
+    if (this.brush === 'line') { const d = b.map((v, i) => Math.abs(v - a[i])), k = d.indexOf(Math.max(...d)); b = a.map((v, i) => (i === k ? b![i] : v)) as Cell; }
+    const lo = a.map((v, i) => Math.min(v, b![i])), hi = a.map((v, i) => Math.max(v, b![i])); if ((hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1) > cap) { this.note = 'Too big'; return []; }
+    for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) for (let x = lo[0]; x <= hi[0]; x++) out.push([x, y, z]); return out;
+  }
+  private fill() {
+    const g = this.g, l = this.span(); let n = 0; for (const c of l) { if (!g.creative && Math.hypot(c[0] + 0.5 - g.hero.pos.x, c[1] - g.hero.pos.y, c[2] + 0.5 - g.hero.pos.z) > 11) continue; if (this.tool === 'dig') { if (g.creative ? this.erase(c) : false) n++; } else if (this.put(c, false)) n++; }
+    if (n) { g.sfx(this.tool === 'dig' ? 'break' : 'place'); g.hero.play('poke', 0.25); if (n > 20) g.shake(0.12); this.h.changed(); } else g.sfx('deny', 0.4);
+  }
+  /** Take the block under the cursor into the hand. */
+  private sample() {
+    const t = this.target, g = this.g; if (!t) return; const id = t.p ? (Object.keys(ITEMS) as ItemId[]).find(k => ITEMS[k].prop === t.p!.type) : this.items.get(g.world.get(t.x, t.y, t.z)); if (!id) { g.sfx('deny', 0.5); return; }
+    const inv = g.save.inv, i = inv.slots.findIndex(s => s?.id === id); if (i >= 0 && i < 8) inv.sel = i; else if (g.creative) inv.slots[inv.sel] = { id, n: ITEMS[id].stack }; else if (i >= 0) { const q = inv.slots[inv.sel]; inv.slots[inv.sel] = inv.slots[i]; inv.slots[i] = q; } else { g.say(`Lumi: You have no ${ITEMS[id].name.toLowerCase()} with you.`, 2.5); return; } this.brush = 'single'; g.sfx('equip'); this.h.changed();
+  }
+
+  /* ---------- digging ---------- */
+  private work(dt: number) {
+    const g = this.g, t = this.target!, s = g.held(), d = s ? ITEMS[s.id] : null; void dt; if (this.busy > 0) return;
+    if (g.creative) { this.busy = 0.13; if (t.p ? this.erase([t.p.x, t.p.y, t.p.z]) : this.erase([t.x, t.y, t.z])) { g.sfx('break', 0.5); g.hero.play('poke', 0.13); this.h.changed(); } return; }
+    this.busy = 0.36 / g.stats.haste; g.hero.play(d?.weapon === 'pick' ? 'pick' : 'chop', this.busy * 0.95); const q = t.p, key = [t.x, t.y, t.z].join();
+    setTimeout(() => { if (!this.held) return; this.hit = 1; if (q) this.h.hitProp(q); else if ([this.target?.x, this.target?.y, this.target?.z].join() === key) this.strike(t.x, t.y, t.z); }, this.busy * 480);
+  }
+  /** One blow against one block, by the rules of the tool in hand. */
+  strike(x: number, y: number, z: number) {
+    const g = this.g, w = g.world, id = w.get(x, y, z), s = g.held(), d = s ? ITEMS[s.id] : null, axe = d?.weapon === 'axe', tier = d?.weapon === 'pick' || axe ? d!.tier || 1 : 0, need = T.BLOCK_TIER[id] || 0; if (!id || id === B.bedrock) { if (id) g.sfx('deny'); return; }
+    if (need > tier || (axe && need > 0)) { g.sfx('deny'); g.say(axe ? 'Lumi: That needs a pickaxe.' : 'Lumi: Too hard for this pickaxe.', 2.5); return; }
+    const key = [x, y, z].join(); if (this.dig.key !== key) this.dig = { key, n: 0 }; const good = axe ? WOODY.has(id) : true; g.bits.burst(x + 0.5, y + 0.8, z + 0.5, dust(id), 7, 2.6); g.sfx(WOODY.has(id) ? 'chop' : 'mine', 0.8); g.hitStop(0.02);
+    this.dig.n += (0.6 + tier * 0.45) * g.stats.gather * (good ? 1 : 0.6); if (this.dig.n < (T.BLOCK_HARD[id] || 1)) return; this.dig.key = ''; w.set(x, y, z, B.air); g.sfx('break', 0.7); g.bits.burst(x + 0.5, y + 0.5, z + 0.5, dust(id), 12, 3.2); const o = T.BLOCK_DROP[id]; if (o) g.drop(x + 0.5, y + 0.5, z + 0.5, o); this.h.changed();
+  }
+  private erase(c: Cell): boolean {
+    const w = this.g.world, [x, y, z] = c, q = w.propAt(x, z, y); if (q && q.y === y) { if (this.h.refuse(x, y, z)) return false; w.removeProp(q); this.now?.props.push({ add: false, type: q.type, x, y, z, rot: q.rot }); this.g.bits.burst(x + 0.5, y + 0.4, z + 0.5, ['#8cc156', '#cbbf9a'], 6, 2.4); return true; }
+    const id = w.get(x, y, z); if (!id || id === B.bedrock) return false; const up = w.propAt(x, z, y + 1); if (up && up.y === y + 1) this.now?.props.push({ add: false, type: up.type, x, y: y + 1, z, rot: up.rot }); this.now?.cells.push([x, y, z, id, 0]); w.set(x, y, z, 0); this.g.bits.burst(x + 0.5, y + 0.5, z + 0.5, dust(id), 5, 2.6); return true;
+  }
+
+  /* ---------- second thoughts (creative) ---------- */
+  undo() { const s = this.done.pop(); if (!s) return; this.play(s, true); this.undone.push(s); this.g.sfx('close', 0.6); }
+  redo() { const s = this.undone.pop(); if (!s) return; this.play(s, false); this.done.push(s); this.g.sfx('open', 0.6); }
+  private play(s: Step, back: boolean) {
+    const w = this.g.world, P = back ? [...s.props].reverse() : s.props, out = () => { for (const q of P) if (q.add === back) { const p = w.propAt(q.x, q.z, q.y); if (p && p.y === q.y && p.type === q.type) w.removeProp(p); } }, inn = () => { for (const q of P) if (q.add !== back) w.addProp(q.type as never, q.x, q.y, q.z, q.rot); };
+    out(); for (const [x, y, z, was, is] of back ? [...s.cells].reverse() : s.cells) w.set(x, y, z, back ? was : is); inn(); this.h.changed();
+  }
+
+  /* ---------- drawing ---------- */
+  private draw(c: Cell | null, out: boolean) {
+    const g = this.g, m = this.tool, touch = !this.mouse, show = !!c && (this.held || this.mouse || this.rest < 2.5 || !document.body.classList.contains('touch')) && (!out || this.held), t = this.target; this.edges.visible = show; this.ghost.visible = show && (m === 'put' || !!this.from);
+    if (show && c) {
+      let lo = c, size: Cell = [1, 1, 1]; if (this.from) { const l = this.span(); if (l.length) { lo = l[0]; const e = l[l.length - 1]; size = [e[0] - lo[0] + 1, e[1] - lo[1] + 1, e[2] - lo[2] + 1]; this.note = this.note || `${size.filter(v => v > 1).join(' x ') || 1}, ${l.length} blocks`; } } else if (m === 'dig' && t?.p) { size = [1, TALL[t.p.type] ?? 1, 1]; lo = [t.p.x, t.p.y, t.p.z]; }
+      const k = 1.03 - this.hit * 0.1; this.edges.position.set(lo[0] + size[0] / 2, lo[1] + size[1] / 2, lo[2] + size[2] / 2); this.edges.scale.set(size[0] - 1 + k, size[1] - 1 + k, size[2] - 1 + k); this.ghost.position.copy(this.edges.position); this.ghost.scale.copy(this.edges.scale).multiplyScalar(0.985);
+      const col = out ? '#ef6f5e' : m === 'dig' ? '#ffe2b0' : '#fff1c4'; (this.edges.material as THREE.LineBasicMaterial).color.set(col); (this.ghost.material as THREE.MeshBasicMaterial).color.set(out ? '#ef6f5e' : '#ffd98a'); (this.ghost.material as THREE.MeshBasicMaterial).opacity = 0.24 + Math.sin(this.t * 5) * 0.06;
+    }
+    const on = touch && this.held; this.plus.style.display = on ? 'block' : 'none'; if (!on) return; this.plus.style.transform = `translate(${Math.round(this.cx)}px,${Math.round(this.cy)}px)`; this.plus.style.color = out || !c ? '#ef6f5e' : '#fff6e0'; const id = t && !t.p ? g.world.get(t.x, t.y, t.z) : 0, f = m === 'dig' && t && this.dig.key === [t.x, t.y, t.z].join() ? this.dig.n / (T.BLOCK_HARD[id] || 1) : 0; this.ring.setAttribute('stroke-dasharray', `${Math.min(1, f) * 126} 126`); if (this.plus.lastChild!.textContent !== this.note) this.plus.lastChild!.textContent = this.note;
+  }
+}

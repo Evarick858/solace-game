@@ -1,0 +1,476 @@
+// World data: terrain, caves, block storage, props, player edits. Buildings come from structures.ts. No rendering in here.
+import type { ItemId, Structure } from './api';
+import { Planner, Site } from './structures';
+
+export const CS = 16; // chunk size
+export const H = 48; // world height
+export const SEA = 12; // cells whose ground is below this are under water
+export const WATER_Y = SEA - 0.22;
+
+export const B = {
+  air: 0, grass: 1, dirt: 2, stone: 3, sand: 4, snow: 5, forest: 6, plank: 7, copper: 8, iron: 9, bedrock: 10,
+  coal: 11, obsidian: 12, diamond: 13, stone_brick: 14, mossy_brick: 15, thatch: 16, glass: 17, log: 18, leaves: 19, path: 20, farmland: 21,
+  dark_brick: 22, basalt: 23, lava: 24, roof_red: 25, roof_blue: 26, wool: 27, gold: 28,
+  // 3.0: the lantern-keepers' own materials
+  petal_grass: 29, plaster_cream: 30, plaster_rose: 31, plaster_sage: 32, plaster_sky: 33, roof_teal: 34, roof_plum: 35, roof_amber: 36, slate: 37, marble: 38, paver: 39, timber: 40, hedge: 41, amber_lamp: 42, stained_glass: 43,
+  // 4.0
+  lush_turf: 44, mud: 45, gold_turf: 46, myco_turf: 47, prism_rock: 48, ash_sand: 49, ice: 50, bamboo_wall: 51, crystal_block: 52, shroom_block: 53, shroom_stem: 54, palm_log: 55,
+} as const;
+/** What a broken block gives. Bedrock is missing on purpose: it never breaks. */
+export const BLOCK_DROP: Record<number, ItemId> = {
+  [B.grass]: 'soil', [B.dirt]: 'soil', [B.forest]: 'soil', [B.path]: 'soil', [B.farmland]: 'soil', [B.sand]: 'sand', [B.snow]: 'snow', [B.stone]: 'stone', [B.basalt]: 'stone', [B.lava]: 'coal',
+  [B.plank]: 'plank', [B.log]: 'wood', [B.leaves]: 'fiber', [B.copper]: 'copper', [B.iron]: 'iron', [B.coal]: 'coal', [B.obsidian]: 'obsidian', [B.diamond]: 'diamond',
+  [B.stone_brick]: 'stone_brick', [B.mossy_brick]: 'stone_brick', [B.dark_brick]: 'stone_brick', [B.thatch]: 'thatch', [B.glass]: 'glass', [B.roof_red]: 'roof_red', [B.roof_blue]: 'roof_blue', [B.wool]: 'wool', [B.gold]: 'coin',
+  [B.petal_grass]: 'soil', [B.plaster_cream]: 'plaster_cream', [B.plaster_rose]: 'plaster_rose', [B.plaster_sage]: 'plaster_sage', [B.plaster_sky]: 'plaster_sky', [B.roof_teal]: 'roof_teal', [B.roof_plum]: 'roof_plum', [B.roof_amber]: 'roof_amber',
+  [B.slate]: 'slate', [B.marble]: 'marble', [B.paver]: 'paver', [B.timber]: 'timber', [B.hedge]: 'hedge', [B.amber_lamp]: 'amber_lamp', [B.stained_glass]: 'stained_glass',
+  [B.lush_turf]: 'soil', [B.mud]: 'mud', [B.gold_turf]: 'soil', [B.myco_turf]: 'soil', [B.prism_rock]: 'stone', [B.ash_sand]: 'ash_sand', [B.ice]: 'ice', [B.bamboo_wall]: 'bamboo_wall', [B.crystal_block]: 'crystal_block', [B.shroom_block]: 'shroom_block', [B.shroom_stem]: 'shroom_stem', [B.palm_log]: 'wood',
+};
+/** Hits needed with a copper pick. */
+export const BLOCK_HARD: Record<number, number> = {
+  [B.grass]: 1, [B.dirt]: 1, [B.forest]: 1, [B.path]: 1, [B.farmland]: 1, [B.sand]: 1, [B.snow]: 1, [B.leaves]: 1, [B.thatch]: 1, [B.glass]: 1, [B.wool]: 1,
+  [B.plank]: 2, [B.log]: 2, [B.roof_red]: 2, [B.roof_blue]: 2, [B.stone]: 2, [B.coal]: 2, [B.copper]: 3, [B.iron]: 3, [B.stone_brick]: 3, [B.mossy_brick]: 3, [B.basalt]: 3, [B.gold]: 3, [B.dark_brick]: 4, [B.lava]: 4, [B.diamond]: 5, [B.obsidian]: 6,
+  [B.petal_grass]: 1, [B.hedge]: 1, [B.amber_lamp]: 1, [B.stained_glass]: 1, [B.plaster_cream]: 2, [B.plaster_rose]: 2, [B.plaster_sage]: 2, [B.plaster_sky]: 2, [B.roof_teal]: 2, [B.roof_plum]: 2, [B.roof_amber]: 2, [B.timber]: 2, [B.paver]: 2, [B.slate]: 3, [B.marble]: 3,
+  [B.lush_turf]: 1, [B.mud]: 1, [B.gold_turf]: 1, [B.myco_turf]: 1, [B.prism_rock]: 3, [B.ash_sand]: 1, [B.ice]: 1, [B.bamboo_wall]: 1, [B.crystal_block]: 3, [B.shroom_block]: 1, [B.shroom_stem]: 1, [B.palm_log]: 2,
+};
+/** Minimum pick tier; 0 = anything will do. */
+export const BLOCK_TIER: Record<number, number> = {
+  [B.grass]: 0, [B.dirt]: 0, [B.forest]: 0, [B.path]: 0, [B.farmland]: 0, [B.sand]: 0, [B.snow]: 0, [B.leaves]: 0, [B.thatch]: 0, [B.glass]: 0, [B.wool]: 0, [B.plank]: 0, [B.log]: 0, [B.roof_red]: 0, [B.roof_blue]: 0,
+  [B.stone]: 1, [B.coal]: 1, [B.copper]: 1, [B.iron]: 1, [B.stone_brick]: 1, [B.mossy_brick]: 1, [B.basalt]: 1, [B.gold]: 1, [B.dark_brick]: 2, [B.lava]: 2, [B.obsidian]: 3, [B.diamond]: 3, [B.bedrock]: 99,
+  [B.petal_grass]: 0, [B.hedge]: 0, [B.amber_lamp]: 0, [B.stained_glass]: 0, [B.plaster_cream]: 0, [B.plaster_rose]: 0, [B.plaster_sage]: 0, [B.plaster_sky]: 0, [B.roof_teal]: 0, [B.roof_plum]: 0, [B.roof_amber]: 0, [B.timber]: 0, [B.paver]: 0, [B.slate]: 1, [B.marble]: 1,
+  [B.lush_turf]: 0, [B.mud]: 0, [B.gold_turf]: 0, [B.myco_turf]: 0, [B.prism_rock]: 1, [B.ash_sand]: 0, [B.ice]: 0, [B.bamboo_wall]: 0, [B.crystal_block]: 1, [B.shroom_block]: 0, [B.shroom_stem]: 0, [B.palm_log]: 0,
+};
+
+export type Biome = 'meadow' | 'forest' | 'desert' | 'snow' | 'blossom'
+  /* 4.0 */ | 'jungle' | 'marsh' | 'savanna' | 'glowwood' | 'crystal' | 'ash';
+export const BIOME_NAME: Record<Biome, string> = { meadow: 'Silent Meadow', forest: 'Hushing Woods', desert: 'Amber Dunes', snow: 'Frostfell', blossom: 'Blossom Vale', jungle: 'The Tanglewild', marsh: 'Candle Fen', savanna: 'Lion\'s Gold', glowwood: 'Underlight Grove', crystal: 'The Shardlands', ash: 'Cinder Reach' };
+export type PropType = 'oak' | 'pine' | 'snowpine' | 'cactus' | 'rock' | 'bush' | 'tuft' | 'flower' | 'drygrass'
+  | 'beacon' | 'chest' | 'table' | 'forge' | 'campfire' | 'torch' | 'lantern' | 'fence' | 'altar' | 'bed' | 'sign' | 'crystal' | 'mushroom' | 'glowshroom' | 'deadtree' | 'bones' | 'crate' | 'barrel' | 'reeds' | 'tallgrass' | 'wheat'
+  | 'birch' | 'autumn' | 'boulder' | 'lily'
+  // 3.0: Blossom Vale
+  | 'blossom' | 'willow' | 'lanternflower' | 'pool'
+  // 3.0: things people make, and can place
+  | 'chair' | 'stool' | 'roundtable' | 'shelf' | 'rug' | 'flowerpot' | 'planter' | 'banner' | 'lamppost' | 'stringpost' | 'bench' | 'easel' | 'statue' | 'haystack' | 'potrack' | 'windchime'
+  // 3.0: the garden
+  | 'sprout' | `${'stalk' | 'ripe'}_${'puffwheat' | 'sunroot' | 'emberpepper' | 'moonmelon' | 'pumpkin' | 'frostberry'}`
+  // 4.0: things people make
+  | 'beehive' | 'trough' | 'hide_rug' | 'crystal_lamp' | 'silk_net' | 'skull_post'
+  // 4.0: trees of the new lands, then small plants and odd stones (models in plants.ts)
+  | 'palm' | 'junglegiant' | 'mangotree' | 'bamboo' | 'banyan' | 'thorntree' | 'bottletree' | 'mangrove' | 'candletree' | 'gianthood' | 'tallcap' | 'squatcap' | 'podtree' | 'moontree' | 'crystaltree' | 'glasswillow' | 'chartree' | 'honeytree'
+  | 'emberbloom' | 'fern' | 'bigleaf' | 'orchid' | 'cattail' | 'candlelily' | 'reedfire' | 'goldgrass' | 'aloe' | 'thistle' | 'glowpatch' | 'puffball' | 'singbell' | 'shards' | 'frostbush' | 'pumpkinvine' | 'trufflemound' | 'emberfern' | 'ashbones' | 'geode' | 'tarbubble' | 'antspire' | 'bogstump' | 'cinderrock'
+  // 3.0: the lantern-keepers' villages
+  | 'lanterntree' | 'finial' | 'windsail' | 'awning' | 'oven' | 'niche';
+export interface Prop { type: PropType; x: number; y: number; z: number; rot: number; tint: number; hp: number; shake: number; /** string-lantern posts: the way to the tops of other posts */ links?: [number, number, number][] }
+export const SOLID_PROP: Partial<Record<PropType, number>> = {
+  oak: 0.32, pine: 0.3, snowpine: 0.3, cactus: 0.32, rock: 0.42, birch: 0.26, autumn: 0.32, deadtree: 0.26, boulder: 0.75, beacon: 0.85, chest: 0.42, table: 0.46, forge: 0.5, campfire: 0.36, fence: 0.4, altar: 0.5, bed: 0.46, sign: 0.14, crystal: 0.34, crate: 0.42, barrel: 0.36,
+  blossom: 0.34, willow: 0.36, chair: 0.28, stool: 0.24, roundtable: 0.46, shelf: 0.44, flowerpot: 0.24, planter: 0.42, banner: 0.14, lamppost: 0.16, stringpost: 0.15, bench: 0.42, easel: 0.3, statue: 0.4, haystack: 0.46, potrack: 0.4, windchime: 0.14, lanterntree: 0.62, windsail: 0.3, oven: 0.5,
+  palm: 0.26, junglegiant: 0.72, mangotree: 0.34, bamboo: 0.42, banyan: 0.62, thorntree: 0.3, bottletree: 0.56, mangrove: 0.5, candletree: 0.36, gianthood: 0.4, tallcap: 0.24, squatcap: 0.4, podtree: 0.32, moontree: 0.34, crystaltree: 0.36, glasswillow: 0.32, chartree: 0.32, honeytree: 0.32, shards: 0.36, frostbush: 0.36, geode: 0.46, antspire: 0.42, bogstump: 0.4, ashbones: 0.44, pumpkinvine: 0.32, cinderrock: 0.6,
+  beehive: 0.38, trough: 0.46, crystal_lamp: 0.24, silk_net: 0.2, skull_post: 0.16,
+};
+export const PROP_HP: Partial<Record<PropType, number>> = {
+  palm: 3, junglegiant: 7, mangotree: 3, bamboo: 2, banyan: 6, thorntree: 3, bottletree: 5, mangrove: 3, candletree: 3, gianthood: 3, tallcap: 2, squatcap: 2, podtree: 3, moontree: 4, crystaltree: 4, glasswillow: 3, chartree: 3, honeytree: 3, shards: 2, frostbush: 1, geode: 4, antspire: 3, bogstump: 2, ashbones: 2, pumpkinvine: 1, cinderrock: 5,
+  beehive: 2, trough: 2, hide_rug: 1, crystal_lamp: 2, silk_net: 1, skull_post: 2, ripe_pumpkin: 1, oak: 3, pine: 3, snowpine: 3, birch: 3, autumn: 3, cactus: 2, deadtree: 2, rock: 3, boulder: 5, crystal: 3, beacon: 999, altar: 999, chest: 3, table: 3, forge: 4, campfire: 2, bed: 3, fence: 2, crate: 2, barrel: 2, sign: 2,
+  ripe_moonmelon: 1, blossom: 3, willow: 3, chair: 2, stool: 2, roundtable: 3, shelf: 3, rug: 1, flowerpot: 1, planter: 2, banner: 2, lamppost: 2, stringpost: 2, bench: 2, easel: 2, statue: 4, haystack: 2, potrack: 2, windchime: 2, lanterntree: 999, finial: 999, windsail: 999, awning: 999, oven: 999, niche: 999 };
+/** Props that shine, for the light map: radius, height of the flame. */
+export const PROP_LIGHT: Partial<Record<PropType, [number, number]>> = {
+  candletree: [4.8, 2.2], candlelily: [3, 0.4], reedfire: [3, 1.2], gianthood: [4.5, 2], tallcap: [3.4, 1.4], glowpatch: [2.2, 0.3], podtree: [5, 1.8], moontree: [4.5, 1.9], singbell: [2.2, 0.7], crystaltree: [3.2, 1.8], glasswillow: [2.6, 1.4], shards: [2, 0.4], geode: [1.8, 0.4], chartree: [2.6, 1], emberbloom: [3.2, 0.9], emberfern: [1.8, 0.4], crystal_lamp: [7.5, 1.1], ripe_frostberry: [1.8, 0.4], torch: [5.5, 0.8], lantern: [7, 1], campfire: [7, 0.5], forge: [4, 0.6], crystal: [3.5, 0.6], glowshroom: [2.6, 0.4], lamppost: [8, 2.1], stringpost: [6, 2.1], lanternflower: [2.8, 0.6], ripe_moonmelon: [2.6, 0.3], ripe_emberpepper: [1.8, 0.4], lanterntree: [10, 2.6], oven: [4, 0.6], niche: [4.5, 0.6] };
+const NEW_LAND = new Set<Biome>(['jungle', 'marsh', 'savanna', 'glowwood', 'crystal', 'ash']);
+/** Props that survive the ground being dug away under them. */
+const KEEP = new Set<PropType>(['beacon', 'altar', 'chest', 'finial', 'windsail', 'awning']);
+
+export interface Chunk { cx: number; cz: number; blocks: Uint8Array; ground: Uint8Array; props: Prop[]; dirty: boolean; propsDirty: boolean }
+
+export const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
+export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+export const smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+export function hash(x: number, z: number, s: number): number {
+  let h = Math.imul(x, 374761393) ^ Math.imul(z, 668265263) ^ Math.imul(s, 1274126177);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h = Math.imul(h ^ (h >>> 16), 2246822519);
+  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+}
+
+// 256 gradient directions, so noise needs no sin/cos
+const GX = new Float64Array(256), GZ = new Float64Array(256);
+for (let i = 0; i < 256; i++) { GX[i] = Math.cos(i / 128 * Math.PI); GZ[i] = Math.sin(i / 128 * Math.PI); }
+
+/** The middle of region 0,0: always gentle, dry meadow, so every seed starts well. */
+export const HOME = 42; /** in a gen 1 world nothing new appears closer to home than this */ export const NEW_FAR = 300;
+/** Centre of the Deep Dream, far outside anything a person could walk to. */
+export const DREAM = { x: 9000, z: 9000 };
+export const inDream = (x: number, z: number) => Math.abs(x - DREAM.x) < 200 && Math.abs(z - DREAM.z) < 200;
+type Edit = [number, number, number, number]; type Added = [string, number, number, number, number];
+
+export class World {
+  chunks = new Map<string, Chunk>();
+  /** Player changes since the seed: everything a save file needs. */
+  edits = new Map<string, Edit>(); addedProps: Added[] = []; /** "x,z" of natural props that are gone */ goneProps = new Set<string>();
+  private editsBy = new Map<string, Edit[]>(); private last: Chunk | null = null; private spawn: [number, number, number] | null = null;
+  /** creative: one wide meadow, no hills, caves or buildings */ flat = false; /** 1 = made before 4.0: new lands and places keep far away from what the player already knows (see NEW_FAR) */ gen = 2;
+  readonly plan: Planner;
+  constructor(public seed: number) { this.plan = new Planner(this); }
+
+  noise(x: number, z: number, s: number): number { // gradient noise, about -0.7..0.7
+    const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi, sd = this.seed + s;
+    const a = (hash(xi, zi, sd) * 256) | 0, b = (hash(xi + 1, zi, sd) * 256) | 0, c = (hash(xi, zi + 1, sd) * 256) | 0, d = (hash(xi + 1, zi + 1, sd) * 256) | 0;
+    const u = xf * xf * xf * (xf * (xf * 6 - 15) + 10), v = zf * zf * zf * (zf * (zf * 6 - 15) + 10);
+    const n0 = GX[a] * xf + GZ[a] * zf, n1 = GX[b] * (xf - 1) + GZ[b] * zf, n2 = GX[c] * xf + GZ[c] * (zf - 1), n3 = GX[d] * (xf - 1) + GZ[d] * (zf - 1);
+    const p = n0 + (n1 - n0) * u, q = n2 + (n3 - n2) * u;
+    return p + (q - p) * v;
+  }
+  /** 1 around the starting place, fading to 0 further out */
+  private home(x: number, z: number) { const d = Math.hypot(x - HOME, z - HOME); return d > 78 ? 0 : smooth(78, 44, d); }
+
+  /** The five lands of 3.0, exactly as they always were. Buildings choose their ground by this, so nothing old ever moves. */
+  baseBiome(x: number, z: number): Biome {
+    if (this.flat) return 'meadow';
+    const jitter = (hash(x, z, 77) - 0.5) * 0.018, o = this.home(x, z);
+    const t = lerp(this.noise(x * 0.0062, z * 0.0062, 1), 0, o) + jitter, m = lerp(this.noise(x * 0.0085, z * 0.0085, 2), -0.12, o) + jitter;
+    if (t < -0.17) return 'snow'; if (t > 0.2) return 'desert';
+    if (o <= 0 && this.noise(x * 0.0078, z * 0.0078, 3) + jitter > 0.17) return 'blossom'; // carved out of meadow and forest, never near home
+    return m > 0.02 ? 'forest' : 'meadow';
+  }
+  /** Is this far enough out for things that came with 4.0? */
+  fresh(x: number, z: number) { return !this.flat && (x - HOME) ** 2 + (z - HOME) ** 2 > (this.gen === 1 ? NEW_FAR : 80) ** 2; }
+  private hearts: [number, number, number, Biome][] | null = null; private heartGen = 0;
+  /** One generous patch of every new land at a fair distance on every seed: x, z, radius, land. The rest grows wherever the climate suits it. */
+  newLands(): [number, number, number, Biome][] {
+    if (this.hearts && this.heartGen === this.gen) return this.hearts; const out: [number, number, number, Biome][] = [], far = this.gen === 1 ? NEW_FAR + 90 : 170, wide = 110; this.heartGen = this.gen;
+    for (const [i, b] of (['jungle', 'glowwood', 'savanna', 'marsh', 'crystal', 'ash'] as Biome[]).entries()) {
+      let best: [number, number, number] = [0, 0, 1e9];
+      for (let k = 0; k < 90; k++) {
+        const a = hash(k, i, this.seed + 851) * 6.2832, d = far + hash(k, i, this.seed + 852) * wide, x = Math.round(HOME + Math.cos(a) * d), z = Math.round(HOME + Math.sin(a) * d); let c = 0;
+        for (const o of out) c += Math.max(0, 155 - Math.hypot(o[0] - x, o[1] - z)) * 0.03;
+        for (const [p, q, w] of [[0, 0, 2], [34, 0, 1], [-34, 0, 1], [0, 34, 1], [0, -34, 1]]) {
+          const X = x + p, Z = z + q, t = this.noise(X * 0.0062, Z * 0.0062, 1), m = this.noise(X * 0.0085, Z * 0.0085, 2), h = this.genHeight(X, Z) - SEA;
+          c += w * (b === 'jungle' ? Math.max(0, 0.14 - t) * 6 + Math.max(0, 0.08 - m) * 4 + (h < 1 ? 0.7 : 0) : b === 'savanna' ? Math.abs(t - 0.17) * 6 + Math.max(0, m) * 3 + (h < 1 ? 1 : h > 9 ? 0.6 : 0) : b === 'marsh' ? Math.abs(h) * 0.35 + Math.max(0, Math.abs(t) - 0.12) * 5 + Math.max(0, -m) * 2 : b === 'glowwood' ? Math.max(0, 0.08 - m) * 7 + Math.max(0, Math.abs(t) - 0.12) * 7 + (h < 1 ? 1 : h > 10 ? 0.5 : 0) : b === 'crystal' ? Math.max(0, t + 0.14) * 7 + (h < 1 ? 1 : 0) - Math.min(h, 14) * 0.03 : Math.max(0, 0.22 - t) * 7 + (h < 1 ? 1 : 0) - Math.min(h, 14) * 0.03);
+        }
+        if (c < best[2]) best = [x, z, c];
+      }
+      out.push([best[0], best[1], 58 + hash(i, 5, this.seed + 853) * 16, b]);
+    }
+    return (this.hearts = out);
+  }
+
+  biome(x: number, z: number): Biome {
+    const old = this.baseBiome(x, z); if (!this.fresh(x, z)) return old;
+    const j = (hash(x, z, 78) - 0.5) * 0.02;
+    for (const L of this.newLands()) { const d = Math.hypot(x - L[0], z - L[1]); if (d < L[2] * 1.5 && d < L[2] * (1 + this.noise(x * 0.021, z * 0.021, 5) * 0.62 + j * 1.6)) return L[3]; }
+    const t = this.noise(x * 0.0062, z * 0.0062, 1) + j, m = this.noise(x * 0.0085, z * 0.0085, 2) + j, f = this.noise(x * 0.0058, z * 0.0058, 4) + j; // f: where the odd lands lie
+    if (t > 0.2) return f > 0.17 ? 'ash' : m > 0.1 ? 'jungle' : t < 0.25 ? 'savanna' : old;
+    if (t < -0.13) return f > 0.16 ? 'crystal' : old;
+    if (old === 'blossom') return old;
+    if (t > 0.09) return m > 0.04 ? 'jungle' : m < -0.03 ? 'savanna' : old;
+    if (old === 'forest' && f > 0.15) return 'glowwood';
+    if (f < -0.085 && m > -0.16 && this.noise(x * 0.009, z * 0.009, 10) < -0.02) return 'marsh'; // the same slow swell that makes the land low there
+    return old;
+  }
+
+  /** Natural ground height, before buildings flatten anything. */
+  genHeight(x: number, z: number): number {
+    if (this.flat) return SEA + 3;
+    const mid = this.noise(x * 0.028, z * 0.028, 11), fine = this.noise(x * 0.07, z * 0.07, 12) * 0.9, o = this.home(x, z);
+    let h = SEA + 2.6 + this.noise(x * 0.009, z * 0.009, 10) * 7 + mid * 3.4 + fine;
+    const mask = smooth(0.1, 0.42, this.noise(x * 0.008, z * 0.008, 13));
+    if (mask > 0) h += mask * (7 + Math.max(0, 1 - Math.abs(this.noise(x * 0.022, z * 0.022, 14)) * 2.4) * 13);
+    const river = Math.abs(this.noise(x * 0.0075, z * 0.0075, 15) + this.noise(x * 0.03, z * 0.03, 16) * 0.12);
+    if (river < 0.075) h = lerp(SEA - 2.2, h, smooth(0.012, 0.075, river));
+    if (o > 0) h = lerp(h, SEA + 2.9 + mid * 2.4 + fine, o);
+    return clamp(Math.floor(h), 2, H - 7);
+  }
+
+  /** Ground height including flattened building sites. Needs no chunks. */
+  landHeight(x: number, z: number, sites: Site[] = this.plan.near(x, z, x, z)): number {
+    if (this.flat) return SEA + 3;
+    const nat = this.genHeight(x, z); let h = nat;
+    for (const s of sites) { const dx = x - s.x, dz = z - s.z, d = Math.sqrt(dx * dx + dz * dz) - s.pad.r; if (d <= 0) return clamp(Math.floor(s.pad.h(dx, dz, nat, d)), 2, H - 7); }
+    for (const s of sites) { const dx = x - s.x, dz = z - s.z, d = Math.sqrt(dx * dx + dz * dz) - s.pad.r; if (d <= s.pad.blend) h = Math.floor(s.pad.h(dx, dz, h, d)); }
+    return clamp(h, 2, H - 7);
+  }
+
+  /**
+   * The deep caves under a column: winding tunnels and rooms with a gently rolling floor, always 3+ high.
+   * Returns floor | ceiling << 8, or 0 for solid rock. g = ground height there.
+   */
+  cave(x: number, z: number, g: number): number {
+    if (g <= SEA) return 0;
+    const a = 1 - Math.abs(this.noise(x * 0.021, z * 0.021, 30)) / 0.055, b = 1 - Math.abs(this.noise(x * 0.026, z * 0.026, 31)) / 0.05, r = (this.noise(x * 0.036, z * 0.036, 32) - 0.24) / 0.1;
+    const w = Math.max(a, b, r); if (w <= 0) return 0;
+    const f = clamp(Math.round(4.6 + this.noise(x * 0.024, z * 0.024, 33) * 5), 2, 8), top = Math.min(f + 3 + Math.min(3, Math.floor(w * 3)), g - 2);
+    return top - f < 3 ? 0 : f | (top << 8);
+  }
+  /** Mountain tunnels higher up; they come out in the open on steep slopes. */
+  private highCave(x: number, z: number, g: number): number {
+    if (g < SEA + 3) return 0;
+    const a = 1 - Math.abs(this.noise(x * 0.024, z * 0.024, 36)) / 0.065; if (a <= 0) return 0;
+    const f = SEA + 3 + Math.round(this.noise(x * 0.02, z * 0.02, 35) * 3.4); if (g <= f) return 0;
+    if (g < f + 6) { // thin cover: only cut it open where a real mountain stands behind
+      let best = 0; for (let k = 0; k < 4; k++) best = Math.max(best, this.genHeight(x + [6, -6, 0, 0][k], z + [0, 0, 6, -6][k])); if (best < f + 7) return 0;
+      return f | (Math.min(g, f + 4) << 8);
+    }
+    return f | ((f + 3 + (a > 0.5 ? 1 : 0)) << 8);
+  }
+
+  chunk(cx: number, cz: number): Chunk {
+    const l = this.last; if (l && l.cx === cx && l.cz === cz) return l;
+    const k = cx + ',' + cz;
+    let c = this.chunks.get(k);
+    if (!c) { c = this.generate(cx, cz); this.chunks.set(k, c); }
+    return (this.last = c);
+  }
+
+  private generate(cx: number, cz: number): Chunk {
+    if (inDream(cx * CS, cz * CS)) return { cx, cz, blocks: new Uint8Array(CS * CS * H), ground: new Uint8Array(CS * CS).fill(SEA), props: [], dirty: true, propsDirty: true }; // empty sky: dream.ts builds in it
+    const blocks = new Uint8Array(CS * CS * H), ground = new Uint8Array(CS * CS), X0 = cx * CS, Z0 = cz * CS, seed = this.seed, spawn = this.findSpawn();
+    const sites = this.flat ? [] : this.plan.near(X0, Z0, X0 + CS - 1, Z0 + CS - 1), set = new Map<number, Prop>(); // one prop per column keeps lookups simple
+    for (let j = 0; j < CS; j++) for (let i = 0; i < CS; i++) {
+      const x = X0 + i, z = Z0 + j, h = this.landHeight(x, z, sites), b = this.biome(x, z), at = j * CS + i;
+      ground[at] = h;
+      const shore = h <= SEA, high = h > SEA + 15;
+      let top: number = shore ? B.sand : high ? (b === 'desert' ? B.sand : B.snow) : b === 'desert' ? B.sand : b === 'snow' ? B.snow : b === 'forest' ? B.forest : b === 'blossom' ? B.petal_grass : B.grass, inside = false, bare = false; const t4 = NEW_LAND.has(b) ? this.newTop(x, z, h, b, shore, high) : 0; if (t4) { top = t4; bare = t4 === B.lava; }
+      for (const s of sites) { const dx = x - s.x, dz = z - s.z, d2 = dx * dx + dz * dz; if (d2 <= (s.pad.r + 3) ** 2) inside = true; if (s.pad.top && d2 <= (s.pad.r + s.pad.blend) ** 2) { const t = s.pad.top(dx, dz, h); if (t) { top = t; bare = t !== B.forest; } } }
+      const rocky = h > SEA + 8 && !inside; // hills are stone under a thin skin, and bare where steep
+      if (rocky && b !== 'desert' && Math.max(Math.abs(h - this.genHeight(x - 2, z)), Math.abs(h - this.genHeight(x + 2, z)), Math.abs(h - this.genHeight(x, z - 2)), Math.abs(h - this.genHeight(x, z + 2))) > 3) { top = b === 'ash' ? B.basalt : b === 'crystal' ? B.prism_rock : B.stone; bare = true; }
+      const under = b === 'ash' && !inside ? B.basalt : b === 'crystal' && !inside ? B.prism_rock : rocky && b !== 'desert' ? B.stone : top === B.sand ? B.sand : top === B.basalt || top === B.lava || top === B.obsidian ? B.basalt : top === B.stone || top === B.mossy_brick ? B.stone : B.dirt, crust = under === B.basalt ? SEA - 1 : h - 3;
+      for (let y = 0; y < h; y++) {
+        let id: number = y === 0 ? B.bedrock : y === h - 1 ? top : y >= crust ? under : B.stone;
+        if (id === B.stone) id = this.ore(x, y, z);
+        blocks[y * 256 + at] = id;
+      }
+      if (h === SEA - 1 && b === 'snow' && !inside && this.fresh(x, z) && this.frozen(x, z)) blocks[h * 256 + at] = B.ice; // a frozen rim; the water is still there below
+      const c = this.cave(x, z, h), e = inside ? 0 : this.highCave(x, z, h);
+      let deep: Prop | null = null;
+      if (c) {
+        const f = c & 255, t = c >> 8, q = hash(x, z, seed + 50); for (let y = f; y < t; y++) blocks[y * 256 + at] = 0;
+        if (q < 0.055) deep = this.prop(q < 0.011 ? 'crystal' : q < 0.028 ? 'glowshroom' : q < 0.038 ? 'mushroom' : q < 0.044 ? 'bones' : 'rock', x, f, z);
+      }
+      if (e) {
+        const f = e & 255, t = e >> 8, q = hash(x, z, seed + 51); for (let y = f; y < t; y++) blocks[y * 256 + at] = 0;
+        if (t >= h) { ground[at] = f; if (deep) set.set(at, deep); continue; }
+        if (!deep && q < 0.03) deep = this.prop(q < 0.014 ? 'crystal' : 'glowshroom', x, f, z);
+      }
+      const p = deep || bare || (Math.abs(x - spawn[0]) <= 3 && Math.abs(z - spawn[2]) <= 3) ? deep : this.wild(x, z, h, b, shore, high, inside);
+      if (p) set.set(at, p);
+    }
+    const k = cx + ',' + cz;
+    for (const s of sites) {
+      const part = this.plan.stamp(s).parts.get(k); if (!part) continue;
+      for (let q = 0; q < part.cells.length; q += 2) {
+        const i = part.cells[q], old = set.get(i & 255), y = i >> 8; blocks[i] = part.cells[q + 1];
+        if (old && (y === Math.floor(old.y) || y === old.y - 1)) set.delete(i & 255);
+      }
+      for (const p of part.props) { const q = this.make(p.type, p.x, p.y, p.z, p.rot); if (p.links) q.links = p.links; set.set((p.z - Z0) * CS + p.x - X0, q); }
+      for (let q = 0; q < part.dry.length; q += 2) ground[part.dry[q]] = part.dry[q + 1];
+    }
+    if (this.goneProps.size) for (const [at, p] of [...set]) if (this.goneProps.has(p.x + ',' + p.z)) set.delete(at);
+    for (const e of this.editsBy.get(k) ?? []) blocks[(e[1] * CS + e[2] - Z0) * CS + e[0] - X0] = e[3];
+    const props = [...set.values()];
+    for (const a of this.addedProps) if (Math.floor(a[1] / CS) === cx && Math.floor(a[3] / CS) === cz) { const p = this.make(a[0] as PropType, a[1], a[2], a[3], a[4]); if (p.type === 'stringpost') p.links = this.linksOf(p.x, p.y, p.z); props.push(p); }
+    return { cx, cz, blocks, ground, props, dirty: true, propsDirty: true };
+  }
+
+  /** Stone or something better: small clusters, richer with depth. */
+  private ore(x: number, y: number, z: number): number {
+    const c = hash((x >> 1) * 3 + (y >> 1) * 131, (z >> 1) * 5 - (y >> 1) * 71, this.seed + 40); if (c > 0.17) return B.stone;
+    if (hash(x + y * 57, z - y * 13, this.seed + 41) > 0.62) return B.stone;
+    const d = clamp((SEA + 4 - y) / 14, 0, 1), k = c / (0.07 + d * 0.1); // d: 0 near the surface, 1 at the bottom
+    if (k > 1) return B.stone;
+    if (y <= 5 && k < 0.09) return B.diamond;
+    if (y <= 6 && k < 0.24) return B.obsidian;
+    return k < 0.44 ? (y < SEA + 2 ? B.iron : B.coal) : k < 0.72 ? B.copper : B.coal;
+  }
+
+  private make(type: PropType, x: number, y: number, z: number, rot: number): Prop { return { type, x, y, z, rot: rot & 3, tint: hash(x, z, 23), hp: PROP_HP[type] ?? 1, shake: 0 }; }
+  private prop(type: PropType, x: number, y: number, z: number) { return this.make(type, x, y, z, Math.floor(hash(x, z, this.seed + 21) * 4)); }
+
+  /** Ice reaches a few steps out from the bank, and thins into floes. */
+  private frozen(x: number, z: number): boolean { let near = 9; for (let k = 1; k < 5 && near > 8; k++) for (const [i, j] of [[k, 0], [-k, 0], [0, k], [0, -k]]) if (this.genHeight(x + i, z + j) >= SEA) near = k; return near < 2 || (near < 5 && hash(x, z, this.seed + 61) > near * 0.2); }
+  /** Pools and patches only lie where the land is level. */
+  private level(x: number, z: number, h: number) { for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (this.genHeight(x + i, z + j) !== h) return false; return true; }
+  /** The skin of the new lands. */
+  private newTop(x: number, z: number, h: number, b: Biome, shore: boolean, high: boolean): number {
+    const n = this.noise(x * 0.075, z * 0.075, 62), j = (hash(x, z, this.seed + 63) - 0.5) * 0.1;
+    if (b === 'jungle') return h < SEA - 1 ? B.mud : shore ? (n > 0 ? B.sand : B.mud) : n + j < -0.3 ? B.mud : B.lush_turf;
+    if (b === 'marsh') return shore ? B.mud : n + j > (h > SEA + 1 ? 0.16 : -0.06) ? B.mud : B.lush_turf;
+    if (b === 'savanna') return shore ? B.sand : n + j < -0.34 ? B.dirt : B.gold_turf;
+    if (b === 'glowwood') return shore ? B.mud : B.myco_turf;
+    if (b === 'crystal') return shore ? B.prism_rock : high || n + j > 0.17 ? B.snow : B.prism_rock;
+    if (shore) return B.ash_sand; const v = Math.abs(this.noise(x * 0.045, z * 0.045, 64)); // ash: slow rivers of fire on the flats, a dark crust beside them
+    if (v < 0.05 && h > SEA && h < SEA + 9 && this.level(x, z, h)) return v < 0.028 ? B.lava : B.basalt;
+    return n + j > 0.24 ? B.basalt : B.ash_sand;
+  }
+
+  /** What grows (or lies) on a natural column. tame = on or beside a building site: no trees or boulders. */
+  private wild(x: number, z: number, y: number, b: Biome, shore: boolean, high: boolean, tame: boolean): Prop | null {
+    const r = hash(x, z, this.seed + 20), q = hash(x, z, this.seed + 21), s = hash(x, z, this.seed + 24);
+    if (NEW_LAND.has(b)) { const p = this.wildNew(x, z, y, b, shore, high, q, s); return p && tame && SOLID_PROP[p.type] ? null : p; } const fresh = this.fresh(x, z);
+    if (y < SEA) { // shallows
+      if (b === 'desert' || b === 'snow' || y < SEA - 2) return null;
+      const n = this.noise(x * 0.09, z * 0.09, 26);
+      return y === SEA - 1 && n > 0.12 && s < (b === 'blossom' ? 0.2 : 0.4) ? this.prop('reeds', x, y, z) : (b === 'blossom' ? n < 0.08 && s < 0.22 : n < -0.12 && s < 0.13) ? this.prop('lily', x, WATER_Y, z) : null;
+    }
+    const patch = b === 'meadow' || b === 'forest' || b === 'blossom' ? this.noise(x * 0.021, z * 0.021, 27) : 0; // groves
+    const density = b === 'forest' ? 0.11 : b === 'snow' ? 0.04 : b === 'desert' ? 0.014 : b === 'blossom' ? 0.03 + Math.max(0, patch) * 0.12 : patch > 0.3 ? 0.06 : 0.014;
+    if (!shore && !high && r < density) {
+      if (tame) return null;
+      // keep trees apart: only the lowest roll in the neighbourhood wins
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if ((dx || dz) && hash(x + dx, z + dz, this.seed + 20) < r) return null;
+      return this.prop(b === 'desert' ? (q < 0.12 ? 'deadtree' : 'cactus') : fresh && b !== 'snow' && q > 0.72 && q < 0.75 ? 'honeytree' : fresh && b === 'blossom' && q > 0.985 ? 'moontree' : b === 'snow' ? (q < 0.07 ? 'deadtree' : 'snowpine') : b === 'blossom' ? (y <= SEA + 2 && q < 0.6 || q < 0.1 ? 'willow' : 'blossom') : patch < -0.24 ? 'birch' : patch > 0.28 ? 'autumn' : b === 'forest' && q < 0.55 ? 'pine' : q > 0.95 ? 'birch' : 'oak', x, y, z);
+    }
+    if (s < (high ? 0.05 : 0.012)) return tame ? null : this.prop(q < (high ? 0.3 : 0.16) ? 'boulder' : 'rock', x, y, z);
+    if (high) return null;
+    if (shore) return b !== 'desert' && b !== 'snow' && s > 0.9 && this.noise(x * 0.09, z * 0.09, 26) > 0.05 && Math.min(this.genHeight(x + 2, z), this.genHeight(x - 2, z), this.genHeight(x, z + 2), this.genHeight(x, z - 2)) < SEA ? this.prop('reeds', x, y, z) : null;
+    if (b === 'desert') return s > 0.96 ? this.prop('drygrass', x, y, z) : s > 0.957 && !tame ? this.prop('bones', x, y, z) : fresh && s > 0.95 && !tame ? this.prop('aloe', x, y, z) : null;
+    if (b === 'snow') return fresh && s > 0.988 && !tame ? this.prop('frostbush', x, y, z) : null;
+    if (b === 'blossom') { // still pools on level ground, lantern flowers in drifts, petals everywhere else
+      if (s < 0.024 && !tame) { for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (this.genHeight(x + dx, z + dz) !== y) return null; return this.prop('pool', x, y, z); }
+      const n = this.noise(x * 0.14, z * 0.14, 28); if (n > 0.2 && s > 0.7) return this.prop('lanternflower', x, y, z); if (s > 0.93) return this.prop(q < 0.6 ? 'flower' : 'lanternflower', x, y, z); if (s > 0.74) return this.prop(n < -0.24 && !tame ? 'tallgrass' : 'tuft', x, y, z); return null;
+    }
+    if (s > 0.985) return tame ? null : this.prop('bush', x, y, z);
+    if (fresh && !tame) { if (b === 'meadow' && s > 0.981 && patch > -0.1) return this.prop('pumpkinvine', x, y, z); if (b === 'forest' && s > 0.95 && s < 0.9535) return this.prop('trufflemound', x, y, z); if (b === 'meadow' && s > 0.935 && s < 0.94) return this.prop('thistle', x, y, z); }
+    if (s > 0.94 && b === 'meadow') return this.prop('flower', x, y, z);
+    if (s > 0.955 && b === 'forest') return this.prop('mushroom', x, y, z);
+    if (s > 0.6) { const n = this.noise(x * 0.12, z * 0.12, 25); if (n > 0.26 && !tame) return this.prop('tallgrass', x, y, z); if (n > -0.1) return this.prop('tuft', x, y, z); }
+    return null;
+  }
+
+  /** Trees on a loose grid: at most one in every G x G cells, so there is always a way through. Returns a roll 0..1, or -1 when nothing stands here. */
+  private grove(x: number, z: number, G: number, fill: number): number {
+    const a = Math.floor(x / G), c = Math.floor(z / G), sd = this.seed + 66 + G; if (x - a * G !== Math.floor(hash(a, c, sd) * (G - 1)) || z - c * G !== Math.floor(hash(a, c, sd + 20) * (G - 1))) return -1;
+    return hash(a, c, sd + 40) < fill ? hash(a, c, sd + 60) : -1;
+  }
+  /** What grows in the lands of 4.0. q, s: two rolls of this column. */
+  private wildNew(x: number, z: number, y: number, b: Biome, shore: boolean, high: boolean, q: number, s: number): Prop | null {
+    const P = (t: PropType) => this.prop(t, x, y, z), pick = (v: number, ...l: [number, PropType][]) => { for (const [k, t] of l) if ((v -= k) < 0) return P(t); return null; }, n = this.noise(x * 0.055, z * 0.055, 65);
+    if (y < SEA) {
+      if (y < SEA - 2 || b === 'crystal' || b === 'ash') return null; const edge = y === SEA - 1;
+      if (b === 'marsh') { if (edge) { const g = this.grove(x, z, 5, 0.6); if (g >= 0) return P(g < 0.8 ? 'mangrove' : 'bogstump'); if (s < 0.3) return pick(q, [0.42, 'cattail'], [0.26, 'reeds'], [0.2, 'reedfire']); } return s > 0.88 ? this.prop(q < 0.6 ? 'candlelily' : 'lily', x, WATER_Y, z) : null; }
+      return edge && n > 0.04 && s < 0.34 ? P(b === 'jungle' && q < 0.5 ? 'cattail' : b === 'glowwood' && q < 0.4 ? 'reedfire' : 'reeds') : s > 0.93 ? this.prop(b === 'glowwood' ? 'candlelily' : 'lily', x, WATER_Y, z) : null;
+    }
+    if (!shore && s < (high ? 0.03 : 0.006)) return P(b === 'ash' ? 'cinderrock' : b === 'crystal' ? 'geode' : q < 0.3 ? 'boulder' : 'rock');
+    if (b === 'jungle') {
+      if (shore) { const g = this.grove(x, z, 4, 0.5); return g >= 0 ? P('palm') : s > 0.9 ? P('cattail') : null; }
+      if (n > 0.24) { const g = this.grove(x, z, 3, 0.55); if (g >= 0) return P('bamboo'); return s > 0.92 ? P('fern') : null; } // a bamboo thicket
+      const g = this.grove(x, z, 4, 0.8); if (g >= 0) return pick(g, [0.26, 'junglegiant'], [0.28, 'palm'], [0.2, 'mangotree'], [0.14, 'banyan'], [0.12, 'bamboo']);
+      if (s > 0.85) return pick(q, [0.38, 'fern'], [0.22, 'bigleaf'], [0.13, 'orchid'], [0.27, 'tallgrass']); return n < -0.05 && s > 0.7 ? P('tuft') : null;
+    }
+    if (b === 'marsh') {
+      const g = this.grove(x, z, 5, 0.62); if (g >= 0) return pick(g, [0.42, 'mangrove'], [0.36, 'candletree'], [0.22, 'bogstump']);
+      if (s > (n > 0 ? 0.72 : 0.88)) return pick(q, [0.34, 'cattail'], [0.14, 'reedfire'], [0.3, 'tallgrass'], [0.1, 'mushroom'], [0.12, 'fern']); return null;
+    }
+    if (b === 'savanna') {
+      const g = this.grove(x, z, 6, 0.72); if (g >= 0) return shore ? P('palm') : pick(g, [0.58, 'thorntree'], [0.16, 'bottletree'], [0.26, 'antspire']); if (shore) return null;
+      if (n > 0.1 ? s > 0.66 : s > 0.95) return P('goldgrass'); return s < 0.03 ? pick(q, [0.3, 'aloe'], [0.2, 'thistle'], [0.4, 'drygrass'], [0.1, 'bones']) : null;
+    }
+    if (b === 'glowwood') {
+      if (shore) return null; const g = this.grove(x, z, 4, 0.72); if (g >= 0) return n > 0.14 ? P(g < 0.7 ? 'gianthood' : 'tallcap') : pick(g, [0.26, 'gianthood'], [0.3, 'podtree'], [0.22, 'tallcap'], [0.12, 'squatcap'], [0.1, 'moontree']);
+      return s > 0.88 ? pick(q, [0.36, 'glowpatch'], [0.18, 'puffball'], [0.24, 'singbell'], [0.22, 'fern']) : null;
+    }
+    if (b === 'crystal') {
+      if (shore) return s > 0.97 ? P('shards') : null; const g = this.grove(x, z, 5, 0.74); if (g >= 0) return pick(g, [0.36, 'crystaltree'], [0.26, 'glasswillow'], [0.24, 'shards'], [0.14, 'geode']); return s > 0.982 ? P(q < 0.55 ? 'shards' : 'frostbush') : null;
+    }
+    if (shore) return null; const g = this.grove(x, z, 6, 0.74); if (g >= 0) return pick(g, [0.52, 'chartree'], [0.16, 'emberbloom'], [0.1, 'ashbones'], [0.04, 'geode'], [0.18, 'cinderrock']);
+    return s > 0.93 ? pick(q, [0.7, 'emberfern'], [0.18, 'emberbloom'], [0.12, 'tarbubble']) : null;
+  }
+
+  get(x: number, y: number, z: number): number {
+    if (y < 0) return B.bedrock;
+    if (y >= H) return B.air;
+    const cx = Math.floor(x / CS), cz = Math.floor(z / CS);
+    return this.chunk(cx, cz).blocks[(y * CS + (z - cz * CS)) * CS + (x - cx * CS)];
+  }
+
+  /** Forget chunks far from here; edits and gone props bring them back exactly as they were. */
+  trim(cx: number, cz: number, far = 9) { for (const [k, c] of this.chunks) if (Math.max(Math.abs(c.cx - cx), Math.abs(c.cz - cz)) > far) this.chunks.delete(k); this.last = null; }
+  /** Told about a placed prop that lost the ground under it. */ onLost: ((p: Prop) => void) | null = null;
+  set(x: number, y: number, z: number, id: number) {
+    if (y < 1 || y >= H) return;
+    const cx = Math.floor(x / CS), cz = Math.floor(z / CS), i = x - cx * CS, j = z - cz * CS, c = this.chunk(cx, cz);
+    const k = x + ',' + y + ',' + z, ck = cx + ',' + cz; let e = this.edits.get(k);
+    if (e) e[3] = id; else { e = [x, y, z, id]; this.edits.set(k, e); const l = this.editsBy.get(ck); if (l) l.push(e); else this.editsBy.set(ck, [e]); }
+    c.blocks[(y * CS + j) * CS + i] = id;
+    // neighbours share faces and corner shading, so they are redrawn too
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const n = this.chunks.get(Math.floor((x + dx) / CS) + ',' + Math.floor((z + dz) / CS));
+      if (n) n.dirty = true;
+    }
+    // small plants standing on or in this cell disappear
+    for (const p of c.props) if (p.x === x && p.z === z && (p.y === y || p.y === y + 1) && !KEEP.has(p.type)) { const own = this.addedProps.some(a => a[1] === p.x && a[2] === p.y && a[3] === p.z && a[0] === p.type); this.removeProp(p); if (own) this.onLost?.(p); break; }
+  }
+
+  groundOf(x: number, z: number): number {
+    const cx = Math.floor(x / CS), cz = Math.floor(z / CS);
+    return this.chunk(cx, cz).ground[(z - cz * CS) * CS + (x - cx * CS)];
+  }
+  isWater(x: number, z: number) { return this.groundOf(x, z) < SEA; }
+
+  /** Top surface under a point, looking down from y. */
+  floorAt(x: number, y: number, z: number): number {
+    const bx = Math.floor(x), bz = Math.floor(z);
+    for (let k = Math.min(H - 1, Math.floor(y + 0.01) - 1); k >= 0; k--) if (this.get(bx, k, bz)) return k + 1;
+    return 0;
+  }
+
+  /** Height of the lowest block above a standing figure, or H under open sky. */
+  ceilingAt(x: number, y: number, z: number): number {
+    const bx = Math.floor(x), bz = Math.floor(z);
+    for (let k = Math.floor(y + 0.05) + 2; k < H; k++) if (this.get(bx, k, bz)) return k;
+    return H;
+  }
+
+  /** The prop in a column. With y, the one nearest to that height (cave and surface can share a column once the player builds). */
+  propAt(x: number, z: number, y?: number): Prop | undefined {
+    let best: Prop | undefined;
+    for (const p of this.chunk(Math.floor(x / CS), Math.floor(z / CS)).props) if (p.x === x && p.z === z) { if (y === undefined) return p; if (!best || Math.abs(p.y - y) < Math.abs(best.y - y)) best = p; }
+    return best;
+  }
+  addProp(type: PropType, x: number, y: number, z: number, rot = 0): Prop {
+    const c = this.chunk(Math.floor(x / CS), Math.floor(z / CS)), p = this.make(type, x, y, z, rot);
+    for (const q of c.props) if (q.x === x && q.z === z && Math.abs(q.y - y) < 1) { this.removeProp(q); break; }
+    c.props.push(p); c.propsDirty = true; this.addedProps.push([type, x, y, z, rot & 3]); if (type === 'stringpost') this.relink(x, z);
+    return p;
+  }
+  removeProp(p: Prop) {
+    const c = this.chunk(Math.floor(p.x / CS), Math.floor(p.z / CS)), n = c.props.length;
+    c.props = c.props.filter(q => q !== p); if (c.props.length === n) return; c.propsDirty = true;
+    const i = this.addedProps.findIndex(a => a[1] === p.x && a[2] === p.y && a[3] === p.z && a[0] === p.type);
+    if (i >= 0) this.addedProps.splice(i, 1); else this.goneProps.add(p.x + ',' + p.z); if (p.type === 'stringpost') this.relink(p.x, p.z);
+  }
+  /** Strings of lanterns hang by themselves between posts up to 7 cells apart: each post reaches for its two nearest neighbours further along. */
+  private linksOf(x: number, y: number, z: number): [number, number, number][] {
+    const l: [number, number, number][] = []; for (const a of this.addedProps) { if (a[0] !== 'stringpost') continue; const dx = a[1] - x, dz = a[3] - z, d = Math.hypot(dx, dz); if (d > 1.5 && d < 7.6 && Math.abs(a[2] - y) < 4 && (dx > 0 || (dx === 0 && dz > 0))) l.push([dx, a[2] - y, dz]); }
+    return l.sort((a, b) => Math.hypot(a[0], a[2]) - Math.hypot(b[0], b[2])).slice(0, 2);
+  }
+  private relink(x: number, z: number) {
+    for (const a of this.addedProps) if (a[0] === 'stringpost' && Math.hypot(a[1] - x, a[3] - z) < 8) { const c = this.chunks.get(Math.floor(a[1] / CS) + ',' + Math.floor(a[3] / CS)), p = c?.props.find(q => q.type === 'stringpost' && q.x === a[1] && q.y === a[2] && q.z === a[3]); if (c && p) { p.links = this.linksOf(p.x, p.y, p.z); c.propsDirty = true; } }
+  }
+  /** Bring back saved changes. Best called before the first chunk exists; loaded chunks are rebuilt. */
+  restore(edits: Edit[] = [], props: Added[] = [], gone: [number, number][] = []) {
+    this.edits.clear(); this.editsBy.clear(); this.goneProps.clear();
+    for (const q of edits) { const e: Edit = [q[0], q[1], q[2], q[3]], ck = Math.floor(e[0] / CS) + ',' + Math.floor(e[2] / CS), l = this.editsBy.get(ck); this.edits.set(e[0] + ',' + e[1] + ',' + e[2], e); if (l) l.push(e); else this.editsBy.set(ck, [e]); }
+    this.addedProps = props.map(a => [...a] as Added);
+    for (const g of gone) this.goneProps.add(g[0] + ',' + g[1]);
+    for (const c of this.chunks.values()) Object.assign(c, this.generate(c.cx, c.cz)); // same chunk objects: the renderer holds on to them
+  }
+
+  /** Buildings whose footprint is within radius, nearest first. Cheap: needs no chunks. */
+  structures(x: number, z: number, radius: number): Structure[] { return inDream(x, z) || this.flat ? [] : this.plan.around(x, z, radius); }
+  beaconFor(x: number, z: number): Structure { return this.plan.beacon(x, z); }
+  /** Hollow Keep, Drowned Galleon, Dragon Nest, in that order. */
+  landmarks(): Structure[] { return this.plan.landmarks(); }
+  touchProp(p: Prop) { this.chunk(Math.floor(p.x / CS), Math.floor(p.z / CS)).propsDirty = true; }
+
+  /** A dry, open meadow cell to start on, near the middle of region 0,0. */
+  findSpawn(): [number, number, number] {
+    if (!this.spawn) {
+      let best: [number, number, number] = [HOME + 0.5, this.genHeight(HOME, HOME), HOME + 0.5], cost = 1e9;
+      for (let r = 0; r < 10; r += 2) for (let a = 0; a < 8; a++) {
+        const x = HOME + Math.round(Math.cos(a / 8 * 6.283) * r), z = HOME + Math.round(Math.sin(a / 8 * 6.283) * r), h = this.genHeight(x, z); if (h <= SEA) continue;
+        let c = r * 0.2; for (const [i, j] of [[4, 0], [-4, 0], [0, 4], [0, -4]]) c += Math.abs(this.genHeight(x + i, z + j) - h);
+        if (c < cost) { cost = c; best = [x + 0.5, h, z + 0.5]; }
+      }
+      this.spawn = best;
+    }
+    return [...this.spawn];
+  }
+}

@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><style>body{background:#2c2b42;color:#fff;font:10px sans-serif;margin:8px}div{display:flex;flex-wrap:wrap;gap:6px}</style><div id=a></div><div id=b></div>
+<script type="module">
+import {icon,portrait,GLYPHS,PORTRAITS} from '/src/icons.ts';import {ITEMS} from '/src/items.ts';
+const q=new URLSearchParams(location.search),s=+q.get('s')||4;
+if(!q.has('p'))for(const i of [...Object.keys(ITEMS),...GLYPHS])a.append(icon(i,s));
+if(!q.has('i'))for(const i of [...PORTRAITS,...Array.from({length:12},(_,k)=>'villager:'+k)])b.append(portrait(i,s*.75));
+</script>

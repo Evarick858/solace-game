@@ -1,0 +1,33 @@
+// A small stand-in game: real world, camera and light, no enemies or UI.
+import * as THREE from 'three';
+import { CS, H, World, lerp, smooth, type Chunk } from '../src/world';
+import { meshChunk, meshProps, meshWater } from '../src/mesh';
+import { PixelView, darkness, uniforms, waterMaterial, worldMaterial } from '../src/pixel';
+import { Bits, Hero, Lumi } from '../src/actors';
+import { Ambience } from '../src/ambience';
+import { Wildlife } from '../src/wildlife';
+import { BeaconFx } from '../src/beaconfx';
+import { Sound } from '../src/sound';
+
+const world = new World(2607), scene = new THREE.Scene(), view = new PixelView(document.getElementById('game') as HTMLCanvasElement), hero = new Hero(), lumi = new Lumi(), bits = new Bits(), sound = new Sound();
+const sun = new THREE.DirectionalLight('#fff', 3), sky = new THREE.HemisphereLight('#fff', '#888', 1); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 110 }); sun.shadow.bias = -0.0012; sun.shadow.normalBias = 0.03; scene.add(sun, sun.target, sky, hero.root, lumi.root, bits.mesh); scene.background = new THREE.Color('#0d1220');
+const log: string[] = [], g: any = { season: 'spring', seasons: { spring: 1, summer: 0, autumn: 0, winter: 0, starveil: 0 }, weather: 'clear', gale: 0, scene, world, view, hero, lumi, bits, t: 0, time: 0.4, day: 1, night: 0, rain: 0, underground: 0, danger: 0, save: { bonds: {}, flags: {} }, dark: (x: number, z: number) => darkness(x, z), sfx: (n: any, v = 1) => { if (log.push(n) > 300) log.shift(); sound.sfx(n, v); }, shake: (a: number) => { shake = Math.max(shake, a); }, hitStop() {}, drop: (...a: any[]) => log.push('drop ' + a[3]), emit() {}, on() {}, ended: false };
+let shake = 0, wave: { s: any; r: number } | null = null, vx = 0, vz = 0, auto = true; const amb = new Ambience(g), wild = new Wildlife(g), fx = new BeaconFx(g), focus = new THREE.Vector3();
+const shown = new Map<string, any>(), mL = worldMaterial(true), mP = worldMaterial(false), mW = waterMaterial();
+function stream() { const px = Math.floor(hero.pos.x / CS), pz = Math.floor(hero.pos.z / CS); for (let z = -2; z <= 2; z++) for (let x = -2; x <= 2; x++) { const k = px + x + ',' + (pz + z); if (shown.has(k)) continue; const c: Chunk = world.chunk(px + x, pz + z), w = meshWater(world, c), a = new THREE.Mesh(meshChunk(world, c), mL), b = new THREE.Mesh(meshProps(c.props), mP); a.castShadow = a.receiveShadow = b.castShadow = b.receiveShadow = true; const l = [a, b, ...(w ? [new THREE.Mesh(w, mW)] : [])]; scene.add(...l); shown.set(k, l); } for (const [k, l] of shown) { const [x, z] = k.split(',').map(Number); if (Math.max(Math.abs(x - px), Math.abs(z - pz)) > 3) { for (const m of l) { scene.remove(m); m.geometry.dispose(); } shown.delete(k); } } }
+function light() { const a = (g.time - 0.25) * Math.PI * 2, el = Math.sin(a), n = smooth(0.12, -0.16, el), day = el > -0.05, D = 1 - darkness(hero.pos.x, hero.pos.z) * 0.42, dir = new THREE.Vector3((day ? Math.cos(a) : 0.35) * 0.9 + 0.25, day ? Math.max(0.42, el) : 0.75, 0.42).normalize(); sun.intensity = lerp(3.1, 0.6, n) * D * (1 - g.rain * 0.35) * (1 - g.underground * 0.9); sun.color.set(n > 0.5 ? '#8aa6ff' : '#fff1d6'); sky.intensity = lerp(1.75, 0.95, n) * (1 - g.underground * 0.45); sky.color.set(n > 0.5 ? '#4a5fae' : '#cfe4ff'); sky.groundColor.set(n > 0.5 ? '#23264a' : '#8f8a72'); uniforms.uNight.value = g.night = n; sun.target.position.copy(hero.pos); sun.position.copy(hero.pos).addScaledVector(dir, 55); }
+function step(dt: number) {
+  g.t += dt; uniforms.uTime.value = g.t; hero.speed = Math.hypot(vx, vz); if (hero.speed > 0.1) { hero.yaw = Math.atan2(vx, vz); hero.pos.x += vx * dt; hero.pos.z += vz * dt; } const f = world.floorAt(hero.pos.x, hero.pos.y + 1.2, hero.pos.z); hero.pos.y = f; hero.grounded = true; hero.animate(dt, g.t); light(); lumi.update(hero, view.yaw, dt, g.t, g.night); uniforms.uLumi.value.copy(lumi.root.position); uniforms.uPlayer.value.copy(hero.root.position);
+  wild.update(dt); amb.update(dt); fx.update(dt); bits.update(dt); shake = Math.max(0, shake - dt * 1.4);
+  if (wave) { wave.r = Math.min(66, wave.r + dt * lerp(9, 20, Math.min(1, wave.r / 30))); uniforms.uWave.value.set(wave.s.x, wave.s.z, wave.r, smooth(66, 52, wave.r)); uniforms.uLit.value[1].set(wave.s.x, wave.s.z, wave.r, 0); }
+  sound.update(dt, { night: g.night, dark: g.dark(hero.pos.x, hero.pos.z), biome: world.biome(Math.floor(hero.pos.x), Math.floor(hero.pos.z)), danger: g.danger, boss: false, underground: g.underground, rain: g.rain, title: false });
+}
+function draw(dt = 0.016) { focus.lerp(hero.root.position, 1 - Math.exp(-dt * 8)); view.aim(new THREE.Vector3(focus.x + Math.sin(g.t * 71) * shake * 0.3, focus.y + 0.7, focus.z), dt); view.render(scene); }
+function go(x: number, z: number) { hero.pos.set(x + 0.5, world.floorAt(x + 0.5, H, z + 0.5), z + 0.5); focus.copy(hero.pos); hero.visY = hero.pos.y; stream(); }
+const lit = (on: boolean) => uniforms.uLit.value[0].set(0, 0, on ? 1e6 : -99, 0);
+function find(b: string, wet = false) { for (let r = 0; r < 900; r += 5) for (let a = 0; a < 20; a++) { const x = Math.round(Math.sin(a * 0.314) * r), z = Math.round(Math.cos(a * 0.314) * r); if (world.biome(x, z) !== b || world.isWater(x, z) || world.propAt(x, z)) continue; if ([-9, 9].some(d => world.biome(x + d, z) !== b || world.biome(x, z + d) !== b)) continue; let w = 0; for (let i = -6; i <= 6; i += 3) for (let j = -6; j <= 6; j += 3) if (world.isWater(x + i, z + j)) w++; if (wet ? w < 7 : w > 0) continue; return [x, z]; } return null; }
+const beacon = () => world.structures(hero.pos.x, hero.pos.z, 400).filter(s => s.kind === 'beacon').sort((a, b) => Math.hypot(a.x - hero.pos.x, a.z - hero.pos.z) - Math.hypot(b.x - hero.pos.x, b.z - hero.pos.z))[0];
+g.sfx0 = g.sfx; g.sfx = (n: any, v: number) => { g.sfx0(n, v); if (n === 'beacon_lit') wave = { s: g.now, r: 0.1 }; };
+const ignite = (s: any) => { g.now = s; wave = null; return fx.ignite(s); };
+Object.assign(window, { D: { g, amb, wild, fx, go, find, lit, beacon, ignite, log, sound, uniforms, scene, view, step, draw, walk: (x: number, z: number) => { vx = x; vz = z; }, manual: () => { auto = false; }, sim(s: number, fps = 30) { auto = false; for (let i = 0; i < s * fps; i++) { step(1 / fps); if (i % 15 === 0) stream(); } draw(1); } } });
+const p = world.findSpawn(); lit(true); go(Math.floor(p[0]), Math.floor(p[2])); let last = performance.now(); (function f(now = performance.now()) { requestAnimationFrame(f); const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now; if (!auto) return; step(dt); stream(); draw(dt); })(); addEventListener('pointerdown', () => sound.resume());

@@ -1,0 +1,595 @@
+// The conductor: owns the Game object, input, movement, tools on the world, light and dark, saving and the main loop.
+import * as THREE from 'three';
+import * as W from './world';
+import { B, BIOME_NAME, CS, Chunk, H, PROP_LIGHT, Prop, SOLID_PROP, WATER_Y, World, clamp, lerp, smooth } from './world';
+import { meshChunk, meshProps, meshWater } from './mesh';
+import { LAMP_MAX, LIT_MAX, PixelView, darkness, uniforms, waterMaterial, worldMaterial } from './pixel';
+import { Bits, Hero, Lumi, setNear } from './actors';
+import { HeroCombat, heldModel, itemMesh } from './weapons';
+import { Enemies } from './enemies';
+import { ITEMS, PLACEABLE_PROPS, addItem, countItem, newInventory, takeItem } from './items';
+import { UI } from './ui';
+import { Sound } from './sound';
+import { Ambience } from './ambience';
+import { Wildlife } from './wildlife';
+import { BeaconFx } from './beaconfx';
+import { Npcs } from './npcs';
+import { Story } from './story';
+import { NEUTRAL, Stars, need } from './stars';
+import { POWER, Powers } from './powers';
+import { Events } from './events';
+import { Dream } from './dream';
+import { Journal } from './journal';
+import { Fishing } from './fishing';
+import { Mount } from './mount';
+import { Build } from './build';
+import { CropId, Farm, isCrop } from './farm';
+import { isMeal } from './stars';
+import { FLORA } from './flora';
+import { Visits } from './visits';
+import { weatherEffect } from './weather';
+import { FAUNA } from './fauna';
+import { SeasonId, blend, dayTilt, seasonAt } from './seasons';
+import { Wishes } from './wishes';
+import { DEFAULT_LOOK, fixLook, openEditor } from './looks';
+import type { Brush, EnemyId, Game, GameEvent, ItemId, Look, Mode, SaveState, Sfx, Stack, Structure, WorldInfo } from './api';
+
+const $ = (id: string) => document.getElementById(id)!;
+const KEY = 'solace-remake-1', DAY = 540; // seconds per day
+/** chunks drawn around the hero: a setting */
+let RADIUS = 3; const R = 0.27, HEAL_R = 66;
+
+/* ---------- save ---------- */
+// Every world has its own save; a small index feeds the cards on the title screen. World 'w0' is the single save from before 3.0.
+const INDEX = 'solace-worlds', keyOf = (id: string) => (id === 'w0' ? KEY : 'solace-w-' + id);
+function readSave(id: string): SaveState | null { try { return grown(JSON.parse(localStorage.getItem(keyOf(id)) || 'null')); } catch { return null; } }
+function readWorlds(): WorldInfo[] {
+  let l: WorldInfo[] = []; try { const q = JSON.parse(localStorage.getItem(INDEX) || '[]'); if (Array.isArray(q)) l = q.filter(w => w && typeof w.id === 'string' && localStorage.getItem(keyOf(w.id))); } catch { /* broken index: start again from what is there */ }
+  if (!l.some(w => w.id === 'w0')) { const s = readSave('w0'); if (s) l.push(infoOf('w0', s, 1)); } return l.sort((a, b) => b.played - a.played);
+}
+const infoOf = (id: string, s: SaveState, played = Date.now(), where = ''): WorldInfo => ({ id, name: s.name, mode: s.mode, day: s.day, level: s.log.level || 1, lit: s.lit.length, place: where, played, look: s.look });
+/** Saves from before 2.0 learn the new fields, and get experience for what they already did. */
+function grown(s: SaveState | null): SaveState | null {
+  if (!s || s.v !== 1 || !s.inv || !s.hero) return null; const f = s.flags ?? (s.flags = {}); s.log ??= { kills: f.kills ?? 0, crafts: f.crafted ?? 0, pets: f.pets ?? 0 }; s.stars ??= []; s.power ??= 'flare'; s.xp ??= Math.round(s.lit.length * 70 + s.bosses.length * 260 + (f.kills ?? 0) * 6);
+  s.mode ??= 'story'; s.name ||= 'First light'; s.look = fixLook(s.look); s.crops ??= []; s.gen ??= 1; s.herd ??= []; return s;
+}
+interface Fresh { name: string; mode: Mode; look: Look; seed: string; flat: boolean; id: string }
+function freshSave(seed: number, o?: Fresh): SaveState {
+  return { v: 1, seed, time: 0.3, day: 1, hero: { x: 0, y: 0, z: 0, hp: 10 }, inv: newInventory(), lit: [], bosses: [], quest: 0, flags: {}, edits: [], props: [], gone: [], opened: [], chests: {}, seen: [], bonds: {}, xp: 0, stars: [], log: {}, power: 'flare', mode: o?.mode ?? 'story', name: o?.name || 'First light', look: fixLook(o?.look ?? DEFAULT_LOOK), flat: !!o?.flat, crops: [], gen: 2, herd: [] };
+}
+type Go = { play: string } | { fresh: Fresh }; let go: Go | null = null; try { go = JSON.parse(sessionStorage.getItem('solace-go') || 'null'); sessionStorage.removeItem('solace-go'); } catch { /* no session storage */ }
+const url = new URLSearchParams(location.search), urlSeed = Number(url.get('seed')); if (import.meta.env.DEV && url.get('go')) go ??= { fresh: { name: 'Test', mode: url.get('go') as Mode, look: DEFAULT_LOOK, seed: String(urlSeed), flat: !!url.get('flat'), id: 'test' } };
+const seedOf = (s: string) => { if (!s) return 1 + Math.floor(Math.random() * 99999); const n = Number(s); if (Number.isInteger(n) && n > 0 && n < 1e9) return n; let h = 7; for (const c of s) h = (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0; return 1 + (h % 99999); };
+const fresh = go && 'fresh' in go ? go.fresh : null, worldId = go && 'play' in go ? go.play : fresh ? fresh.id : urlSeed ? '' : readWorlds()[0]?.id ?? '', old = worldId && !fresh ? readSave(worldId) : null;
+const loaded = !!old, save: SaveState = old ?? freshSave(fresh ? seedOf(fresh.seed) : urlSeed || seedOf(''), fresh ?? undefined), creative = save.mode === 'creative';
+
+/* ---------- scene ---------- */
+const world = new World(save.seed); world.flat = !!save.flat; world.gen = save.gen; if (loaded) world.restore(save.edits as never, save.props as never, save.gone as never);
+const view = new PixelView($('game') as HTMLCanvasElement), scene = new THREE.Scene(); scene.background = new THREE.Color('#05040b');
+const sun = new THREE.DirectionalLight('#fff', 3), sky = new THREE.HemisphereLight('#fff', '#888', 1);
+sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 120 }); sun.shadow.bias = -0.0012; sun.shadow.normalBias = 0.03;
+scene.add(sun, sun.target, sky);
+const hero = new Hero(), lumi = new Lumi(), bits = new Bits(); scene.add(hero.root, lumi.root, bits.mesh); hero.setLook(save.look);
+const spawn = world.findSpawn(), focus = new THREE.Vector3();
+function place(x: number, y: number, z: number) { hero.pos.set(x, y, z); hero.visY = y; hero.vy = 0; focus.copy(hero.pos); lumi.root.position.set(x - 1, y + 2, z); }
+place(...(loaded ? [save.hero.x, save.hero.y, save.hero.z] as [number, number, number] : spawn));
+
+/* ---------- the Game object ---------- */
+const listeners: ((e: GameEvent) => void)[] = [];
+let fullAt = -99, shake = 0, stop = 0, flash = 0, heroDark = 0;
+const g = {
+  scene, world, view, hero, lumi, bits, t: 0, time: save.time, day: save.day, night: 0, rain: 0, underground: 0, danger: 0, save, hp: save.hero.hp, maxHp: 10, stamina: 1, paused: false, ended: false, stats: { ...NEUTRAL }, dreaming: false, siege: 0, creative, season: seasonAt(save.day).s.id, seasons: blend(save.day, save.time), weather: 'clear', gale: 0,
+  log(k: string, n = 1) { save.log[k] = (save.log[k] ?? 0) + n; }, xp(n: number) { stars.gain(n); }, flash(a: number) { flash = Math.max(flash, a); },
+  held: () => save.inv.slots[save.inv.sel], def: (id: ItemId) => ITEMS[id], count: (id: ItemId) => (creative ? 999 : countItem(save.inv, id)),
+  give(id: ItemId, n = 1, quiet = false) {
+    const left = addItem(save.inv, id, n); if (left > 0) { drop(hero.pos.x, hero.pos.y + 1, hero.pos.z, id, left, -4); if (g.t - fullAt > 6) { fullAt = g.t; ui.toast('Your bag is full'); } }
+    if (!quiet && n > left) { ui.toast(`+${n - left} ${ITEMS[id].name}`, id); g.sfx(id === 'coin' ? 'coin' : 'pickup', 0.6); }
+    if (n > left) g.emit({ k: 'gain', id, n: n - left }); changed();
+  },
+  take(id: ItemId, n: number) { if (creative) return true; const ok = countItem(save.inv, id) >= n && takeItem(save.inv, id, n) !== (false as never); if (ok) changed(); return ok; },
+  dark: (x: number, z: number) => darkness(x, z),
+  hurtHero(dmg: number, fx: number, fz: number, kb = 8) {
+    if (hero.inv > 0 || ui.open || g.hp <= 0 || god || creative) return; if (dream.shield()) { hero.inv = 0.6; return; }
+    const def = save.inv.armor ? ITEMS[save.inv.armor].def || 0 : 0; dmg = Math.max(0.25, Math.round(dmg * (1 - def) * (1 - g.stats.guard) * 4) / 4);
+    g.hp = Math.max(0, g.hp - dmg); hero.inv = 0.9; hurtFx = 1; shake = Math.max(shake, 0.3); stop = 0.07;
+    const dx = hero.pos.x - fx, dz = hero.pos.z - fz, d = Math.hypot(dx, dz) || 1; hero.push.set((dx / d) * kb, 0, (dz / d) * kb); g.sfx('hurt'); ui.hurt(); ui.refresh(); lastHurt = g.t;
+    if (g.hp <= 0 && !g.dreaming && stars.has('today') && save.flags.today !== g.day) { save.flags.today = g.day; g.hp = 6; hero.inv = 2.2; flash = 0.8; g.sfx('beacon_lit', 0.6); bits.sparkle(hero.pos.x, hero.pos.y + 1, hero.pos.z, ['#ffffff', '#ffce5c'], 50, 8); g.say('Lumi: Not today. NOT today.', 3.5); ui.refresh(); }
+    if (g.hp <= 0) void die();
+  },
+  heal(n: number) { g.hp = Math.min(g.maxHp, g.hp + n); ui.refresh(); },
+  useOnWorld, drop, say: (s: string, d = 4) => ui.say(s, d),
+  sfx(n: Sfx, v = 1, x?: number, z?: number) {
+    let pan = 0; if (x !== undefined && z !== undefined) { const dx = x - hero.pos.x, dz = z - hero.pos.z, d = Math.hypot(dx, dz); if (d > 26) return; v *= 1 - d / 28; pan = clamp((dx * Math.cos(view.yaw) - dz * Math.sin(view.yaw)) / 14, -1, 1); }
+    sound.sfx(n, v, pan);
+  },
+  shake(a: number) { if (ui.options.shake) shake = Math.max(shake, a); }, hitStop(s: number) { stop = Math.max(stop, s); },
+  emit(e: GameEvent) { for (const f of listeners) f(e); }, on(f: (e: GameEvent) => void) { listeners.push(f); },
+} as unknown as Game;
+const sound = g.sound = new Sound(), ui = new UI(g); g.ui = ui;
+const enemies = g.enemies = new Enemies(g), npcs = g.npcs = new Npcs(g), combat = new HeroCombat(g), ambience = new Ambience(g), wildlife = new Wildlife(g), beacons = new BeaconFx(g), story = new Story(g);
+const stars = new Stars(g), powers = new Powers(g, enemies, combat, stars), events = new Events(g, enemies), dream = new Dream(g, enemies, stars, powers), wishes = new Wishes(g), journal = new Journal(g, enemies, wishes), fishing = new Fishing(g), mount = new Mount(g), farm = new Farm(g);
+const cheat = { time: g.time, freeze: false, weather: 'clear', monsters: false, elite: false, season: '' as SeasonId | '' }; let flying = false;
+let hurtFx = 0, lastHurt = -99, god = false, heldKey = '', dying = false, playing = false;
+function changed() { const s = g.held(), k = s ? s.id + (s.core || '') : ''; if (k !== heldKey) { heldKey = k; hero.equip(s); } hero.setArmor(save.inv.armor); ui.refresh(); }
+function hearts() { g.maxHp = Math.min(40, Math.min(24, 10 + save.lit.length * 2 + (save.flags.heart || 0) * 2) + stars.rank('heart') * 2 + dream.hearts); if (g.hp > g.maxHp) g.hp = g.maxHp; }
+
+function store() {
+  if (!playing || dying) return;
+  const p = dream.active ? dream.back : hero.pos; save.time = g.time; save.day = g.day; save.hero = { x: p.x, y: p.y, z: p.z, hp: Math.max(1, g.hp) };
+  save.edits = [...world.edits.values()] as never; save.props = [...world.addedProps.values()].map((q: any) => (Array.isArray(q) ? q : [q.type, q.x, q.y, q.z, q.rot])) as never;
+  save.gone = [...world.goneProps].map((k: any) => (typeof k === 'string' ? k.split(',').map(Number) : k)) as never;
+  if (!worldId) return; try { localStorage.setItem(keyOf(worldId), JSON.stringify(save)); const l = readWorlds().filter(w => w.id !== worldId); l.unshift(infoOf(worldId, save, Date.now(), place0)); localStorage.setItem(INDEX, JSON.stringify(l)); } catch { ui.toast('Could not save: storage is full'); }
+}
+
+/* ---------- chunks on screen ---------- */
+interface View3D { c: Chunk; land: THREE.Mesh; props: THREE.Mesh; water: THREE.Mesh | null }
+const shown = new Map<string, View3D>(), matLand = worldMaterial(true), matProp = worldMaterial(false), matWater = waterMaterial();
+function stream(budget: number) {
+  const pcx = Math.floor(focus.x / CS), pcz = Math.floor(focus.z / CS), want: [number, number, number][] = [];
+  for (let z = -RADIUS; z <= RADIUS; z++) for (let x = -RADIUS; x <= RADIUS; x++) want.push([x * x + z * z, pcx + x, pcz + z]);
+  want.sort((a, b) => a[0] - b[0]);
+  for (const [, x, z] of want) {
+    const k = x + ',' + z; let v = shown.get(k);
+    if (v && !v.c.dirty && !v.c.propsDirty) continue;
+    if (!v) {
+      if (budget-- <= 0) break;
+      const c = world.chunk(x, z), wg = meshWater(world, c);
+      v = { c, land: new THREE.Mesh(undefined, matLand), props: new THREE.Mesh(undefined, matProp), water: wg ? new THREE.Mesh(wg, matWater) : null };
+      for (const m of [v.land, v.props]) { m.castShadow = m.receiveShadow = true; scene.add(m); } if (v.water) scene.add(v.water);
+      shown.set(k, v); c.dirty = c.propsDirty = true;
+    }
+    if (v.c.dirty) { v.land.geometry.dispose(); v.land.geometry = meshChunk(world, v.c); v.c.dirty = false; }
+    if (v.c.propsDirty) { v.props.geometry.dispose(); v.props.geometry = meshProps(v.c.props); v.c.propsDirty = false; }
+  }
+  for (const [k, v] of shown) if (Math.max(Math.abs(v.c.cx - pcx), Math.abs(v.c.cz - pcz)) > RADIUS + 1) { for (const m of [v.land, v.props, v.water]) if (m) { scene.remove(m); m.geometry.dispose(); } shown.delete(k); }
+}
+
+/* ---------- light against the Dark ---------- */
+const LAMP = PROP_LIGHT as Record<string, [number, number]>;
+let lamps: { x: number; y: number; z: number; r: number; k: number }[] = [], waving: { s: Structure; r: number } | null = null;
+const structAt = new Map<string, Structure>();
+function beaconById(id: string): Structure | null {
+  let s = structAt.get(id); if (s) return s;
+  const [rx, rz] = id.split(':')[1].split(',').map(Number); s = world.structures(rx * 88 + 44, rz * 88 + 44, 90).find(q => q.id === id) || world.structures(rx * 88, rz * 88, 130).find(q => q.id === id);
+  if (s) structAt.set(id, s); return s || null;
+}
+function lightMap() {
+  const p = hero.pos, L = save.lit.map(beaconById).filter((s): s is Structure => !!s && s !== waving?.s).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)).slice(0, LIT_MAX - 1);
+  uniforms.uLit.value.forEach((v, i) => { const s = L[i]; if ((g.ended || dream.active || creative) && i === 0) v.set(0, 0, 1e6, 0); else if (s) v.set(s.x, s.z, HEAL_R, 0); else v.set(0, 0, -99, 0); });
+  if (waving) uniforms.uLit.value[LIT_MAX - 1].set(waving.s.x, waving.s.z, waving.r, 0);
+  lamps = [];
+  for (const v of shown.values()) for (const q of v.c.props) { const l = LAMP[q.type as string]; if (l) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < 24) lamps.push({ x: q.x + 0.5, y: q.y + l[1], z: q.z + 0.5, r: l[0], k: d }); } }
+  const h = g.held(); if (h && (h.id === 'torch' || h.id === 'lantern')) lamps.push({ x: 0, y: -1, z: 0, r: h.id === 'torch' ? 6 : 8, k: -1 });
+  for (const q of powers.glows) lamps.push({ x: q.x, y: q.y, z: q.z, r: q.r * Math.min(1, q.t), k: 0 }); for (const q of events.glows) lamps.push({ ...q, k: 0.5 });
+  lamps.push({ x: 0, y: -2, z: 0, r: 6.5 + g.stats.glow, k: -2 }); // Lumi herself keeps a small bubble safe
+  if (enemies.boss) for (const [i, j] of [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9]]) lamps.push({ x: arenaAt.x + i, y: arenaAt.y + 1, z: arenaAt.z + j, r: 9, k: 0 }); // the arena must stay readable
+  lamps.sort((a, b) => a.k - b.k);
+}
+function flicker() { uniforms.uLamp.value.forEach((v, i) => { const l = lamps[i]; if (!l || i >= LAMP_MAX) v.set(0, -99, 0, 0); else if (l.k < -1) v.set(lumi.root.position.x, lumi.root.position.y - 1, lumi.root.position.z, l.r); else if (l.k < 0) v.set(hero.pos.x, hero.visY + 1, hero.pos.z, l.r); else v.set(l.x, l.y, l.z, l.r * (1 + Math.sin(g.t * 9 + i * 2.1) * 0.025)); }); }
+
+export const isHome = (s: Structure) => s.id === 'beacon:0,0';
+export const beaconCost = (s: Structure): Partial<Record<ItemId, number>> => (isHome(s) ? { wood: 5 } : { wood: 5, light_shard: 2 });
+let vigil: { s: Structure; t: number; next: number } | null = null, igniting = false, lastStand: Structure | null = null;
+const pay = (s: Structure) => { const cost = beaconCost(s); for (const k of Object.keys(cost) as ItemId[]) g.take(k, Math.min(cost[k]!, g.count(k))); };
+function tryBeacon(s: Structure) {
+  if (vigil || igniting || lastStand) return; const cost = beaconCost(s), miss = (Object.keys(cost) as ItemId[]).filter(k => g.count(k) < cost[k]!);
+  if (miss.length) { g.sfx('deny'); g.say(`Lumi: It is hungry. It needs ${(Object.keys(cost) as ItemId[]).map(k => `${cost[k]} ${ITEMS[k].name.toLowerCase()}`).join(' and ')}.`, 5); return; }
+  if (isHome(s) || creative) { pay(s); void ignite(s); return; } // the others are paid for when the light holds
+  if (story.isLast(s) && !save.bosses.includes('dark')) { lastStand = s; g.sfx('beacon_charge'); shake = 0.6; ui.banner('Something is standing in the light', ''); g.time = 0.86; setTimeout(() => { if (lastStand !== s) return; arenaAt.set(s.x, s.y, s.z); enemies.startBoss('dark', s.x, s.y, s.z); }, 2600); return; }
+  vigil = { s, t: 0, next: 0 }; g.sfx('beacon_charge'); ui.banner('Hold the light', 'The Dark has noticed.'); shake = 0.4;
+}
+const VIGIL = 24;
+function keepVigil(dt: number) {
+  if (!vigil) return; const v = vigil, d = Math.hypot(hero.pos.x - v.s.x, hero.pos.z - v.s.z);
+  if (d > 26 || g.hp <= 0) { vigil = null; ui.bossBar(null); g.say('Lumi: The spark went out. We can try again.', 4); return; }
+  if (d < 11) v.t += dt; v.next -= dt; ui.bossBar(d < 11 ? 'The beacon is waking' : 'Stay near the beacon!', Math.min(1, v.t / VIGIL));
+  if (v.next <= 0 && v.t < VIGIL - 3) {
+    v.next = 6; const pool = ({ meadow: ['slime', 'shade', 'bandit', 'spider', 'husk', 'orc'], forest: ['spider', 'shade', 'wisp', 'bat', 'seer', 'orc'], desert: ['scorpion', 'skeleton', 'bandit', 'seer', 'golem'], snow: ['frostling', 'shade', 'wisp', 'husk', 'seer', 'golem'], blossom: ['wisp', 'slime', 'shade', 'spider', 'seer', 'husk'], jungle: ['spider', 'orc', 'scorpion', 'bat', 'seer', 'mimic'], marsh: ['slime', 'wisp', 'spider', 'husk', 'seer', 'shade'], savanna: ['scorpion', 'bandit', 'orc', 'husk', 'skeleton'], glowwood: ['wisp', 'bat', 'slime', 'seer', 'spider', 'shade'], crystal: ['golem', 'wisp', 'frostling', 'seer', 'husk'], ash: ['golem', 'skeleton', 'husk', 'scorpion', 'orc', 'seer'] } as const)[world.biome(Math.floor(v.s.x), Math.floor(v.s.z))], n = 2 + Math.min(2, Math.floor(v.s.tier / 2));
+    for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, x = v.s.x + Math.sin(a) * 9, z = v.s.z + Math.cos(a) * 9; if (!world.isWater(Math.floor(x), Math.floor(z))) enemies.spawn(pool[Math.floor(Math.random() * Math.min(pool.length, 2 + v.s.tier))], x, z); }
+  }
+  if (v.t >= VIGIL) { vigil = null; ui.bossBar(null); pay(v.s); void ignite(v.s); }
+}
+async function ignite(s: Structure) {
+  if (igniting) return; igniting = true; try { await kindle(s); } finally { igniting = false; }
+}
+async function kindle(s: Structure) {
+  hero.inv = 7; const real = g.sfx; let lit = false;
+  g.sfx = (n, v, x, z) => { if (n === 'beacon_lit' && !lit) { lit = true; waving = { s, r: 0.1 }; flash = 0.8; shake = 0.7; enemies.clear(); } real(n, v, x, z); };
+  view.setZoom(1.35);
+  try { await beacons.ignite(s); } finally { g.sfx = real; }
+  if (!lit) waving = { s, r: 0.1 };
+  while (waving && waving.r < HEAL_R) await new Promise(r => setTimeout(r, 60));
+  waving = null; uniforms.uWave.value.w = 0; const first = save.lit.includes(s.id); if (!first) save.lit.push(s.id);
+  beacons.setLit(s, true); hearts(); g.hp = g.maxHp; lightMap(); changed();
+  hero.cheer(1.6); g.sfx('levelup'); ui.banner(s.name, 'The light holds. +1 heart'); if (!first) g.xp(60); g.emit({ k: 'beacon', s }); store(); if (!creative) await story.onBeacon(s); store();
+}
+
+/* ---------- loot on the ground ---------- */
+interface Loot { m: THREE.Object3D; id: ItemId; n: number; vx: number; vy: number; vz: number; t: number }
+let loot: Loot[] = []; const PRECIOUS = new Set<ItemId>(['shadowbane', 'widow_cutlass', 'dragon_scale', 'diamond']);
+function drop(x: number, y: number, z: number, id: ItemId, n = 1, t = 0) {
+  if (dream.active && (id === 'shadowbane' || id === 'widow_cutlass')) { id = 'light_shard'; n = 3; } if (id === 'coin' && stars.has('coin')) n = Math.ceil(n * 1.33);
+  if (loot.length > 60) { const o = loot.splice(Math.max(0, loot.findIndex(q => !PRECIOUS.has(q.id))), 1)[0]; scene.remove(o.m); }
+  const m = itemMesh(id), a = Math.random() * 6.28; m.position.set(x, y, z); scene.add(m); loot.push({ m, id, n, vx: Math.cos(a) * 1.6, vy: 4.5, vz: Math.sin(a) * 1.6, t });
+}
+wildlife.loot = (x, z, r) => { let b: Loot | null = null; for (const l of loot) { const d = Math.hypot(l.m.position.x - x, l.m.position.z - z); if (d < r && l.t > 1.5) { r = d; b = l; } } if (!b) return null; const l = b; return { x: l.m.position.x, y: l.m.position.y, z: l.m.position.z, id: l.id, take: () => { scene.remove(l.m); loot = loot.filter(q => q !== l); } }; }; // for monkeys
+function moveLoot(dt: number) {
+  for (const l of loot) {
+    const p = l.m.position; l.t += dt; if (l.t < 0 && l.t > -0.02) l.t = 0; const dx = hero.pos.x - p.x, dy = hero.visY + 0.6 - p.y, dz = hero.pos.z - p.z, d = Math.hypot(dx, dy, dz);
+    const reach = dream.sweeping ? 40 : g.stats.magnet; if (l.t > 0.5 && d < reach) { const v = (4 + (reach - d) * 6) * dt; p.x += (dx / d) * v; p.y += (dy / d) * v; p.z += (dz / d) * v; if (d < 0.6) { l.t = -1; g.give(l.id, l.n); } continue; }
+    l.vy -= 16 * dt; p.x += l.vx * dt; p.z += l.vz * dt; p.y += l.vy * dt; const f = Math.max(world.floorAt(p.x, p.y + 0.6, p.z), world.isWater(Math.floor(p.x), Math.floor(p.z)) ? WATER_Y - 0.1 : 0) + 0.22;
+    if (p.y < f) { p.y = f; l.vy = Math.abs(l.vy) > 2 ? -l.vy * 0.35 : 0; l.vx *= 0.5; l.vz *= 0.5; } l.m.rotation.y += dt * 1.8;
+  }
+  loot = loot.filter(l => { if (l.t !== -1 && l.t < 240) return true; scene.remove(l.m); return false; });
+}
+
+/* ---------- input ---------- */
+const keys = new Set<string>(), stick = { id: -1, x: 0, y: 0, ox: 0, oy: 0 }, mouse = { x: 0, y: 0, down: false }; let jump = false, glide = false, attackDown = false;
+function attack(down: boolean) { if (down === attackDown) return; attackDown = down; if (!playing) return; if (!down) { build.release(); fishing.release(); combat.release(); return; } if (ui.open || (hero.swimming && !creative)) return;
+  stand(); const id = g.held()?.id; if (!dream.active && build.tool && (!mount.riding || (mount.dismount(), true)) && build.press(byMouse)) return; if (id === 'whistle') { whistle(); return; } if (mount.riding && id && ITEMS[id].kind !== 'food') mount.dismount(); if (id === 'rod' && !dream.active && fishing.press()) return; combat.press(); }
+function whistle() { if (ui.open || !playing || g.hp <= 0 || dream.active) return; stand(); if (g.count('whistle')) { fishing.cancel(); mount.toggle(); } }
+const rayO = new THREE.Vector3(), rayD = new THREE.Vector3();
+function facePointer() { // turn towards the mouse on the ground plane
+  if (view.first) { hero.yaw = view.yaw + Math.PI; return; } view.ray(mouse.x, mouse.y, rayO, rayD); const y = hero.pos.y + 0.6, t = rayD.y < -0.02 ? (y - rayO.y) / rayD.y : -1, dx = t > 0 ? rayO.x + rayD.x * t - hero.pos.x : rayD.x, dz = t > 0 ? rayO.z + rayD.z * t - hero.pos.z : rayD.z; if (Math.hypot(dx, dz) > 0.25) hero.yaw = Math.atan2(dx, dz);
+}
+function select(i: number) { build.cancel(); save.inv.sel = (i + 8) % 8; g.sfx('click', 0.3); changed(); }
+/** Turn the camera around the hero, by css pixels of a drag. */
+function look(dx: number, dy: number) { const k = 0.0062 * (ui.options.turn ?? 1), f = ui.options.flip ? -1 : 1; view.yawTo -= dx * k * f; view.pitchTo = clamp(view.pitchTo + dy * k * 0.8 * f, view.zoom < 0.19 ? -1.3 : -0.3, 1.45); if (!save.flags['l:look']) save.flags['l:look'] = 1; }
+function dash() { if (ui.open || !playing) return; stand(); fishing.cancel(); mount.dismount(true); const [x, z] = wish(); if (Math.hypot(x, z) > 0.2) combat.dash(x, z); else combat.dash(Math.sin(hero.yaw), Math.cos(hero.yaw)); }
+addEventListener('keydown', e => {
+  sound.resume(); if (!playing || ui.open || e.repeat || e.ctrlKey || e.metaKey) return; keys.add(e.code);
+  if (e.code === 'Space' || e.code === 'Tab') e.preventDefault(); if (e.code === 'Space') { jump = true; tapJump(); }
+  const n = Number(e.key); if (n >= 1 && n <= 8) select(n - 1);
+  const f: Record<string, () => void> = { KeyF: use, KeyB: () => ui.bag(), Tab: () => ui.bag(), KeyC: () => ui.craft('hand'), KeyM: () => showMap(), KeyR: () => powers.cast(), KeyT: () => powers.next(), KeyV: whistle, KeyG: () => brush(BRUSHES[(BRUSHES.indexOf(build.brush) + 1) % 5]), KeyZ: () => { if (creative) build.undo(); }, KeyY: () => { if (creative) build.redo(); }, Equal: () => zoomBy(-0.08), Minus: () => zoomBy(0.08), KeyX: () => { if (creative) ui.catalog(); }, KeyN: () => stars.show(), KeyL: () => journal.show(), Escape: () => { store(); ui.pauseMenu(); }, ShiftLeft: () => { if (!flying) dash(); }, KeyK: dash, KeyJ: () => attack(true) }; f[e.code]?.();
+});
+addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'KeyJ') attack(false); });
+addEventListener('blur', () => { keys.clear(); attack(false); mouse.down = false; if (stick.id >= 0) { stick.id = -1; stick.x = stick.y = 0; $('stick').style.display = 'none'; } }); addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('wheel', e => { if (!playing || ui.open) return; if (e.altKey) select(save.inv.sel + Math.sign(e.deltaY)); else zoomBy(Math.sign(e.deltaY) * 0.08); }, { passive: true }); addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+$('game').addEventListener('pointerdown', e => {
+  sound.resume(); if (!playing || ui.open) return;
+  if (e.pointerType === 'mouse') { mouse.x = e.clientX; mouse.y = e.clientY; build.cx = e.clientX; build.cy = e.clientY; if (e.button === 2) { orbit = { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0 }; return; } if (e.button === 1) { e.preventDefault(); const b = build.brush; build.brush = 'pick'; build.press(true); build.release(); build.brush = b; return; } mouse.down = true; facePointer(); byMouse = true; attack(true); return; }
+  document.body.classList.add('touch'); if (!fingers.size) stickAt = performance.now(); fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 2 && performance.now() - stickAt < 260) { dropStick(); orbit = null; pinch = span(); return; } if (pinch) return;
+  if (stick.id < 0 && (document.body.classList.contains('mirror') ? e.clientX > innerWidth * 0.55 : e.clientX < innerWidth * 0.45) && e.clientY > innerHeight * 0.3) { stick.id = e.pointerId; stickAt = performance.now(); stick.ox = e.clientX; stick.oy = e.clientY; stick.x = stick.y = 0; const s = $('stick'); s.style.display = 'block'; s.style.left = e.clientX - 60 + 'px'; s.style.top = e.clientY - 60 + 'px'; } else if (!orbit) orbit = { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0 }; else if (fingers.size >= 2 && e.pointerId !== stick.id) pinch = span();
+});
+addEventListener('pointerdown', () => sound.resume());
+addEventListener('pointermove', e => {
+  if (orbit && e.pointerId === orbit.id && !pinch) { const dx = e.clientX - orbit.x, dy = e.clientY - orbit.y; orbit.x = e.clientX; orbit.y = e.clientY; orbit.far += Math.hypot(dx, dy); if (playing && !ui.open && (e.pointerType !== 'mouse' || orbit.far > 4)) look(dx, dy); if (e.pointerType !== 'mouse') { fingers.set(e.pointerId, [e.clientX, e.clientY]); return; } }
+  if (e.pointerType === 'mouse') { mouse.x = e.clientX; mouse.y = e.clientY; build.cx = e.clientX; build.cy = e.clientY; build.mouse = true; byMouse = true; } if (fingers.has(e.pointerId)) { fingers.set(e.pointerId, [e.clientX, e.clientY]); if (pinch && fingers.size >= 2) { const s = span(); setZoom(zoomNow() * (pinch / s)); pinch = s; return; } } if (e.pointerId !== stick.id) return;
+  const dx = e.clientX - stick.ox, dy = e.clientY - stick.oy, l = Math.max(48, Math.hypot(dx, dy)); stick.x = dx / l; stick.y = dy / l; ($('stick').firstElementChild as HTMLElement).style.transform = `translate(${stick.x * 40}px,${stick.y * 40}px)`;
+});
+const lift = (e: PointerEvent) => { fingers.delete(e.pointerId); if (fingers.size < 2) pinch = 0; if (orbit && (e.pointerId === orbit.id || (!fingers.size && e.pointerType !== 'mouse'))) { const tap = e.pointerType === 'mouse' && e.button === 2 && orbit.far <= 4; if (e.pointerType !== 'mouse' || e.button === 2 || e.type === 'pointercancel') orbit = null; if (tap && playing && !ui.open) use(); } if (e.pointerType === 'mouse' && mouse.down) { mouse.down = false; attack(false); } if (e.pointerId === stick.id) { stick.id = -1; stick.x = stick.y = 0; $('stick').style.display = 'none'; } };
+addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
+function button(id: string, down: () => void, up?: () => void) { const b = document.getElementById(id); if (!b) return; b.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); sound.resume(); if (playing && !ui.open) down(); }); if (up) for (const n of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(n, up); }
+{ // the action button is also the cursor: the finger stays captured and its movement steers the "+"
+  const b = $('bAct'); let id = -1, x = 0, y = 0; b.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); sound.resume(); if (!playing || ui.open || id >= 0) return; id = e.pointerId; x = e.clientX; y = e.clientY; try { b.setPointerCapture(id); } catch { /* old browser */ } byMouse = false; attack(true); });
+  b.addEventListener('pointermove', e => { if (e.pointerId !== id) return; build.drag(e.clientX - x, e.clientY - y); x = e.clientX; y = e.clientY; }); const up = (e: PointerEvent) => { if (e.pointerId !== id) return; id = -1; attack(false); }; for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) b.addEventListener(n, up);
+}
+button('bBuildUp', () => { climb = 1; }, () => { climb = 0; }); button('bBuildDown', () => { climb = -1; }, () => { climb = 0; });
+button('bJump', () => { jump = glide = true; tapJump(); }, () => { glide = false; }); button('bDash', dash); button('bUse', use); button('bBag', () => ui.bag()); button('bMap', () => showMap());
+function showMap() { if (dream.active) { g.say('Lumi: There is no map of this. I checked.', 2.5); return; } ui.map(); }
+if (matchMedia('(pointer:coarse)').matches) document.body.classList.add('touch');
+document.addEventListener('visibilitychange', () => { if (document.hidden) store(); sound.sleep(document.hidden); }); addEventListener('pagehide', store);
+
+/* ---------- movement ---------- */
+let climb = 0, tapAt = -9; const BRUSHES: Brush[] = ['single', 'paint', 'line', 'box', 'pick'];
+function brush(b: Brush) { build.cancel(); build.brush = b; g.sfx('click', 0.4); showBuild(); }
+function fly(on: boolean) { flying = on && creative; hero.vy = 0; g.sfx(on ? 'lumi' : 'land', 0.5); showBuild(); }
+/** creative: two quick jumps start or stop flying */
+function tapJump() { if (!creative) return; const n = performance.now(); if (n - tapAt < 300) { fly(!flying); jump = false; tapAt = -9; } else tapAt = n; }
+const fingers = new Map<number, [number, number]>(); let orbit: { id: number; x: number; y: number; far: number } | null = null, pinch = 0, stickAt = 0, byMouse = false; const span = () => { const [a, b] = [...fingers].filter(f => f[0] !== stick.id).map(f => f[1]).concat([...fingers.values()]); return Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])); };
+function dropStick() { stick.id = -1; stick.x = stick.y = 0; $('stick').style.display = 'none'; }
+/** zoom as a starting point for more or less: from first person the first step leads out again */ const zoomNow = () => Math.max(0.19, ui.options.zoom);
+function setZoom(z: number) { ui.options.zoom = z < 0.2 ? 0 : Math.min(z, 1.7); try { localStorage.setItem('solace.options', JSON.stringify(ui.options)); } catch { /* private mode */ } }
+const zoomBy = (d: number) => setZoom(zoomNow() + d);
+function wish(): [number, number] {
+  let ix = stick.x, iy = -stick.y; const k = (a: string, b: string) => (keys.has(a) || keys.has(b) ? 1 : 0); ix += k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'); iy += k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown');
+  const l = Math.hypot(ix, iy); if (l > 1) { ix /= l; iy /= l; } const s = Math.sin(view.yaw), c = Math.cos(view.yaw); return [c * ix - s * iy, -s * ix - c * iy];
+}
+function blocked(x: number, y: number, z: number): boolean {
+  for (let k = Math.floor(y + 0.02); k <= Math.floor(y + 1.5); k++) for (const a of [-R, R]) for (const b of [-R, R]) if (world.get(Math.floor(x + a), k, Math.floor(z + b))) return true;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    const p = world.propAt(Math.floor(x) + i, Math.floor(z) + j, y), r = p && SOLID_PROP[p.type];
+    if (p && r && p.y - y < 1.4 && y - p.y < 1) { const d = Math.hypot(x - p.x - 0.5, z - p.z - 0.5), now = Math.hypot(hero.pos.x - p.x - 0.5, hero.pos.z - p.z - 0.5); if (d < r + R && d < now) return true; }
+  }
+  return false;
+}
+function floorUnder(x: number, y: number, z: number) { let f = 0; for (const a of [-R, R]) for (const b of [-R, R]) f = Math.max(f, world.floorAt(x + a, y, z + b)); return f; }
+let edge = 0, air = true;
+function move(dt: number) {
+  if (seat) { const [a, b] = wish(); if (Math.hypot(a, b) > 0.2 || jump || hero.push.length() > 0.5 || g.hp <= 0 || Math.hypot(hero.pos.x - seat.x, hero.pos.z - seat.z) > 3.5) { if (Math.hypot(hero.pos.x - seat.x, hero.pos.z - seat.z) > 3.5) { seat = null; hero.seated = false; } else stand(); jump = false; } else { hero.speed = 0; hero.vy = 0; if ((seat.t += dt) > 3) { seat.t = 0; g.heal(1); } return; } }
+  const [dx, dz] = wish(), l = Math.hypot(dx, dz), p = hero.pos, sp = (flying ? 10 : hero.swimming ? 2.7 : 4.9 * g.stats.speed * mount.speed * airs.speed) * (combat.busy ? 0.5 : 1) * combat.slowMul * (enemies.slow > 0 ? 0.5 : 1);
+  hero.speed = l * sp; if (l > 0.15 && !combat.busy) hero.yaw = Math.atan2(dx, dz); hero.push.multiplyScalar(Math.exp(-dt * 7));
+  const mx = (dx * sp + hero.push.x) * dt, mz = (dz * sp + hero.push.z) * dt, can = hero.grounded || hero.swimming, up = Math.floor(p.y + 0.05) + 1;
+  for (const [ax, az] of [[mx, 0], [0, mz]]) {
+    if (!ax && !az) continue;
+    if (!blocked(p.x + ax, p.y, p.z + az)) { p.x += ax; p.z += az; }
+    else if (can && !blocked(p.x + ax, up, p.z + az) && !blocked(p.x, up, p.z)) { p.x += ax; p.z += az; p.y = up; hero.vy = 0; }
+  }
+  const wet = world.isWater(Math.floor(p.x), Math.floor(p.z)) && p.y < WATER_Y - 0.4 && world.ceilingAt(Math.floor(p.x), Math.floor(p.y + 0.05), Math.floor(p.z)) > WATER_Y, floor = floorUnder(p.x, p.y + 0.05, p.z), was = hero.grounded;
+  if (wet && !hero.swimming && hero.vy < -3) { bits.burst(p.x, WATER_Y, p.z, ['#bfeaf0', '#7fc4d6'], 14, 3); g.sfx('splash'); }
+  hero.swimming = wet && floor < WATER_Y - 0.9; edge = hero.grounded ? 0.1 : edge - dt;
+  const hold = keys.has('Space') || glide;
+  if (flying) { // no gravity, no water, just up and down
+    hero.swimming = false; const v = (hold || climb > 0 ? 1 : 0) - (keys.has('ShiftLeft') || climb < 0 ? 1 : 0); hero.vy += (v * 8 - hero.vy) * Math.min(1, dt * 10); const ny = Math.min(H + 6, p.y + hero.vy * dt); jump = false; hero.grounded = false;
+    if (hero.vy > 0 && blocked(p.x, ny, p.z)) hero.vy = 0; else if (ny <= floor) { p.y = floor; hero.vy = 0; if (v < 0) { hero.grounded = true; fly(false); } } else p.y = ny; return;
+  }
+  if (hero.swimming) { hero.vy = (WATER_Y - 0.85 - p.y) * 5; hero.grounded = false; }
+  else if ((hero.grounded || edge > 0) && (jump || keys.has('Space')) && hero.vy <= 0.1) { hero.vy = 7.8; hero.grounded = false; edge = 0; g.sfx('jump', 0.5); }
+  else if (!hero.grounded && jump && air && stars.has('cloud')) { air = false; hero.vy = 7.4; g.sfx('dash', 0.5); bits.sparkle(p.x, p.y, p.z, ['#ffffff', '#d9b0ff', '#bfe4ff'], 14, 3); enemies.fx.ring(p.x, p.y, p.z, 0.1, 1.2, 0.5, 0.3, ['#ffffff', '#d9b0ff', '#8f6fd8']); }
+  else { hero.vy = Math.max(-22, hero.vy - 21 * dt); if (hold && hero.vy < -1.6 && g.count('glider')) { hero.vy = -1.6; hero.speed *= 1.25; } }
+  if (hero.grounded || hero.swimming) air = true; jump = false; p.y += hero.vy * dt;
+  if (hero.vy > 0 && blocked(p.x, p.y, p.z)) { p.y -= hero.vy * dt; hero.vy = 0; }
+  if (p.y <= floor && hero.vy <= 0) { if (!was && hero.vy < -6) { g.sfx('land', 0.6); bits.burst(p.x, floor + 0.1, p.z, ['#cbbf9a', '#a8a08a'], 5, 1.4); } p.y = floor; hero.vy = 0; hero.grounded = true; } else if (p.y > floor + 0.02) hero.grounded = false;
+  if (p.y < -5) place(spawn[0], world.floorAt(spawn[0], H - 1, spawn[2]), spawn[2]);
+}
+
+/* ---------- using the world ---------- */
+type Aim = { kind: 'prop'; p: Prop } | { kind: 'dig' | 'put'; x: number; y: number; z: number } | null;
+const PLACED = PLACEABLE_PROPS, TREES = new Set(['oak', 'pine', 'snowpine', 'cactus', 'birch', 'deadtree', 'autumn', 'blossom', 'willow']), FIXED = new Set(['beacon', 'altar', 'bed', 'sign', 'oven', 'chair', 'stool', 'bench']);
+const GATHER: Record<string, [ItemId, number]> = { bush: ['berries', 2], tuft: ['fiber', 1], tallgrass: ['fiber', 1], reeds: ['fiber', 2], drygrass: ['fiber', 1], wheat: ['puffwheat', 2], lanternflower: ['fiber', 1], flower: ['fiber', 1], mushroom: ['mushroom', 1], glowshroom: ['mushroom', 1], crystal: ['light_shard', 1], bones: ['bone', 2], crate: ['wood', 2], barrel: ['wood', 2], rock: ['stone', 3], boulder: ['stone', 6], lily: ['fiber', 1], cactus: ['fiber', 2] };
+const itemOfProp = (t: string) => (ITEMS[t as ItemId] ? (t as ItemId) : (Object.keys(ITEMS) as ItemId[]).find(k => ITEMS[k].prop === t)); const shaking = new Set<Prop>();
+function aim(): Aim {
+  const s = g.held(), def = s && ITEMS[s.id], p = hero.pos, fx = Math.sin(hero.yaw), fz = Math.cos(hero.yaw), x = Math.floor(p.x + fx * 0.95), z = Math.floor(p.z + fz * 0.95), y = Math.floor(p.y + 0.05);
+  if (def?.kind === 'block') {
+    for (const k of [y - 1, y, y + 1]) if (!world.get(x, k, z) && world.get(x, k - 1, z)) { const q = world.propAt(x, z, k); if (q && q.y === k && SOLID_PROP[q.type]) return null; return k >= y && Math.abs(p.x - x - 0.5) < 0.5 + R && Math.abs(p.z - z - 0.5) < 0.5 + R ? null : { kind: 'put', x, y: k, z }; }
+    return null;
+  }
+  let best: Prop | null = null, bd = 2;
+  for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+    const q = world.propAt(Math.floor(p.x) + i, Math.floor(p.z) + j, p.y); if (!q || Math.abs(q.y - p.y) > 1.4 || (FIXED.has(q.type as string) && !(q.type === 'bed' && isPlaced(q)))) continue;
+    const dx = q.x + 0.5 - p.x, dz = q.z + 0.5 - p.z, d = Math.hypot(dx, dz) + (SOLID_PROP[q.type] ? 0 : 0.35); if (d < bd && (dx * fx + dz * fz) / (Math.hypot(dx, dz) || 1) > 0.45) { bd = d; best = q; }
+  }
+  if (best) return { kind: 'prop', p: best };
+  if (def?.weapon === 'pick') for (const k of [y, y + 1, y - 1]) { const b = world.get(x, k, z); if (b && b !== B.bedrock) return { kind: 'dig', x, y: k, z }; }
+  return null;
+}
+const LEAF = ['#5da04b', '#8cc156', '#418545', '#6b4631'], ROCK = ['#8c909f', '#a3a7b5', '#74788a'];
+function hitProp(p: Prop) {
+  const type = p.type as string, s = g.held(), def = s && ITEMS[s.id], wild = FLORA[type], tree = TREES.has(type) || !!wild?.tree, soft = !SOLID_PROP[p.type] || type === 'bush', right = tree ? def?.weapon === 'axe' : type === 'rock' || type === 'boulder' || type === 'crystal' || wild?.rock ? def?.weapon === 'pick' : true;
+  if (isCrop(type)) { farm.pull(p); return; } if ((type === 'chest' || FIXED.has(type)) && !isPlaced(p)) return; const mine = PLACED.has(type) && isPlaced(p);
+  p.hp -= (right ? 1 + ((def?.tier || 1) - 1) * 0.4 : 0.5) * g.stats.gather; if (soft || mine) p.hp -= 1; p.shake = 1; world.touchProp(p); shaking.add(p); if (!soft) { stop = 0.045; shake = Math.max(shake, 0.06); }
+  bits.burst(p.x + 0.5, p.y + (tree ? 1.1 : 0.4), p.z + 0.5, wild?.bits ?? (tree || soft ? LEAF : ROCK), soft ? 5 : 7, 2.4); g.sfx(tree ? 'chop' : soft ? 'step_grass' : 'mine', 0.8);
+  if (p.hp > 0.01) return;
+  world.removeProp(p); shaking.delete(p); const X = p.x + 0.5, Z = p.z + 0.5; if (tree) { bits.burst(X, p.y + 1.8, Z, LEAF, 26, 4); g.sfx('fell'); shake = Math.max(shake, 0.12); } else g.sfx('break', 0.6);
+  if (soft && !mine && Math.random() < 0.13 * g.stats.luck) drop(X, p.y + 0.6, Z, `seed_${(['puffwheat', 'sunroot', 'emberpepper', 'moonmelon'] as const)[Math.min(3, Math.floor(Math.random() ** 1.5 * 4))]}` as ItemId);
+  if (mine || type === 'chest') { drop(X, p.y + 0.6, Z, itemOfProp(type)!); const id = `${p.x},${p.y},${p.z}`; if (type === 'chest') { for (const q of save.chests[id] || []) if (q) { drop(X, p.y + 0.8, Z, q.id, q.n); if (q.core) drop(X, p.y + 0.8, Z, `core_${q.core}`, 1); } delete save.chests[id]; } return; }
+  if (wild) { for (const [id, a, b, c] of wild.gives) if (Math.random() < (c ?? 1) * (c && c < 0.5 ? g.stats.luck : 1)) drop(X, p.y + (tree ? 1.2 : 0.6), Z, id, a + Math.floor(Math.random() * (b - a + 1))); return; }
+  const l = GATHER[type]; if (l) drop(X, p.y + 0.6, Z, l[0], l[1]); if (tree && type !== 'cactus') { drop(X, p.y + 1, Z, 'wood', 4); if (type === 'oak' && Math.random() < 0.35) drop(X, p.y + 1.4, Z, 'apple'); }
+}
+const isPlaced = (p: Prop) => [...world.addedProps.values()].some((q: any) => (Array.isArray(q) ? q[1] === p.x && q[3] === p.z : q.x === p.x && q.z === p.z));
+function useOnWorld() {
+  const s = g.held(), def = s && ITEMS[s.id];
+  if (s && def?.kind === 'food') { if (g.hp >= g.maxHp && !isMeal(s.id)) { g.say('Lumi: Save it. You are full of life already.', 2.5); return; } g.take(s.id, 1); g.heal((def.heal || 1) * (stars.has('stew') ? 1.5 : 1)); stars.eat(s.id); g.sfx('eat'); bits.burst(hero.pos.x, hero.visY + 1.3, hero.pos.z, ['#ff8a78', '#ffd0a3'], 8, 2); return; }
+  if (wildlife.strikeAt(hero.pos.x + Math.sin(hero.yaw), hero.pos.z + Math.cos(hero.yaw), 1.2)) return;
+  const a = aim(); if (!a) return; if (dream.active) { g.sfx('deny', 0.4); g.say('Lumi: You cannot take a dream apart. I tried.', 2.5); return; } if (a.kind === 'prop') { hitProp(a.p); return; }
+  if (a.kind === 'dig') build.strike(a.x, a.y, a.z);
+}
+const build = new Build(g, { front: aim, blocked, hitProp, plant: (id, x, y, z) => farm.plant(id, x, y, z), changed: () => { lightMap(); ui.refresh(); showBuild(); },
+  refuse: (x, y, z) => { const id = g.held()?.id ?? ''; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { const q = world.propAt(x + i, z + j, y); if (q?.type === 'beacon' && Math.abs(q.y - y) < 5) return 'Lumi: Not on the beacon, silly.'; } return id.startsWith('seed_') && build.tool === 'put' ? farm.refuse(x, y, z) : null; } });
+/** Fruit that can be taken without hurting the plant; it grows back. */
+function wildPick(): Use {
+  const X = Math.floor(hero.pos.x), Z = Math.floor(hero.pos.z); for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const q = world.propAt(X + i, Z + j, hero.pos.y), k = q && FLORA[q.type]?.pick; if (!q || !k || Math.hypot(q.x + 0.5 - hero.pos.x, q.z + 0.5 - hero.pos.z) > 1.9 || Math.abs(q.y - hero.pos.y) > 1.6) continue; const key = `pick:${q.x},${q.z}`; if ((save.flags[key] ?? -99) + k.days > g.day) continue;
+    return { label: k.label, go: () => { save.flags[key] = g.day; const [id, a, b] = k.gives; drop(hero.pos.x, hero.pos.y + 1, hero.pos.z, id, a + Math.floor(Math.random() * (b - a + 1))); g.sfx('pickup'); q.shake = 1; world.touchProp(q); shaking.add(q); bits.burst(q.x + 0.5, q.y + 1.2, q.z + 0.5, FLORA[q.type].bits ?? LEAF, 6, 2); g.xp(2); g.log('foraged'); } }; } return null;
+}
+function nearCrop(): Prop | null { for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const q = world.propAt(Math.floor(hero.pos.x) + i, Math.floor(hero.pos.z) + j, hero.pos.y); if (q && String(q.type).startsWith('ripe_') && Math.abs(q.y - hero.pos.y) < 1.5) return q; } return null; }
+const USE = new Set(['beacon', 'chest', 'table', 'forge', 'campfire', 'altar', 'bed', 'sign', 'oven', 'chair', 'stool', 'bench']);
+function near(type: string | null, r: number): Prop | null {
+  let best: Prop | null = null, bd = r; const n = Math.ceil(r); for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { const q = world.propAt(Math.floor(hero.pos.x) + i, Math.floor(hero.pos.z) + j, hero.pos.y); if (!q || (type ? q.type !== type : !USE.has(q.type as string)) || Math.abs(q.y - hero.pos.y) > 2.2) continue; const d = Math.hypot(q.x + 0.5 - hero.pos.x, q.z + 0.5 - hero.pos.z); if (d < bd) { bd = d; best = q; } }
+  return best;
+}
+type Use = { label: string; go: () => void } | null; let target: Use = null;
+function findUse(): Use {
+  if (events.near()) return { label: 'Pick up the star', go: () => events.gather() }; if (dream.active) return null;
+  const n = npcs.nearest(hero.pos.x, hero.pos.z, 2.1); if (n) return { label: `Talk to ${n.name}`, go: () => { void npcs.talk(n.id).then(() => { changed(); store(); }); } };
+  const v = visits.find(); if (v) return v;
+  const p = near(null, 2.6) ?? near('beacon', 4.6), type = p?.type as string | undefined;
+  if (p && type) {
+    if (type === 'beacon') { const s = world.beaconFor(p.x, p.z); if (igniting || lastStand || enemies.boss) return null; if (save.lit.includes(s.id) || waving || vigil) return save.lit.includes(s.id) ? { label: 'Rest by the fire', go: () => { g.heal(g.maxHp); hero.cheer(0.8); g.sfx('lumi'); store(); void rest(); } } : null; return { label: 'Light the beacon', go: () => tryBeacon(s) }; }
+    if (type === 'chest') return { label: 'Open chest', go: () => openChest(p) };
+    if (type === 'table') return { label: 'Craft at the table', go: () => ui.craft('table') }; if (type === 'forge') return { label: 'Use the forge', go: () => ui.craft('forge') }; if (type === 'campfire' || type === 'oven') return { label: 'Cook', go: () => ui.craft('campfire') };
+    if (type === 'chair' || type === 'stool' || type === 'bench') return seat ? null : { label: 'Sit down', go: () => sit(p) };
+    if (type === 'sign') return { label: 'Read', go: () => read(p) };
+    if (type === 'altar') return { label: 'Socket a core', go: () => ui.socket() };
+    if (type === 'bed') return { label: 'Sleep until morning', go: () => { void sleep(); } };
+  }
+  const w = wildPick(); if (w) return w;
+  const crop = nearCrop(); if (crop) return { label: 'Harvest', go: () => farm.pull(crop) };
+  const a = wildlife.offer(hero.pos.x, hero.pos.z, 1.7); if (a) return { label: a.label, go: () => { a.go(); if (a.id === 'sheep') story.remark('sheep'); } };
+  return null;
+}
+/** Sitting: nothing happens, slowly, and it helps. */
+let seat: { x: number; y: number; z: number; t: number } | null = null;
+function sit(p: Prop) {
+  if (hero.swimming || flying || mount.riding || fishing.active || enemies.nearest(hero.pos.x, hero.pos.z, 9)) { g.say('Lumi: Not a great moment to sit down.', 2.5); return; }
+  seat = { x: hero.pos.x, y: hero.pos.y, z: hero.pos.z, t: 0 }; hero.pos.set(p.x + 0.5, p.y, p.z + 0.5); hero.yaw = p.rot * Math.PI / 2; hero.vy = hero.speed = 0; hero.push.set(0, 0, 0); hero.seated = true; hero.grounded = true; g.sfx('equip', 0.4); g.log('sits');
+  if (!save.flags['l:sit']) { save.flags['l:sit'] = 1; g.say('Lumi: Oh. We are just sitting. This is nice. Nobody told me about sitting.', 5); }
+}
+function stand() { if (!seat) return; hero.pos.set(seat.x, seat.y, seat.z); hero.seated = false; seat = null; }
+/** At a burning beacon: just warm hands, or something stranger. */
+async function rest() {
+  if (save.lit.length < 2) { g.say('Lumi: Warm. We did this.', 3); return; } if (enemies.nearest(hero.pos.x, hero.pos.z, 9)) { g.say('Lumi: Not with that thing nearby.', 3); return; }
+  const best = save.log['dream:best'] ?? 0, k = await ui.talk([{ who: 'Lumi', portrait: 'lumi', text: best ? `Warm. If you look right into it, the dream is still there. We got to floor ${best} last time.` : 'Warm. ...Look into it for a moment. Past the bright part. Do you see stairs? They go DOWN.', choices: ['Fall asleep by the fire (the Deep Dream)', 'Just warm my hands'] }]);
+  if (k === 0) { fishing.cancel(); mount.dismount(true); store(); await dream.enter(); }
+}
+const visits = new Visits(g, { stars, powers, go: (x, y, z) => { place(x, y, z); stream(25); lightMap(); }, sleep: () => void sleep(), open: () => {}, fade: async f => { await ui.fade(1, 0.5, '#e6dcff'); f(); await ui.fade(0, 0.7, '#e6dcff'); } });
+const SIGNS: Record<string, string[]> = {
+  village: ['"Welcome! Mind the sheep. The sheep do not mind you."', '"Lost: one hat. Found: one smaller hat. Enquire within."', '"No shouting after dark. The dark shouts back."'], cavemouth: ['"Ore below. Teeth also below."', '"If the chest blinks, do not open the chest."', '"Dig straight down and you will arrive sooner than you like."'],
+  ruin: ['The letters are worn smooth. Somebody has scratched under them: "I came back every year."', '"Keeper and flame. One word in the old tongue. It also means: supper."', '"Here stood the light of the eastern stair. Here it stands again, if you are reading this."'], greattree: ['"She was old when the first beacon was lit. She leaned a little, to see it better."', '"Please do not carve hearts in the bark. She keeps them."'],
+  beacon: ['"One keeper, one flame. Sweep on Tuesdays."', '"Rest here, and look past the bright part."'], keep: ['"State your name to the Warden." Underneath: "He has forgotten his."'], galleon: ['A ship\'s log, nailed to a post: "Day 40. No sea. She will not leave without him."'], nest: ['"DO NOT FEED." Somebody has crossed out FEED and written WAKE.'], camp: ['"Our stuff." An arrow. "Also our stuff."'],
+};
+function read(p: Prop) { const s = world.structures(p.x, p.z, 60).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - a.r - Math.hypot(b.x - p.x, b.z - p.z) + b.r)[0], l = SIGNS[s?.kind ?? 'beacon'] ?? visits.signs(s?.kind ?? '') ?? SIGNS.beacon; g.sfx('click'); void ui.talk([{ who: s?.name ?? 'A sign', text: l[Math.floor(W.hash(p.x, p.z, save.seed) * l.length)] }]); if (!save.flags[`sign:${p.x},${p.z}`]) { save.flags[`sign:${p.x},${p.z}`] = 1; g.xp(6); } }
+function use() { if (ui.open || !playing || g.hp <= 0) return; target = findUse(); target?.go(); }
+function openChest(p: Prop) {
+  const id = `${p.x},${p.y},${p.z}`;
+  if (!save.chests[id]) {
+    const c: (Stack | null)[] = Array(16).fill(null); save.chests[id] = c;
+    if (!isPlaced(p) && !save.opened.includes(id)) {
+      save.opened.push(id); const s = world.structures(p.x, p.z, 40).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0], tier = s?.tier || 1, r = W.hash(p.x, p.z, save.seed), put = (i: ItemId, n: number) => { c[c.indexOf(null)] = { id: i, n }; };
+      put('coin', 6 + tier * 6 + Math.floor(r * 8)); put('light_shard', 1 + (r > 0.4 ? 1 : 0)); put(tier < 2 ? 'copper' : tier < 3 ? 'iron' : tier < 4 ? 'obsidian' : 'diamond', 3 + Math.floor(r * 4)); put((['berry_pie', 'moon_stew', 'lumi_tea'] as const)[Math.floor(r * 3)], 2); put('arrow', 10);
+      if (s?.kind === 'jungletemple' || s?.kind === 'giantbones') { put('stardust', 3); put(s.kind === 'jungletemple' ? 'crystal_shard' : 'dragon_scale', s.kind === 'jungletemple' ? 8 : 2); put('diamond', 3); } else if (s?.kind === 'wreck') { put('silk', 4); put('coin', 25); }
+      if (r > 0.45 || ['keep', 'galleon', 'nest', 'greattree', 'jungletemple', 'giantbones'].includes(s?.kind)) put((['core_ember', 'core_frost', 'core_storm', 'core_soul'] as const)[Math.floor(r * 97) % 4], 1);
+    }
+  }
+  g.sfx('chest'); bits.burst(p.x + 0.5, p.y + 0.8, p.z + 0.5, ['#ffce5c', '#fff4c4'], 12, 2.5); ui.chest(id);
+}
+async function sleep() {
+  if (g.night < 0.4) { g.say('Lumi: The sun is up! Beds are for the dark.', 3); return; } if (enemies.nearest(hero.pos.x, hero.pos.z, 12)) { g.say('Lumi: Not with that thing nearby.', 3); return; }
+  if (events.siege) { g.say('Lumi: Tonight? With THAT moon? No.', 3); return; } await ui.fade(1, 0.8); if (g.time > 0.5) nextDay(); g.time = 0.27; g.hp = g.maxHp; store(); await ui.fade(0, 1); g.say('Lumi: Good morning. You snore, by the way.', 4); ui.refresh();
+}
+function nextDay() { g.day++; g.emit({ k: 'day', n: g.day }); }
+function turnYear() { // the season follows the calendar; creative can hold one still
+  if (cheat.season) { g.season = cheat.season; for (const k in g.seasons) g.seasons[k as SeasonId] = k === cheat.season ? 1 : 0; return; }
+  g.seasons = blend(g.day, g.time); const s = seasonAt(g.day).s; if (s.id !== g.season) { g.season = s.id; g.emit({ k: 'season', id: s.id }); if (playing && !dream.active) { ui.banner(s.name, `${s.days} days`); if (!creative && save.flags.lumi) setTimeout(() => g.say(s.line, 6), 2600); } }
+}
+async function die() {
+  if (dying) return; if (dream.active) { dying = true; attack(false); g.sfx('die'); stop = 0.3; await dream.fallen(); dying = false; return; } dying = true; attack(false); lastStand = null; g.log('falls'); g.sfx('die'); stop = 0.35; enemies.clear(); vigil = null; ui.bossBar(null); await ui.fade(1, 1.2);
+  const p = hero.pos, b = save.lit.map(beaconById).filter((s): s is Structure => !!s).sort((x, y) => Math.hypot(x.x - p.x, x.z - p.z) - Math.hypot(y.x - p.x, y.z - p.z))[0];
+  if (b) { const f = freeSpot(b.x, b.z); place(f[0], f[1], f[2]); } else place(...spawn);
+  g.hp = g.maxHp; g.stamina = 1; hero.inv = 2.5; hero.push.set(0, 0, 0); stream(25); lightMap(); dying = false; ui.bossBar(null); store(); ui.refresh(); await ui.fade(0, 1); g.say(b ? 'Lumi: I pulled you back to the light. Please do not do that again.' : 'Lumi: Breathe. I have you.', 5);
+}
+function freeSpot(x: number, z: number): [number, number, number] { for (let r = 2; r < 9; r++) for (let a = 0; a < 16; a++) { const X = Math.floor(x + Math.sin(a * 0.4) * r) + 0.5, Z = Math.floor(z + Math.cos(a * 0.4) * r) + 0.5, y = world.floorAt(X, H - 1, Z); if (!world.isWater(Math.floor(X), Math.floor(Z)) && y < world.floorAt(x, H - 1, z) + 2 && !blocked(X, y, Z)) return [X, y, Z]; } return [x, world.floorAt(x, H - 1, z), z + 3]; }
+world.onLost = p => { const id = `${p.x},${p.y},${p.z}`; if (creative) return; const it = PLACED.has(p.type) && itemOfProp(p.type); if (it) drop(p.x + 0.5, p.y + 0.6, p.z + 0.5, it); for (const q of save.chests[id] || []) if (q) drop(p.x + 0.5, p.y + 0.8, p.z + 0.5, q.id, q.n); };
+dream.onMove = (x, y, z) => { place(x, y, z); hero.push.set(0, 0, 0); hero.yaw = Math.PI; view.yaw = view.yawTo; stream(25); lightMap(); }; dream.onBoss = (x, y, z) => { arenaAt.set(x, y, z); };
+ui.onSky = () => { ui.closeAll(); stars.show(); }; ui.onJournal = () => { ui.closeAll(); journal.show(); }; ui.onPower = () => { if (playing) powers.cast(); }; ui.onPowerNext = () => powers.next();
+ui.lookFace = l => journal.face(l); ui.onTeleport = s => { ui.closeAll(); place(...freeSpot(s.x, s.z)); stream(25); lightMap(); g.sfx('lumi'); };
+ui.picture = id => FAUNA.some(f => f.id === id) ? journal.animal(id) : journal.picture(id, false);
+let dressing = false; ui.editLook = async () => { dressing = true; let l; try { l = await openEditor(playing || loaded || fresh ? save.look : DEFAULT_LOOK); } finally { dressing = false; } if (l && playing) { save.look = l; hero.setLook(l); store(); } return l; };
+ui.cheats = cheat; ui.onCheat = (k, v) => {
+  if (k === 'time') g.time = Number(v); else if (k === 'freeze') cheat.freeze = !!v; else if (k === 'season') { cheat.season = v as SeasonId | ''; turnYear(); } else if (k === 'weather') { cheat.weather = String(v); ambience.setWeather(v as never, 1e9); } else if (k === 'monsters') { cheat.monsters = !!v; enemies.quiet = !v; if (!v) enemies.clear(); } else if (k === 'elite') cheat.elite = !!v;
+  else if (k === 'animal') wildlife.spawnAnimal(v as never, hero.pos.x + Math.sin(hero.yaw) * 3, hero.pos.z + Math.cos(hero.yaw) * 3);
+  else if (k === 'spawn') { const x = hero.pos.x + Math.sin(hero.yaw) * 4, z = hero.pos.z + Math.cos(hero.yaw) * 4; if (cheat.elite) enemies.spawnElite(v as EnemyId, x, z); else enemies.spawn(v as EnemyId, x, z); }
+};
+ui.onBuild = (k, v) => { if (k === 'brush') brush(v!); else if (k === 'undo') build.undo(); else if (k === 'redo') build.redo(); else if (k === 'fly') fly(!flying); else if (k === 'catalog') ui.catalog(); showBuild(); };
+let photoZoom = 0; ui.onPhoto = (k, v) => { if (k === 'zoom') photoZoom = v ?? 1; else if (k === 'close') { photoZoom = 0; ui.photo(false); } else { view.render(scene); const a = document.createElement('a'); a.download = `solace-day-${g.day}.png`; a.href = ($('game') as HTMLCanvasElement).toDataURL('image/png'); a.click(); g.sfx('click'); flash = 0.7; } };
+function showBuild() { const on = playing && !dream.active && (creative || (!!build.tool && build.tool === 'put')); ui.build(on ? { creative, brush: build.brush, flying, canUndo: build.canUndo, canRedo: build.canRedo, note: build.held ? build.note : '' } : null); }
+ui.onOptions = () => { view.glowOn = ui.options.glow; if (view.rows !== ui.options.rows) { view.rows = ui.options.rows; view.resize(); } }; ui.onOptions();
+ui.saveText = () => { store(); return btoa(unescape(encodeURIComponent(JSON.stringify(save)))); };
+ui.loadText = t => { try { const s = grown(JSON.parse(decodeURIComponent(escape(atob(t.replace(/\s+/g, '')))))); if (!s || !Array.isArray(s.lit) || !Array.isArray(s.inv.slots) || !Array.isArray(s.edits)) return false; playing = false; const id = 'w' + Date.now().toString(36); localStorage.setItem(keyOf(id), JSON.stringify(s)); localStorage.setItem(INDEX, JSON.stringify([infoOf(id, s), ...readWorlds()])); location.href = location.pathname; return true; } catch { return false; } };
+ui.onTravel = id => { const s = beaconById(id); if (!s) return; if (enemies.boss) { g.sfx('deny'); return; } ui.closeAll(); void ui.fade(1, 0.5, '#fff6e0').then(async () => { place(...freeSpot(s.x, s.z)); stream(25); lightMap(); g.sfx('lumi'); await ui.fade(0, 0.7, '#fff6e0'); store(); }); };
+ui.onQuit = () => { store(); location.reload(); };
+
+/* ---------- sun, moon, roofs ---------- */
+const tintA = new THREE.Color(), tintB = new THREE.Color(), dirV = new THREE.Vector3(), ax = new THREE.Vector3(), ay = new THREE.Vector3();
+const mix = (a: string, b: string, t: number, o: THREE.Color) => o.copy(tintA.set(a)).lerp(tintB.set(b), t);
+let arena = 0; const arenaAt = new THREE.Vector3(), glow = new THREE.PointLight('#ffb27a', 0, 46, 0.7); scene.add(glow);
+function light() {
+  arena += ((enemies.boss ? 1 : 0) - arena) * 0.03; glow.position.set(arenaAt.x, arenaAt.y + 11, arenaAt.z); glow.intensity = arena * (4 + 17 * Math.max(g.night, heroDark * 0.6)); glow.color.set(enemies.boss?.id === 'dragon' ? '#ff9a5c' : '#a9c4ff');
+  const t = Math.round(g.time * 1600) / 1600, a = (t - 0.25) * Math.PI * 2, el = Math.sin(a) + dayTilt(g.seasons), night = smooth(0.12, -0.16, el), low = smooth(0.55, 0.08, Math.abs(el)) * (1 - night), day = el > -0.05, D = 1 - heroDark * 0.42, wet = 1 - g.rain * 0.35, under = g.underground;
+  dirV.set((day ? Math.cos(a) : 0.35) * 0.9 + 0.25, day ? Math.max(0.42, el) : 0.75, 0.42).normalize();
+  sun.intensity = lerp(3.1, 0.6, night) * (day ? smooth(-0.05, 0.16, el) * 0.75 + 0.25 : smooth(-0.05, -0.2, el)) * D * wet * (1 - under * 0.9); mix('#fff1d6', '#ff9a55', low, sun.color); if (night > 0.5) sun.color.set('#8aa6ff');
+  sky.intensity = lerp(1.75, 0.95, night) * (1 - heroDark * 0.2) * (1 - under * 0.45) + arena * Math.max(night, under) * 1.5; mix('#cfe4ff', '#4a5fae', Math.max(night, under * 0.8), sky.color); mix('#8f8a72', '#23264a', Math.max(night, under * 0.7), sky.groundColor);
+  view.shaft = low * (1 - heroDark) * (1 - under) * (1 - g.rain) * (day ? 1 : 0); view.dream = dream.active ? 1 : 0;
+  if (g.siege > 0.01) { sun.color.lerp(tintA.set('#ff4a4a'), g.siege * 0.6); sky.color.lerp(tintA.set('#c04a6a'), g.siege * 0.5); sky.intensity *= 1 + g.siege * 0.35; }
+  if (dream.active) { sun.color.set('#ffe4f4'); sun.intensity = 2.1; sky.color.set('#a9b4ff'); sky.groundColor.set('#7a3f8f'); sky.intensity = 1.7; dirV.set(0.45, 0.8, 0.4).normalize(); }
+  { // the colours of the open sky
+    const h = uniforms.uHori.value, z = uniforms.uZen.value, grey = Math.max(g.rain * 0.7, heroDark * 0.55); mix('#b4d8e6', '#ffa66a', low, h); mix('#4b93d0', '#6a6cb8', low * 0.8, z); h.lerp(tintA.set('#27356a'), night); z.lerp(tintA.set('#0b0f2c'), night); h.lerp(tintA.set(night > 0.5 ? '#1b1e34' : '#8d93a6'), grey); z.lerp(tintA.set(night > 0.5 ? '#0c0d1c' : '#6c7288'), grey);
+    if (heroDark > 0.02) { h.lerp(tintA.set('#3b3352'), heroDark * 0.6); z.lerp(tintA.set('#1d1833'), heroDark * 0.6); } if (g.siege > 0.01) { h.lerp(tintA.set('#6a1f2c'), g.siege * 0.8); z.lerp(tintA.set('#2a0a18'), g.siege * 0.8); } if (g.seasons.starveil > 0.01) { h.lerp(tintA.set('#3f7fa8'), g.seasons.starveil * night * 0.6); z.lerp(tintA.set('#2b1f6e'), g.seasons.starveil * night * 0.7); }
+    if (under > 0.02) { h.lerp(tintA.set('#07060d'), under); z.lerp(tintA.set('#07060d'), under); } uniforms.uCloud.value = clamp(g.rain * 1.1 + heroDark * 0.4, 0, 1) * (1 - under); uniforms.uOrb.value.set(day ? Math.cos(a) * 0.9 + 0.1 : 0.4, day ? Math.max(0.06, el) : 0.62, 0.42).normalize(); uniforms.uOrbC.value.set(day ? (low > 0.4 ? '#ffb45e' : '#fff0c0') : g.siege > 0.3 ? '#ff5a4a' : '#dfe8ff').multiplyScalar((day ? 1.5 : 1.1) * (1 - uniforms.uCloud.value) * (1 - under)); uniforms.uEdge.value = RADIUS * CS;
+  }
+  uniforms.uNight.value = dream.active ? 0.06 : night; view.warm = low * 0.6 * (1 - heroDark); view.gloom = Math.max(heroDark * 0.8, under * 0.5) * (1 - arena * 0.6); g.night = dream.active ? 0.5 : night;
+  ax.set(0, 1, 0).cross(dirV).normalize(); ay.crossVectors(dirV, ax); const u = 44 / 1024, q = hero.root.position, c = sun.target.position.set(0, 0, 0);
+  c.addScaledVector(ax, Math.round(q.dot(ax) / u) * u).addScaledVector(ay, Math.round(q.dot(ay) / u) * u).addScaledVector(dirV, q.dot(dirV)); sun.position.copy(c).addScaledVector(dirV, 60);
+}
+let roof = 60, covered = 0;
+function roofs(dt: number) {
+  if (dream.active) { covered = 0; g.underground = 0; roof = 60; uniforms.uRoof.value = 999; uniforms.uRoofR.value = 11; return; }
+  const p = hero.pos, y = Math.floor(p.y + 0.05); let n = 0, thick = 0;
+  for (const [i, j] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { let c = 0; for (let k = y + 2; k < Math.min(H, y + 34); k++) if (world.get(Math.floor(p.x) + i, k, Math.floor(p.z) + j)) c++; if (c) n++; thick = Math.max(thick, c); }
+  covered = n >= 3 ? (thick > 3 ? 2 : 1) : n === 0 ? 0 : covered; g.underground += ((covered === 2 ? 1 : 0) - g.underground) * Math.min(1, dt * 3);
+  const to = covered ? hero.visY + 2.6 : 60; roof = covered ? (roof > hero.visY + 14 ? hero.visY + 14 : roof + (to - roof) * Math.min(1, dt * 7)) : Math.min(60, roof + dt * 45); uniforms.uRoof.value = roof >= 59 ? 999 : roof; uniforms.uRoofR.value = covered === 2 || (covered === 0 && g.underground > 0.4) ? 999 : 11;
+}
+
+/* ---------- main loop ---------- */
+let last = performance.now(), slow = 0, saveIn = 20, regen = 0, place0 = '', bossNear = 0;
+function step(dt: number) {
+  const before = g.time; if (!dream.active && !cheat.freeze) g.time = (g.time + dt / DAY * (events.hurry ? 45 : 1)) % 1; if (g.time < before) nextDay();
+  move(dt); if (mouse.down && !combat.busy && !fishing.active) facePointer(); combat.update(dt); farm.update(dt); wishes.update(dt); if (creative) { g.stamina = 1; powers.light = 1; } g.stamina = Math.min(1, g.stamina + dt * 0.38 * g.stats.breath);
+  turnYear(); weather(dt);
+  enemies.update(dt); if (!dream.active) { npcs.update(dt); wildlife.update(dt); if (!creative) { story.update(dt); bosses(); } keepVigil(dt); } moveLoot(dt); stars.update(dt); events.update(dt); dream.update(dt); journal.update(dt);
+  if (Math.hypot(hero.pos.x, hero.pos.z) < 4000) { if (world.chunks.size > 420) world.trim(Math.floor(hero.pos.x / CS), Math.floor(hero.pos.z / CS)); }
+  for (const p of shaking) { p.shake *= -0.8; if (Math.abs(p.shake) < 0.06) { p.shake = 0; shaking.delete(p); } world.touchProp(p); }
+  regen = g.t - lastHurt > 8 ? regen + dt : 0; if (regen > (stars.has('warm') ? 2.5 : 5)) { regen = 0; if (g.hp < g.maxHp) g.heal(1); }
+  if ((saveIn -= dt) <= 0) { saveIn = 20; store(); }
+}
+const LAIR: Record<string, 'warden' | 'widow' | 'dragon'> = { keep: 'warden', galleon: 'widow', nest: 'dragon' };
+function bosses() { // stepping into an arena wakes its owner
+  if (lastStand && !enemies.boss && !save.bosses.includes('dark') && Math.hypot(hero.pos.x - lastStand.x, hero.pos.z - lastStand.z) > 45) lastStand = null;
+  if (enemies.boss || (bossNear += 1) % 20) return;
+  for (const s of world.structures(hero.pos.x, hero.pos.z, 30)) { const id = LAIR[s.kind]; if (!id || save.bosses.includes(id)) continue; const b = s.spots.find(q => q.type === 'boss'); if (b && Math.hypot(b.x - hero.pos.x, b.z - hero.pos.z) < 8 && Math.abs(b.y - hero.pos.y) < 4) { arenaAt.set(b.x, b.y, b.z); enemies.startBoss(id, b.x, b.y, b.z); } }
+}
+g.on(e => {
+  if (e.k === 'boss' && e.state === 'dead') { g.xp(dream.active ? 60 : 260); if (dream.active) return; if (!save.bosses.includes(e.id)) { save.bosses.push(e.id); store(); } if (e.id === 'dark' && lastStand) { const s = lastStand; g.say('Lumi: ...It is so quiet. Do it now. Light it now!', 4); setTimeout(() => { lastStand = null; pay(s); void ignite(s); }, 3400); } }
+  else if (e.k === 'kill') { const t = e.tier ?? 1; g.log('kills'); g.log('kill:' + e.id); if (e.elite) { g.log('elites'); g.log('elite:' + e.id); } g.xp(Math.round((XP[e.id] ?? 5) * (1 + (t - 1) * 0.3) * (e.elite ? 4 : 1))); }
+  else if (e.k === 'fish') g.log('fish'); else if (e.k === 'craft') { g.log('crafts'); g.xp(1); } else if (e.k === 'boss' && e.state === 'start') ui.ping(null);
+});
+const XP: Record<string, number> = { slime: 4, shade: 5, skeleton: 6, spider: 5, bat: 3, bandit: 8, wisp: 6, golem: 16, orc: 12, scorpion: 8, frostling: 7, mimic: 20, husk: 14, seer: 10 };
+const NAMES = BIOME_NAME;
+function slowly() { // a few times per second
+  RADIUS = ui.options.range === 2 ? 2 : 3; cheat.time = g.time; showBuild();
+  lightMap(); hearts(); save.log.level = stars.level; const pw = powers.now; ui.meter(pw ? { icon: POWER[pw].icon, frac: powers.light / powers.cost, cost: '' } : null, stars.level, stars.into / need(stars.level), stars.points); const p = hero.pos, foe = enemies.nearest(p.x, p.z, 11); g.danger += ((foe || vigil ? 1 : 0) - g.danger) * 0.25; if (!playing) return;
+  if (save.flags.lumi && !save.flags['l:cam'] && !ui.open && !save.flags['l:look'] && g.t > 25) { save.flags['l:cam'] = 1; g.say(document.body.classList.contains('touch') ? 'Lumi: Drag the right side to look around. Pinch to come closer. Pinch a LOT and you see it like I do.' : 'Lumi: Hold the right mouse button and drag to look around. The wheel brings you closer. All the way, if you like.', 7); }
+  target = ui.open || g.hp <= 0 ? null : findUse(); ui.prompt(target ? target.label : null); if (dream.active) return;
+  for (const s of world.structures(p.x, p.z, 26)) {
+    if (s.kind === 'beacon') beacons.setLit(s, save.lit.includes(s.id));
+    if (!save.seen.includes(s.id) && Math.hypot(s.x - p.x, s.z - p.z) < s.r + 7) { save.seen.push(s.id); if (s.kind !== 'beacon') { ui.banner(s.name, g.dark(s.x, s.z) > 0.5 ? 'Swallowed by the Dark' : ''); g.sfx('quest', 0.6); visits.arrive(s); } }
+  }
+  const b = NAMES[world.biome(Math.floor(p.x), Math.floor(p.z))]; if (!dream.active && b !== place0) { const k = 'land:' + world.biome(Math.floor(p.x), Math.floor(p.z)); if (!save.log[k]) g.log(k); } if (!save.log['season:' + g.season]) g.log('season:' + g.season); if (place0 && b !== place0 && !enemies.boss && g.underground < 0.5) ui.banner(b); place0 = b;
+}
+/** What the weather does to people: a little slower in a gale, and cold in a blizzard unless there is fur or a fire. */
+let airs = { sight: 1, speed: 1, cold: 0, crops: 1 }, chill = 0, bite = 0, scald = 0.5;
+function weather(dt: number) {
+  airs = dream.active || g.underground > 0.5 || covered ? { sight: 1, speed: 1, cold: 0, crops: 1 } : weatherEffect(g.weather, g.gale, { winter: g.seasons.winter, night: g.night }); enemies.sight = airs.sight; farm.sky = weatherEffect(g.weather, g.gale).crops / (1 + g.rain * 0.3); if (creative) return;
+  if (hero.grounded && !dream.active && world.get(Math.floor(hero.pos.x), Math.floor(hero.pos.y - 0.1), Math.floor(hero.pos.z)) === B.lava) { if ((scald += dt) > 0.7) { scald = 0; g.hurtHero(1, hero.pos.x, hero.pos.z, 0); g.sfx('fire', 0.5); bits.burst(hero.pos.x, hero.pos.y + 0.2, hero.pos.z, ['#ffb648', '#ff6a1c'], 8, 3); } } else scald = 0.5;
+  const warm = save.inv.armor === 'armor_fur' || save.inv.armor === 'armor_dragon' || stars.buffs.some(b => b.id === 'soaked') || lamps.some(l => l.k >= 0 && l.k < 5 && l.r >= 5); chill = clamp(chill + (airs.cold > 0.45 && !warm ? dt / 28 : -dt / 6), 0, 1);
+  if (chill > 0.5 && !save.flags['l:cold']) { save.flags['l:cold'] = 1; g.say('Lumi: Your nose is blue. Find a fire, or a roof, or something furry to wear. Not a live one.', 6); }
+  if (chill >= 1 && g.hp > 4 && (bite += dt) > 9) { bite = 0; g.hp--; ui.hurt(); g.sfx('ice', 0.4); }
+}
+const eye = new THREE.Vector3();
+/** First person: what you hold, at the lower right, moving with each swing and step. */
+const fist = new THREE.Group(); scene.add(fist); let fistKey = '';
+function inHand() {
+  const s = g.held(), key = view.first && s && !document.body.classList.contains('photo') ? s.id + (s.core ?? '') : ''; fist.visible = !!key; if (!key) return; const tool = !!ITEMS[s!.id].weapon || s!.id === 'rod';
+  if (key !== fistKey) { fistKey = key; const src = heldModel(s) as THREE.Mesh, m = new THREE.Mesh(src.geometry, src.material); m.scale.copy(src.scale).multiplyScalar(tool ? 0.36 : 0.5); fist.clear(); fist.add(m); }
+  const u = hero.swing < 1 ? Math.sin(Math.min(1, hero.swing * 1.3) * Math.PI) : 0, w = Math.min(1, hero.speed / 4), c = view.camera; fist.quaternion.copy(c.quaternion); fist.position.copy(c.position).addScaledVector(view.view, 0.78 + u * 0.12).addScaledVector(view.right, 0.42 - u * 0.22 + Math.sin(hero.walk) * 0.015 * w).addScaledVector(view.up, (tool ? -0.34 : -0.4) - u * 0.05 + Math.abs(Math.cos(hero.walk)) * 0.02 * w);
+  const m = fist.children[0]; m.rotation.set(tool ? -1.75 - u * 1.1 : -u * 0.6, tool ? 0.25 : 0.6, tool ? 0.2 : 0);
+}
+/** When the camera looks along the ground, hills and walls push it closer. From above it stays out and things in the way turn see-through. */
+function camClear(o: THREE.Vector3, d: THREE.Vector3, far: number): number {
+  const low = smooth(0.78, 0.55, view.pitch); if (dream.active || low <= 0) return far; let hit = far;
+  for (let t = 0.6; t < far + 0.4; t += 0.2) { const x = Math.floor(o.x + d.x * t), y = Math.floor(o.y + d.y * t), z = Math.floor(o.z + d.z * t); if (y >= H) break; if (y < 1 || (world.get(x, y, z) && !build.cut(x, y, z))) { hit = Math.max(2.4, t - 0.5); break; } } return lerp(far, hit, low);
+}
+function frame(now: number) {
+  requestAnimationFrame(frame); const real = clamp((now - last) / 1000, 0, 0.05); last = now; if (!manual) tick(real);
+}
+let manual = false;
+function tick(real: number) {
+  let dt = real; if (stop > 0) { stop -= real; dt = real * 0.06; }
+  const live = playing && !ui.open && !dying && !dressing; if (live) step(dt);
+  g.t += dt; uniforms.uTime.value = g.t; if (!live) hero.speed = 0; hero.animate(dt, g.t); mount.update(dt); fishing.update(dt); roofs(real); light();
+  lumi.update(hero, view.yaw, live ? dt : Math.min(dt, 0.03), g.t, dream.active ? 0.12 : Math.max(g.night, g.underground, heroDark * 0.55)); if (live) powers.update(dt); uniforms.uLumi.value.copy(lumi.root.position); uniforms.uPlayer.value.copy(hero.root.position);
+  if (dream.active) (ambience as unknown as { wet: number }).wet = 0; ambience.update(dt); beacons.update(dt); bits.update(dt);
+  if (waving) { waving.r = Math.min(HEAL_R, waving.r + real * lerp(9, 20, Math.min(1, waving.r / 30))); uniforms.uWave.value.set(waving.s.x, waving.s.z, waving.r, smooth(HEAL_R, HEAL_R - 14, waving.r)); lightMap(); }
+  heroDark += (g.dark(hero.pos.x, hero.pos.z) - heroDark) * Math.min(1, real * 2.5); if ((slow -= real) <= 0) { slow = 0.25; slowly(); } flicker();
+  build.update(dt, live && !waving && !seat && g.hp > 0 && !mount.riding && !fishing.active);
+  if (!igniting) { const z = photoZoom || (playing ? ui.options.zoom * (1 - 0.13 * build.close * (ui.options.zoom > 0.5 ? 1 : 0)) * (enemies.boss?.id === 'dark' ? 1.4 : enemies.boss ? 1.15 : 1) : 1); view.setZoom(lerp(view.zoom, z, Math.min(1, real * 5))); }
+  { const p = hero.pos, vx = Math.sin(view.yaw), vz = Math.cos(view.yaw), y = Math.floor(p.y + 0.05), hole = live && build.close > 0.3 && !flying && [0.8, 1.6].some(d => world.get(Math.floor(p.x + vx * d), y, Math.floor(p.z + vz * d))); uniforms.uPit.value += ((hole ? 1 : 0) - uniforms.uPit.value) * Math.min(1, real * 6); if (uniforms.uPit.value < 0.02) uniforms.uPit.value = 0; }
+  hurtFx = Math.max(0, hurtFx - real * 2.5); view.hurt = Math.max(hurtFx, g.hp <= 2 && playing ? 0.35 + Math.sin(g.t * 5) * 0.15 : 0); flash = Math.max(0, flash - real * 1.1); view.flash = flash * flash; shake = Math.max(0, shake - real * 1.4);
+  ui.update(real); sound.update(real, { night: g.night, dark: heroDark, biome: world.biome(Math.floor(hero.pos.x), Math.floor(hero.pos.z)), danger: g.danger, boss: !!enemies.boss, underground: g.underground, rain: g.rain, title: !playing, dream: dream.active, siege: g.siege > 0.4, season: g.season, weather: g.weather, gale: g.gale });
+  if (!playing) view.yaw = view.yawTo += real * 0.05;
+  stream(1); focus.lerp(hero.root.position, 1 - Math.exp(-real * 8)); eye.set(focus.x, focus.y + 0.7, focus.z); if (shake > 0.01) { eye.x += Math.sin(g.t * 71) * shake * 0.35; eye.y += Math.sin(g.t * 93) * shake * 0.35; }
+  if (playing && !ui.open) { const q = (keys.has('KeyE') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0); if (q) view.yawTo += q * real * 2.4; } if (view.first) { eye.set(hero.pos.x, hero.root.position.y + 0.7, hero.pos.z); if (playing && !combat.busy && hero.speed < 0.2 && !hero.seated) hero.yaw = view.yaw + Math.PI; } hero.root.visible = !view.first || !playing; setNear(view.dist); if (!view.first) eye.y += 0.6 * smooth(0.7, 0.2, view.pitch);
+  view.aim(eye, real, camClear); if (playing) { lumi.root.visible = view.camera.position.distanceTo(lumi.root.position) > (view.first ? 2.6 : 1.7); inHand(); } view.render(scene);
+}
+async function begin() {
+  if (creative) { save.flags.lumi = 1; g.ended = false; enemies.quiet = true; } hearts(); if (loaded) g.hp = Math.min(g.maxHp, save.hero.hp); else if (creative) g.hp = g.maxHp; lightMap(); if (!loaded && !creative) uniforms.uLit.value[0].set(hero.pos.x, hero.pos.z, 13, 0); heroDark = g.dark(hero.pos.x, hero.pos.z); changed(); stream(25); farm.tidy(); view.setZoom(ui.options.zoom); requestAnimationFrame(frame);
+  while (!go) {
+    const c = await ui.title(readWorlds()); if (c.k === 'delete') { localStorage.removeItem(keyOf(c.id)); localStorage.setItem(INDEX, JSON.stringify(readWorlds().filter(w => w.id !== c.id))); continue; }
+    if (c.k === 'play' && c.id === worldId && loaded) break;
+    sessionStorage.setItem('solace-go', JSON.stringify(c.k === 'play' ? { play: c.id } : { fresh: { name: c.name, mode: c.mode, look: fixLook(c.look), seed: c.seed, flat: c.flat, id: 'w' + Date.now().toString(36) } })); location.reload(); return;
+  }
+  view.yaw = view.yawTo = Math.PI / 4; playing = true; changed(); { const f = hero.onDodge; let at = -9; hero.onDodge = () => { f?.(); if (g.t - at > 0.6) { at = g.t; g.log('perfect'); powers.fill(0.06); } }; }
+  if (creative) { if (!loaded) { save.inv.slots.fill(null); (['turf', 'plank', 'stone_brick', 'glass', 'lantern', 'thatch', 'pick_diamond', 'sword_diamond'] as ItemId[]).forEach((id, i) => { if (ITEMS[id]) save.inv.slots[i] = { id, n: ITEMS[id].stack }; }); changed(); ui.banner(save.name, 'Everything is yours. Nothing bites.'); g.say(document.body.classList.contains('touch') ? 'Lumi: Hold the big button and slide your finger to aim. Jump twice to fly!' : 'Lumi: Point and click to build. Press X for everything there is, Space twice to fly!', 8); } } else await story.start(!loaded);
+  store();
+}
+if (import.meta.env.DEV) Object.assign(window, { game: g, dev: { build, farm, wishes, fly, brush, setZoom, fishing, mount, whistle, run: async (secs: number) => { manual = true; for (let i = 0; i < secs * 30; i++) { tick(1 / 30); if (i % 6 === 0) await new Promise(r => setTimeout(r, 0)); } manual = false; }, god: () => (god = !god), go: (x: number, z: number, y?: number) => { place(x + 0.5, y ?? world.floorAt(x + 0.5, H - 1, z + 0.5), z + 0.5); stream(25); lightMap(); }, light: (id: string) => ignite(beaconById(id)!), quick: (id: string) => { save.lit.push(id); lightMap(); }, step, store, play: () => { playing = true; }, combat, stars, powers, events, dream, journal, story, wildlife, beacons, ambience, use, attack, keys, info: () => view.renderer.info } });
+void begin();

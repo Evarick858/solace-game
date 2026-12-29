@@ -1,0 +1,92 @@
+# Solace 4.1: The Long Light
+
+Satu cahaya kecil melawan kegelapan yang sangat besar. Dunia balok 3D yang terlihat seperti pixel art, dilihat dari atas.
+
+**Main paling gampang:** klik dua kali `Solace.html` (tanpa instal, tanpa internet).
+
+**Versi untuk mengubah kode:** pasang Node.js, lalu klik dua kali `Mainkan Solace.bat`, atau `npm install` lalu `npm run dev` dan buka http://localhost:3118.
+Buat ulang `Solace.html` setelah mengubah kode: `npm run single`.
+Game tersimpan otomatis di browser. Bisa punya banyak dunia; save 2.0 muncul sebagai dunia "First light". Dunia tertentu: isi seed di layar New world.
+Pindah save ke HP atau laptop lain: Menu, Settings, Copy or load a save.
+
+| Tombol | Fungsi |
+|---|---|
+| WASD / panah | jalan |
+| Klik kiri / J | serang, tebang, gali, pasang, lempar kail (tahan untuk serangan kuat) |
+| Shift / K | menghindar |
+| F / klik kanan sekali | bicara, buka, nyalakan, baca papan, elus |
+| Spasi | lompat |
+| Arahkan mouse | pilih balok yang digali atau dipasang |
+| R | kekuatan Lumi (T untuk ganti kekuatan) |
+| N | langit bintang (skill) |
+| L | jurnal |
+| V | panggil rusa (butuh Whistle) |
+| Tahan klik kanan + geser (atau Q / E) | putar kamera ke segala arah |
+| Roda mouse | zoom; paling dekat = first person |
+| 1-8 / Alt + roda mouse | ganti item |
+| B, C, M, Esc | tas, crafting, peta, jeda |
+| G | ganti kuas bangun |
+| + / - | zoom |
+| X, Z, Y, spasi 2x, klik tengah | khusus creative: katalog, undo, redo, terbang, salin balok |
+
+Di HP, tombol sentuh muncul sendiri. Kiri bawah untuk jalan, geser bagian layar lain untuk memutar kamera, cubit untuk zoom (cubit terus sampai first person). Ketuk angka level untuk skill, ketuk gambar Lumi untuk kekuatannya (tahan untuk ganti).
+
+Gali dan pasang di HP: tahan tombol aksi, muncul tanda "+", geser jari yang sama untuk memindahkannya. Posisi dan ukuran tombol bisa diatur: Menu, Settings, Move the buttons.
+
+## Yang baru di 4.1
+- **Kamera bebas**: putar ke segala arah dengan menggeser layar, dari atas sampai sejajar tanah. Tombol putar kamera dihapus.
+- **First person**: zoom sampai paling dekat. Barang yang dipegang terlihat di tangan.
+- **Langit**: awan, matahari, bulan, dan bintang kotak, warna berubah sesuai jam, cuaca, dan musim.
+- Kamera mendekat sendiri kalau terhalang bukit atau tembok.
+- Settings baru: Camera speed, Flip camera drag, View distance (pilih Near kalau berat).
+
+## Yang baru di 4.0
+- **5 musim**: Bloomtide (semi), High Sun (panas), Amberfall (gugur), The Long White (dingin), dan Starveil (musim fantasi, 2 hari). Satu tahun = 18 hari. Tanah, pohon, cuaca, hewan, dan kebun ikut berubah.
+- **16 cuaca**: hujan, badai, kabut, angin, salju, badai salju, hujan es, badai pasir, panas, kelopak, spora, abu, aurora, hujan bintang, pelangi, cerah. Badai salju bikin kedinginan: cari api atau pakai Fur coat.
+- **6 bioma baru**: Tanglewild (hutan rimba), Candle Fen (rawa), Lion's Gold (sabana), Underlight Grove (hutan jamur bercahaya), The Shardlands (kristal), Cinder Reach (abu dan lava). Total 11.
+- **12 jenis tempat baru**, semuanya punya fungsi: pemandian air panas, oasis, kuil bulan, kuil rimba, pos panggung, observatorium, cincin peri (teleport), menara kristal, karavan, rumah pohon, kapal karam, tulang raksasa.
+- **62 jenis hewan** (44 nyata, 18 fantasi): bisa diburu, diperah, dicukur, diberi makan, dan dijinakkan. Hewan jinak memberi hadiah harian, bisa punya anak, dan sebagian ikut bertarung. Catatannya di jurnal, tab Animals.
+- **42 tanaman dan pohon baru**, 25 makanan baru, 2 baju zirah baru, 12 balok baru, 6 perabot baru.
+- **Monster ada gunanya**: sutra, sengat, sayap, jantung es, jantung batu, dan tanduk dipakai untuk resep.
+- **Gua lebih tenang**: monster jauh lebih jarang, tidak muncul dekat obor, dan area yang sudah dibersihkan sepi sampai besok. Skull post menahan monster di mana saja.
+- Dunia lama tetap aman: bioma dan tempat baru baru muncul lebih dari 300 langkah dari awal. Di dunia baru mulai sekitar 80 langkah.
+
+## Yang baru di 3.1
+- Karakter, atap, pohon, dan perabot semuanya berbentuk balok kotak.
+
+## Yang baru di 3.0
+- **Kursor bangun**: gali dan pasang tepat di titik "+", termasuk lurus ke bawah. Tanah di depan kamera terpotong saat kamu di dalam lubang.
+- **Mode creative**: katalog semua barang, terbang, kuas (satu, cat, garis, kotak, salin), undo/redo, atur jam dan cuaca, panggil makhluk, pindah tempat, dunia datar.
+- **Editor karakter**: rambut, mata, kulit, wajah, baju, celana, sepatu, punggung, topi. Bisa diubah lagi dari menu.
+- **Banyak dunia** dari layar judul.
+- **Balok, pohon, dan desa didesain ulang**, bioma baru Blossom Vale, 15 balok bangunan dan 16 perabot baru.
+- **Kebun**: 4 tanaman, 4 masakan baru, 3 di antaranya memberi efek sementara.
+- **Harapan harian Lumi** (jurnal, tab Today), **mode foto**, **duduk** di kursi dan bangku.
+- **Semua panel dan tombol** didesain ulang.
+
+## Yang baru di 2.0
+- **Level dan langit bintang**: 29 bintang di 4 cabang, termasuk 3 kekuatan Lumi baru dan lompat ganda.
+- **Kekuatan Lumi**: Flare, Lance, Starfall, Hearthglow. Terisi dari bertarung.
+- **The Deep Dream**: arena melayang tanpa akhir. Tidur di beacon yang menyala (butuh 2 beacon). Tiap lantai pilih 1 dari 3 hadiah.
+- **Boss terakhir: The Dark**, 3 fase, muncul di beacon terakhir.
+- **4 musuh baru** (Bat, Mimic, Seer, Husk), **6 jenis elite**, dan jurus baru untuk 3 boss lama.
+- **The Long Night**: malam bulan merah tiap 5 hari mulai hari ke-4. **Bintang jatuh** di malam cerah.
+- **Mancing** (8 ikan), **rusa tunggangan**, **kasur** yang bisa dibuat, papan yang bisa dibaca.
+- **Jurnal**: tantangan berhadiah, daftar musuh, ikan, dan statistik.
+- **Tampilan**: cahaya bloom, sinar matahari pagi dan sore, kilau air, karakter lebih jelas di malam hari.
+
+## Isi kode (`src/`)
+- `game.ts` menghubungkan semuanya: simpan, gerak, mercusuar, siang-malam. `api.ts` adalah kontrak antarmodul.
+- `world.ts`, `structures.ts`, `mesh.ts`: dunia, bangunan, gua, gambar balok
+- `actors.ts`, `weapons.ts`, `enemies.ts`, `bosses.ts`: pemain dan pertarungan
+- `stars.ts` (level dan skill), `powers.ts` (kekuatan Lumi), `dream.ts` (Deep Dream), `events.ts` (bintang jatuh, Long Night), `journal.ts`
+- `build.ts` (kursor bangun), `farm.ts` (kebun), `wishes.ts` (harapan harian), `looks.ts` dan `figure.ts` (editor dan bentuk karakter), `props.ts` (pohon, perabot)
+- `seasons.ts` (musim), `weather.ts` (cuaca), `fauna.ts` dan `wildlife.ts` (hewan), `flora.ts` dan `plants.ts` (tanaman), `places.ts` dan `visits.ts` (tempat baru)
+- `uititle.ts`, `uicatalog.ts`, `uilayout.ts`: layar judul, katalog, atur tombol
+- `fishing.ts`, `mount.ts`: mancing dan rusa
+- `items.ts`, `icons.ts`, `ui.ts`, `uimap.ts`, `ui.css`: item, resep, tampilan, peta
+- `story.ts`, `npcs.ts`: cerita dan warga
+- `sound.ts`, `ambience.ts`, `wildlife.ts`, `beaconfx.ts`: musik, cuaca, hewan, cahaya mercusuar
+- `pixel.ts`: tampilan pixel, kegelapan, bloom
+
+Halaman uji ada di `dev/`. Cek kode: `npm run check`. Belum ada: co-op dan APK.
