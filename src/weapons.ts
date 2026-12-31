@@ -376,7 +376,7 @@ export class HeroCombat {
     else if (gem === 'storm') { const a = yaw + (Math.random() - 0.5) * 1.8; v.bolt(x + Math.sin(a) * 0.6, y + 0.2, z + Math.cos(a) * 0.6, x + Math.sin(a) * (R + 0.7), y - 0.3, z + Math.cos(a) * (R + 0.7), big ? 0.3 : 0.2, 0.2, P); }
     else if (gem === 'soul') v.smoke(gx, y - 0.2, gz, big ? 5 : 2, 0.5, 0.4, 0.5, ['#0a0418', '#35147a', '#7b3df0', '#c79bff', '#fff4ff'], 1.6);
   }
-  private damage() { const s = this.g.held(); if (!s) return 1; const d = this.g.def?.(s.id)?.dmg, k = statsOf(this.g); return (d || 3 * 1.45 ** (weaponTier(s.id) - 2) * BASE[weaponClass(s.id) || 'sword']) * k.dmg * (weaponClass(s.id) === 'bow' ? k.arrow : 1); }
+  private damage() { const s = this.g.held(); if (!s) return 1; const d = this.g.def?.(s.id)?.dmg, k = statsOf(this.g); return (d || 2.7 * 1.45 ** (weaponTier(s.id) - 2) * BASE[weaponClass(s.id) || 'sword']) * k.dmg * (weaponClass(s.id) === 'bow' ? k.arrow : 1); }
 
   /** Turn towards a foe that is roughly in front, so thumbs do not need to be precise. */
   private assist(r: number) { const h = this.g.hero, e = this.near(r); if (!e) return; const a = Math.atan2(e.x - h.pos.x, e.z - h.pos.z), d = Math.abs(Math.atan2(Math.sin(a - h.yaw), Math.cos(a - h.yaw))); if (d < 0.95 || Math.hypot(e.x - h.pos.x, e.z - h.pos.z) < 1.6) h.yaw = a; }
