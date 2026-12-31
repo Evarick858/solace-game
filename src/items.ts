@@ -120,6 +120,7 @@ def('crab_claws', 'Buttered claws', 'food', 'Mind the pinch.', { heal: 7, stack:
 def('seed_pumpkin', 'Pumpkin seeds', 'block', 'Plant them before autumn thinks of it.', { prop: 'sprout' });
 def('seed_frostberry', 'Frostberry seeds', 'block', 'The only seeds that like the cold.', { prop: 'sprout' });
 def('armor_fur', 'Fur coat and hood', 'armor', 'Warm enough to argue with a blizzard.', { tier: 2, def: 0.24, stack: 1 });
+def('armor_royal', 'Dawnguard plate', 'armor', 'Made for a brother. Worn by whoever is stubborn enough.', { tier: 4, def: 0.46, stack: 1 });
 def('armor_crystal', 'Crystal plate', 'armor', 'Chimes softly when you are in trouble.', { tier: 5, def: 0.56, stack: 1 });
 /* 3.0: more to build with */
 const wallOf = (id: ItemId, name: string, desc: string, key = id as string) => def(id, name, 'block', desc, { block: blk(key) });
@@ -231,7 +232,7 @@ export const CATEGORY: Record<string, ItemId[]> = {
   Furniture: ['beehive', 'trough', 'hide_rug', 'silk_net', 'skull_post', 'table', 'forge', 'chest', 'bed', 'chair', 'stool', 'bench', 'roundtable', 'shelf', 'rug', 'potrack', 'easel', 'flowerpot', 'planter', 'banner', 'windchime', 'statue', 'haystack'],
   Tools: [...gearOf(['pick', 'axe']), 'rod', 'glider', 'whistle'],
   Weapons: [...gearOf(['sword', 'dagger', 'spear', 'bow']), 'shadowbane', 'widow_cutlass', 'arrow', 'core_ember', 'core_frost', 'core_storm', 'core_soul'],
-  Armour: ['armor_fur', 'armor_crystal', 'armor_leather', 'armor_copper', 'armor_iron', 'armor_obsidian', 'armor_dragon'],
+  Armour: ['armor_fur', 'armor_crystal', 'armor_royal', 'armor_leather', 'armor_copper', 'armor_iron', 'armor_obsidian', 'armor_dragon'],
   Garden: ['seed_pumpkin', 'seed_frostberry', 'seed_puffwheat', 'seed_sunroot', 'seed_emberpepper', 'seed_moonmelon', 'puffwheat', 'sunroot', 'emberpepper', 'moonmelon'],
   Food: ['meat', 'poultry', 'egg', 'milk', 'honey', 'truffle', 'coconut', 'mango', 'starfruit', 'frostberry', 'pumpkin', 'glowcap', 'steak', 'roast_poultry', 'omelette', 'hunter_stew', 'cheese', 'honey_cake', 'fruit_bowl', 'gel_jelly', 'truffle_roast', 'glow_soup', 'pumpkin_pie', 'frost_sorbet', 'crab_claws', 'flatbread', 'ember_curry', 'sun_salad', 'moon_tart', 'berries', 'apple', 'mushroom', 'cooked_mushroom', 'berry_pie', 'moon_stew', 'lumi_tea', 'grilled_fish', 'star_soup', 'fish_minnow', 'fish_perch', 'fish_koi', 'fish_sandeel', 'fish_icefin', 'fish_ghost', 'fish_ember', 'fish_moon'],
   Materials: ['hide', 'feather', 'horn', 'shell', 'moonfluff', 'stardust', 'silk', 'stinger', 'frost_heart', 'stone_heart', 'wing', 'resin', 'crystal_shard', 'bamboo', 'spore', 'wood', 'stone', 'coal', 'copper', 'iron', 'obsidian', 'diamond', 'gel', 'bone', 'fiber', 'wool', 'shadow_dust', 'light_shard', 'dragon_scale', 'coin'],

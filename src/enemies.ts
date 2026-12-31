@@ -1,6 +1,6 @@
 // Everything that comes out of the Dark: who appears, how it fights, and the rules of being hit.
 import * as THREE from 'three';
-import { H, clamp, inDream } from './world';
+import { H, clamp, inAbyss, inDream } from './world';
 import { Box, Unit, bodyMat } from './actors';
 import { Fx, HitX, Mark, Shot, statsOf } from './weapons';
 import { Boss, makeBoss } from './bosses';
@@ -23,25 +23,27 @@ const STAT: Record<EnemyId, { hp: number; dmg: number; r: number; h: number; spe
   wisp: { hp: 7, dmg: 1, r: 0.32, h: 0.8, speed: 3, kb: 1.3, see: 11, gore: ['#a45cff', '#d9b8ff', '#6a35c0'] }, orc: { hp: 27, dmg: 2, r: 0.6, h: 1.95, speed: 2.4, kb: 0.4, see: 11, gore: ['#6f8f4a', '#8fb060', '#5b3a29'] },
   scorpion: { hp: 14, dmg: 2, r: 0.55, h: 0.75, speed: 2.7, kb: 0.7, see: 10, gore: ['#c9822f', '#8a4a1e', '#ecd08e'] }, frostling: { hp: 12, dmg: 1, r: 0.4, h: 1.2, speed: 2.7, kb: 1, see: 11, gore: ['#8fe3ff', '#ffffff', '#5cc0f0'] },
   bat: { hp: 5, dmg: 1, r: 0.34, h: 0.75, speed: 4, kb: 1.4, see: 10, gore: ['#5e4478', '#8d6fa8', '#46325c'] }, mimic: { hp: 24, dmg: 2, r: 0.46, h: 1.05, speed: 3.5, kb: 0.55, see: 2.2, gore: ['#a8683a', '#ffce5c', '#e0506a'] },
+  bellback: { hp: 60, dmg: 2, r: 0.9, h: 2.5, speed: 1.2, kb: 0.05, see: 9, gore: ['#a9783c', '#d2a35a', '#5a4670', '#5f9c86'] },
   husk: { hp: 24, dmg: 2, r: 0.46, h: 1.85, speed: 1.9, kb: 0.45, see: 11, gore: ['#6b7290', '#969eba', '#434860', '#9fe0ff'] }, seer: { hp: 11, dmg: 1, r: 0.36, h: 1.6, speed: 2.5, kb: 1.1, see: 13, gore: ['#a8386a', '#cc5a86', '#7affd8', '#ffce5c'] },
 };
 /** By tier: hp factor and extra damage. The hero has 10 half hearts at the start, 24 and half damage from armour at the end. */
-const HP = [1, 1, 1.42, 2.05, 3, 4.5], BITE = [0, 0, 0, 1, 2, 3];
+const HP = [1, 1, 1.6, 2.4, 3.5, 5.2], BITE = [0, 0, 0, 1.5, 2.5, 3.5];
 const POOL: Record<string, [EnemyId, number, number][]> = { // who, weight, from tier
-  jungle: [['spider', 4, 1], ['orc', 2.5, 1], ['scorpion', 2, 1], ['bat', 2, 1], ['seer', 1.5, 2], ['mimic', 0.4, 2]], marsh: [['slime', 4, 1], ['wisp', 3, 1], ['spider', 2, 1], ['husk', 1.8, 2], ['seer', 1.5, 2]], savanna: [['scorpion', 3, 1], ['bandit', 4, 1], ['orc', 2.5, 1], ['skeleton', 2, 1], ['husk', 1.5, 3]], glowwood: [['wisp', 4, 1], ['slime', 3, 1], ['bat', 3, 1], ['seer', 2, 1], ['shade', 2, 1], ['mimic', 0.4, 2]], crystal: [['golem', 3, 1], ['wisp', 3, 1], ['frostling', 3, 1], ['seer', 1.6, 2], ['husk', 1.6, 2]], ash: [['golem', 3, 1], ['skeleton', 3, 1], ['husk', 2.4, 1], ['scorpion', 2, 1], ['orc', 2, 1], ['seer', 1.2, 2]],
+  jungle: [['spider', 4, 1], ['orc', 2.5, 1], ['scorpion', 2, 1], ['bat', 2, 1], ['seer', 1.5, 2], ['mimic', 0.4, 2]], marsh: [['slime', 4, 1], ['wisp', 3, 1], ['spider', 2, 1], ['husk', 1.8, 2], ['seer', 1.5, 2]], savanna: [['scorpion', 3, 1], ['bandit', 4, 1], ['orc', 2.5, 1], ['skeleton', 2, 1], ['husk', 1.5, 3]], glowwood: [['wisp', 4, 1], ['slime', 3, 1], ['bat', 3, 1], ['seer', 2, 1], ['shade', 2, 1], ['mimic', 0.4, 2]], crystal: [['bellback', 1.2, 2], ['golem', 3, 1], ['wisp', 3, 1], ['frostling', 3, 1], ['seer', 1.6, 2], ['husk', 1.6, 2]], ash: [['bellback', 1.2, 2], ['golem', 3, 1], ['skeleton', 3, 1], ['husk', 2.4, 1], ['scorpion', 2, 1], ['orc', 2, 1], ['seer', 1.2, 2]],
   meadow: [['slime', 6, 1], ['shade', 3, 1], ['bandit', 2.5, 2], ['spider', 1.5, 1], ['orc', 1.5, 3], ['husk', 1.8, 3], ['mimic', 0.3, 2]], forest: [['spider', 4, 1], ['slime', 3, 1], ['wisp', 2, 1], ['orc', 2.5, 2], ['shade', 2, 1], ['bat', 3, 1], ['seer', 1.3, 2], ['mimic', 0.3, 2]],
-  desert: [['scorpion', 5, 1], ['bandit', 3, 1], ['skeleton', 3, 1], ['golem', 1.2, 2], ['slime', 1, 1], ['seer', 1.3, 2], ['mimic', 0.3, 2]], snow: [['frostling', 5, 1], ['wisp', 2, 1], ['skeleton', 2, 1], ['golem', 1.4, 2], ['shade', 2, 1], ['husk', 1.8, 3], ['seer', 1.2, 2], ['mimic', 0.3, 2]], blossom: [['slime', 5, 1], ['wisp', 3, 1], ['shade', 2, 1], ['spider', 2, 1], ['seer', 1.5, 2], ['husk', 1.5, 3], ['mimic', 0.3, 2]], under: [['skeleton', 4, 1], ['spider', 3.5, 1], ['golem', 1.3, 2], ['slime', 2, 1], ['wisp', 2, 1], ['bat', 3, 1], ['husk', 1.8, 3], ['seer', 1.1, 2], ['mimic', 0.6, 2]],
+  desert: [['scorpion', 5, 1], ['bandit', 3, 1], ['skeleton', 3, 1], ['golem', 1.2, 2], ['slime', 1, 1], ['seer', 1.3, 2], ['mimic', 0.3, 2]], snow: [['frostling', 5, 1], ['wisp', 2, 1], ['skeleton', 2, 1], ['golem', 1.4, 2], ['shade', 2, 1], ['husk', 1.8, 3], ['seer', 1.2, 2], ['mimic', 0.3, 2]], blossom: [['slime', 5, 1], ['wisp', 3, 1], ['shade', 2, 1], ['spider', 2, 1], ['seer', 1.5, 2], ['husk', 1.5, 3], ['mimic', 0.3, 2]], under: [['bellback', 0.8, 2], ['skeleton', 4, 1], ['spider', 3.5, 1], ['golem', 1.3, 2], ['slime', 2, 1], ['wisp', 2, 1], ['bat', 3, 1], ['husk', 1.8, 3], ['seer', 1.1, 2], ['mimic', 0.6, 2]],
 };
 const LOOT: Record<EnemyId, [ItemId, number, number, number][]> = { // item, chance, min, max
   slime: [['gel', 1, 1, 2]], shade: [['shadow_dust', 1, 1, 2]], skeleton: [['bone', 1, 1, 2], ['arrow', 0.45, 2, 4]], spider: [['silk', 1, 1, 2], ['fiber', 0.5, 1, 2]], bandit: [['coin', 1, 3, 6], ['arrow', 0.2, 2, 4], ['apple', 0.2, 1, 1]],
   golem: [['stone_heart', 0.4, 1, 1], ['stone', 1, 2, 4], ['iron', 0.5, 1, 2], ['copper', 0.5, 1, 2]], wisp: [['shadow_dust', 0.7, 1, 1], ['light_shard', 0.4, 1, 1]], orc: [['meat', 0.6, 1, 2], ['horn', 0.5, 1, 1], ['hide', 0.5, 1, 1], ['coin', 0.8, 2, 4]], scorpion: [['stinger', 0.85, 1, 1], ['shadow_dust', 0.4, 1, 1], ['fiber', 0.6, 1, 2]], frostling: [['frost_heart', 0.4, 1, 1], ['light_shard', 0.2, 1, 1], ['shadow_dust', 0.6, 1, 1]],
-  bat: [['wing', 0.65, 1, 1], ['shadow_dust', 0.3, 1, 1]], mimic: [['coin', 1, 12, 20], ['light_shard', 0.55, 1, 2], ['iron', 0.6, 2, 4], ['diamond', 0.12, 1, 1]], husk: [['iron', 0.7, 1, 2], ['coin', 0.8, 3, 6], ['shadow_dust', 0.5, 1, 2]], seer: [['shadow_dust', 1, 1, 2], ['light_shard', 0.4, 1, 1], ['coin', 0.5, 2, 5]],
+  bat: [['wing', 0.65, 1, 1], ['shadow_dust', 0.3, 1, 1]], mimic: [['coin', 1, 12, 20], ['light_shard', 0.55, 1, 2], ['iron', 0.6, 2, 4], ['diamond', 0.12, 1, 1]], bellback: [['iron', 1, 2, 3], ['coin', 0.8, 5, 9], ['diamond', 0.1, 1, 1]], husk: [['iron', 0.7, 1, 2], ['coin', 0.8, 3, 6], ['shadow_dust', 0.5, 1, 2]], seer: [['shadow_dust', 1, 1, 2], ['light_shard', 0.4, 1, 1], ['coin', 0.5, 2, 5]],
 };
 const CORE_OF: Partial<Record<EnemyId, CoreId>> = { golem: 'storm', wisp: 'soul', orc: 'ember', scorpion: 'ember', frostling: 'frost', shade: 'soul', husk: 'storm', seer: 'soul' };
 const SLIME: Record<string, string[]> = { meadow: ['#4fc39a', '#7fe3b8', '#3aa784', '#d8fff0'], forest: ['#6fb04a', '#9fd36a', '#4d8a3a', '#e8ffd0'], desert: ['#e0a04a', '#f7c87a', '#b87a30', '#fff0cc'], snow: ['#7fc4ea', '#b4e4fb', '#5a9cc8', '#ffffff'], blossom: ['#f08ab0', '#ffc0d4', '#c8608c', '#fff0f5'], under: ['#8a62c8', '#b08ee6', '#6845a0', '#f0e2ff'] };
 
 type P = Record<string, THREE.Group>;
 export class Foe extends Unit {
+  /** Bellback: which shockwaves have already landed, and whether it has hidden yet */ hits = 0; tolled = false;
   p: P = {}; state = 'hunt'; st = 0; wait = rnd(0.6); t = rnd(9); dmg = 1; speed = 3; born = 0.45; dying = 0; fading = 0; awake = false; called = false; size = 1; tier = 1; mk: Mark | null = null; /** more warnings of the same move */ mks: Mark[] = []; elite: EliteId | null = null; /** seconds until its elite trick is ready */ power = 1.5; /** standing still for a stomp */ hold = 0; met = false; /** seconds in which it cannot be stunned again */ immune = 0; /** half damage while above 0 */ warded = 0; ward: Foe | null = null; /** things of it that live in the world, not on its body */ extras: THREE.Object3D[] = []; aim = 0; tx = 0; tz = 0; n = 0; side = 1; sideT = 0; bumped = false; bar: THREE.Group | null = null; hurtT = 0; burnDmg = 1; burnT = 0; sq = 0; tone = 'meadow'; shine = 1;
   constructor(public id: EnemyId, tone: string, size = 1) {
     super(); const s = STAT[id]; this.tone = tone; this.size = size; this.r = s.r * size; this.h = s.h * size; this.speed = s.speed; this.kbMul = s.kb; this.flies = id === 'shade' || id === 'wisp' || id === 'bat' || id === 'seer'; LOOK[id](this, this.p); this.root.scale.setScalar(size); this.mat.u.uFade.value = 0;
@@ -51,7 +53,7 @@ export class Foe extends Unit {
   /** A chest, as far as anybody can tell. */
   get asleep() { return this.id === 'mimic' && !this.awake; }
   /** Bandits and husks hide behind their shields until someone hits hard. */
-  guard(dmg: number, h: Hit): number { if ((this.id !== 'bandit' && this.id !== 'husk') || (this.state !== 'guard' && !(this.id === 'husk' && this.state === 'wind')) || this.stun > 0 || (h as HitX).heavy) return dmg; return h.dirX * Math.sin(this.yaw) + h.dirZ * Math.cos(this.yaw) < -0.2 ? 0 : dmg; }
+  guard(dmg: number, h: Hit): number { if (this.id === 'bellback' && this.state === 'hide') return 0; if ((this.id !== 'bandit' && this.id !== 'husk') || (this.state !== 'guard' && !(this.id === 'husk' && this.state === 'wind')) || this.stun > 0 || (h as HitX).heavy) return dmg; return h.dirX * Math.sin(this.yaw) + h.dirZ * Math.cos(this.yaw) < -0.2 ? 0 : dmg; }
 }
 
 /* ---------- shapes ---------- */
@@ -124,6 +126,17 @@ const LOOK: Record<EnemyId, (f: Foe, p: P) => void> = {
     p.t = f.joint([[-0.12, 0, 0, 0.24, 0.07, 0.36, '#e0506a'], [-0.03, 0.06, 0, 0.06, 0.02, 0.34, '#b8324e']], 0, 0.42, 0.0, p.b, 'mimt'); p.t2 = f.joint([[-0.11, 0, 0, 0.22, 0.06, 0.26, '#e0506a'], [-0.08, 0, 0.24, 0.16, 0.06, 0.08, '#ff8aa0']], 0, 0, 0.34, p.t, 'mimu');
     const leg: Box[] = [[-0.1, -0.24, -0.1, 0.2, 0.28, 0.2, '#6a2440'], [-0.13, -0.36, -0.1, 0.26, 0.13, 0.32, '#8a3454'], [-0.12, -0.36, 0.2, 0.06, 0.08, 0.1, T], [0.06, -0.36, 0.2, 0.06, 0.08, 0.1, T]]; p.a = f.joint(leg, 0.24, 0.36, 0, f.root, 'miml'); p.c = f.joint(leg, -0.24, 0.36, 0, f.root, 'miml');
     p.e.visible = p.k.visible = p.t.visible = p.a.visible = p.c.visible = false; f.state = 'sleep';
+  },
+  bellback(f, p) {
+    const I = '#4a4e62', J = '#383b4e', B = '#a9783c', D = '#7d5530', L = '#d2a35a', V = '#5f9c86', S = '#5a4670', T = '#46365a', E = '*#8fe3ff', R = '#c9b48a', K = '#1b1a2b';
+    p.b = f.joint([[-0.5, 0, -0.31, 1.0, 0.42, 0.62, S], [-0.54, 0.02, -0.33, 1.08, 0.14, 0.7, R], [-0.67, 0.42, -0.31, 1.34, 0.62, 0.74, S], [-0.25, 0.3, 0.41, 0.5, 0.5, 0.22, K], [-0.14, 0.4, 0.61, 0.28, 0.3, 0.08, E]], 0, 0.6, 0, f.root, 'bel');
+    p.h = f.joint([[-0.26, 0, -0.2, 0.52, 0.42, 0.4, T], [-0.3, 0.28, -0.21, 0.6, 0.16, 0.46, I], [-0.19, 0.13, 0.2, 0.12, 0.08, 0.03, E], [0.07, 0.13, 0.2, 0.12, 0.08, 0.03, E], [-0.4, 0.32, -0.08, 0.14, 0.34, 0.14, R], [0.26, 0.32, -0.08, 0.14, 0.34, 0.14, R], [-0.17, 0.0, 0.2, 0.34, 0.08, 0.03, K]], 0, 0.86, 0.56, p.b, 'belh');
+    p.bell = f.joint([[-0.93, 0, -0.76, 1.86, 0.2, 1.52, D], [-0.83, 0.2, -0.68, 1.66, 0.14, 1.36, L], [-0.78, 0.34, -0.64, 1.56, 0.3, 1.28, B], [-0.71, 0.64, -0.58, 1.42, 0.3, 1.16, B], [-0.62, 0.94, -0.51, 1.24, 0.24, 1.02, B], [-0.5, 1.18, -0.41, 1.0, 0.2, 0.82, D], [-0.33, 1.38, -0.27, 0.66, 0.16, 0.54, B], [-0.11, 1.54, -0.11, 0.22, 0.22, 0.22, I], [-0.25, 1.72, -0.08, 0.5, 0.12, 0.16, J], [-0.59, 0.36, -0.665, 0.18, 0.46, 0.05, V], [-0.43, 0.36, -0.665, 0.14, 0.2, 0.05, V], [0.31, 0.9, -0.6, 0.3, 0.2, 0.05, V], [0.51, 0.62, -0.665, 0.14, 0.3, 0.05, V], [-0.815, 0.4, -0.05, 0.05, 0.36, 0.3, V], [0.765, 0.4, -0.05, 0.05, 0.36, 0.3, V], [-0.05, 0.42, 0.62, 0.1, 0.62, 0.04, K], [0.04, 0.72, 0.62, 0.12, 0.1, 0.04, K]], 0, 1.02, -0.38, f.root, 'belb');
+    p.eyes = f.joint([[-0.27, 0.1, 0.76, 0.14, 0.09, 0.03, E], [0.13, 0.1, 0.76, 0.14, 0.09, 0.03, E]], 0, 0, 0, p.bell, 'bele');
+    const arm: Box[] = [[-0.24, -0.16, -0.26, 0.48, 0.34, 0.52, I], [-0.17, 0.12, -0.18, 0.34, 0.14, 0.36, B], [-0.15, -0.62, -0.17, 0.3, 0.5, 0.34, S], [-0.21, -1.0, -0.21, 0.42, 0.42, 0.46, J]];
+    p.l = f.joint(arm, 0.82, 0.92, 0.08, p.b, 'bela'); p.r = f.joint(arm, -0.82, 0.92, 0.08, p.b, 'bela');
+    f.joint([[-0.05, -1.14, 0.05, 0.1, 0.14, 0.5, R], [-0.1, -1.26, 0.62, 0.2, 0.36, 0.2, I], [-0.28, -1.42, 0.76, 0.56, 0.66, 0.44, J], [-0.31, -1.16, 0.73, 0.62, 0.14, 0.5, B]], 0, 0, 0, p.r, 'belm');
+    const leg: Box[] = [[-0.19, -0.62, -0.2, 0.38, 0.62, 0.44, T], [-0.23, -0.62, -0.18, 0.46, 0.2, 0.56, J]]; p.a = f.joint(leg, 0.42, 0.62, 0, f.root, 'bell'); p.c = f.joint(leg, -0.42, 0.62, 0, f.root, 'bell');
   },
   husk(f, p) {
     const S = '#6b7290', L = '#969eba', D = '#434860', V = '#0e0a18', E = '*#9fe0ff', R = '#8a4a3a';
@@ -247,6 +260,57 @@ const MIND: Record<EnemyId, Mind> = {
       if (f.grounded) { f.sq = 0.3; f.vy = 3.6; f.grounded = false; E.g.sfx('step_wood', 0.5, f.pos.x, f.pos.z); } E.walk(f, a, d < 1.5 ? 0 : f.speed, dt); }
     p.h.rotation.x += (-open - p.h.rotation.x) * m; p.b.position.y += (rise - p.b.position.y) * m; p.t.scale.z += (Math.max(0.05, tongue) - p.t.scale.z) * m; p.t.rotation.x += ((tongue > 2 ? 0 : dip * 0.4) - p.t.rotation.x) * m; p.t2.rotation.x = tongue > 2 ? 0 : dip; const hop = f.grounded ? 0 : 0.5; p.a.rotation.x = hop; p.c.rotation.x = -hop;
   },
+  bellback(f, E, dt, d, a) {
+    const p = f.p, g = E.g, x = f.pos.x, y = f.pos.y, z = f.pos.z, P = Math.PI * 2, W = ['#ffffff', '#8fe3ff', '#3f8fd8'], Y = ['#fff3c8', '#ffce5c', '#a9783c'], R = () => Math.random() - 0.5, at = () => Math.random();
+    const dot = (X: number, Yy: number, Z: number, c: string, life: number, size: number, vx = 0, vy = 0, vz = 0, gr = 0) => g.bits.spark?.(X, Yy, Z, vx, vy, vz, c, life, size, gr);
+    // a shockwave made of square pixels that walks outward: jump over it
+    const wave = (from: number, to: number, age: number, speed: number, bit: number, cols: string[]) => { const r = from + age * speed; if (age < 0 || r > to) return; if (Math.floor(age * 16) !== Math.floor((age - dt) * 16)) for (let i = 0; i < 40; i++) { const q = (i / 40) * P + bit, X = x + Math.sin(q) * r, Z = z + Math.cos(q) * r, h = g.world.floorAt(X, y + 1.2, Z); if (Math.abs(h - y) > 1.6) continue; dot(X, h + 0.18, Z, cols[i % 2 + 1], 0.22, 0.34); if (i % 2) dot(X, h + 0.52, Z, cols[0], 0.2, 0.18); } if (!(f.hits & (1 << bit)) && Math.abs(d - r) < 0.45 && g.hero.pos.y - y < 0.4 && E.hitHero(f.dmg, x, z, 9, y)) f.hits |= 1 << bit; };
+    // little pixel music note that floats up in one piece
+    const note = (X: number, Yy: number, Z: number, c: string) => { const vx = R() * 1.6, vz = R() * 1.6; for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1], [1, 2], [1, 3], [1, 4], [2, 4], [3, 3]]) dot(X + i * 0.085, Yy + j * 0.085, Z, c, 0.9, 0.085, vx, 1.3, vz); };
+    const mace = () => { const v = f.pos.clone().set(0, -1.1, 0.98); p.r.localToWorld(v); return v; };
+    let lean = 0.12, armR = 0, armL = 0, outR = -0.12, outL = 0.12, yawR = 0, twist = 0, sink = 0, walk = 0, shakeBell = 0;
+    if (f.state === 'wind') { // overhead slam: the mace drinks light first
+      f.vx = f.vz = 0; const u = Math.min(1, f.st / 0.85), e = u * u * (3 - 2 * u); armR = -2.75 * e; armL = -1.7 * e; lean = 0.12 - 0.34 * e; shakeBell = u * 0.05;
+      const m = mace(); for (let k = 0; k < 2; k++) if (at() < dt * 40) { const ox = R() * 2.4, oy = R() * 2, oz = R() * 2.4; dot(m.x + ox, m.y + oy, m.z + oz, W[k + 1], 0.22, 0.16, -ox / 0.22, -oy / 0.22, -oz / 0.22); } dot(m.x, m.y, m.z, at() < 0.5 ? W[0] : W[1], 0.1, 0.3 + u * 0.55);
+      if (f.st > 1.15) { f.go('slam'); f.n = 0; f.hits = 0; f.tx = x + Math.sin(f.aim) * 1.5; f.tz = z + Math.cos(f.aim) * 1.5; }
+    } else if (f.state === 'slam') {
+      f.vx = f.vz = 0; const k = Math.min(1, f.st / 0.12); armR = -2.75 + 2.45 * k; armL = -1.7 + 1.3 * k; lean = -0.22 + 0.62 * k; sink = 0.14 * k;
+      if (k >= 1 && !f.n) { f.n = 1; g.shake(0.55); g.sfx('boss_slam', 0.9, x, z); g.sfx('parry', 0.6, x, z); E.circle(f.tx, f.tz, 2.55, f.dmg + 1, 11, y);
+        g.bits.burst(f.tx, y + 0.3, f.tz, ['#8a5f43', '#6d7183', '#cbbf9a'], 26, 6); for (let i = 0; i < 16; i++) { const q = (i / 16) * P, v = i % 2 ? 7 : 4.5; dot(f.tx, y + 0.3, f.tz, Y[i % 3], 0.34, i % 2 ? 0.16 : 0.24, Math.sin(q) * v, 2.2, Math.cos(q) * v, 11); } for (let j = 0; j < 7; j++) dot(f.tx, y + 0.2 + j * 0.3, f.tz, W[j % 2], 0.2 + j * 0.02, 0.34 - j * 0.03); }
+      if (f.n) wave(1.4, 7.8, f.st - 0.14, 9, 0, W);
+      if (f.st > 1.5) { f.wait = 1 + at(); f.go('hunt'); }
+    } else if (f.state === 'aim') { // sweep, winding back
+      f.vx = f.vz = 0; const u = Math.min(1, f.st / 0.45); armR = -1.25 * u; yawR = -1.7 * u; twist = -0.55 * u; armL = -0.6 * u; outL = 0.5;
+      const m = mace(); if (at() < dt * 30) dot(m.x + R() * 0.6, m.y + R() * 0.6, m.z + R() * 0.6, Y[0], 0.25, 0.09, 0, 1, 0);
+      if (f.st > 0.65) { f.go('claw'); f.n = 0; g.sfx('heavy', 0.8, x, z); g.sfx('swing', 1, x, z); }
+    } else if (f.state === 'claw') {
+      const k = Math.min(1, f.st / 0.22); armR = -1.25; yawR = -1.7 + 3.3 * k; twist = -0.55 + 1.15 * k; armL = -0.4; lean = 0.24; f.vx = Math.sin(f.aim) * 3 * (1 - k); f.vz = Math.cos(f.aim) * 3 * (1 - k);
+      if (f.st < 0.26) for (let i = 0; i < 9; i++) { const q = f.aim - 1.7 + 3.3 * Math.max(0, k - i * 0.028); for (let j = 0; j < 3; j++) { const r = 3.95 - j * 0.5; dot(x + Math.sin(q) * r, y + 0.85 + j * 0.05, z + Math.cos(q) * r, Y[j], 0.24 - j * 0.03, 0.27 - j * 0.05 - i * 0.016); } }
+      if (!f.n && f.st > 0.1) { f.n = 1; E.cone(f, f.aim, 4.2, 1.7, f.dmg, 13); g.shake(0.2); }
+      if (f.st > 0.8) { f.wait = 0.9 + at(); f.go('hunt'); }
+    } else if (f.state === 'hide') { // under the bell: nothing gets in, three tolls get out
+      f.vx = f.vz = 0; sink = Math.min(1, f.st * 3.5, Math.max(0, (3.6 - f.st) * 3)); 
+      if (f.st > 0.3 && !f.n) { f.n = 1; g.shake(0.3); g.sfx('boss_slam', 0.7, x, z); g.bits.burst(x, y + 0.2, z, ['#cbbf9a', '#8a5f43'], 22, 4.5); }
+      for (let i = 0; i < 3; i++) { const t0 = 0.9 + i * 0.7; if (f.st >= t0 && f.st - dt < t0) { g.sfx('beacon_charge', 0.7, x, z); g.sfx('parry', 0.9, x, z); g.shake(0.22); for (let k = 0; k < 3; k++) note(x + R() * 1.4, y + 1.9, z + R() * 1.4, k % 2 ? W[1] : Y[1]); } const age = f.st - t0; if (age >= 0 && age < 0.25) shakeBell = 0.16 * (1 - age * 4); wave(1.1, 9, age, 6.5, i, i % 2 ? Y : W); }
+      if (f.st > 3.6) { f.go('tired'); g.sfx('land', 0.7, x, z); }
+    } else if (f.state === 'tired') { // wide open
+      f.vx = f.vz = 0; lean = -0.1 + Math.sin(f.t * 5) * 0.04; armR = 0.15; outR = -0.6; outL = 0.6; if (at() < dt * 12) dot(x + Math.sin(f.yaw) * 0.75 + R() * 0.3, y + 1.15, z + Math.cos(f.yaw) * 0.75 + R() * 0.3, W[1], 0.5, 0.1, 0, 0.9, 0);
+      if (f.st > 2.2) { f.wait = 0.6; f.go('hunt'); }
+    } else {
+      f.face(a, dt, 2.6); walk = stride(f, 4.2, 1); lean = 0.12; f.wait -= dt;
+      if (!f.tolled && f.hp <= f.max / 2 && d < 7) { f.tolled = true; f.hits = 0; f.n = 0; f.drop(); f.go('hide'); f.mk = E.fx.mark('circle', x, y, z, 0, 9, 0, 0.9, '#5cc0f0'); g.sfx('enemy_growl', 0.9, x, z); return; }
+      if (f.wait <= 0 && d < 3.3 && E.token(f)) { f.aim = f.yaw = a; if (d < 2.4 && at() < 0.55) { f.go('aim'); f.mk = E.fx.mark('cone', x, y, z, a, 4.2, 1.7, 0.65); } else { f.go('wind'); f.mk = E.fx.mark('circle', x + Math.sin(a) * 1.5, y, z + Math.cos(a) * 1.5, 0, 2.55, 0, 1.15); } g.sfx('enemy_growl', 0.8, x, z); return; }
+      E.walk(f, a, d < 1.8 ? 0 : f.speed, dt); armR = walk * 0.4; armL = -walk * 0.7;
+      if (Math.hypot(f.vx, f.vz) > 0.4 && Math.floor(f.t * 1.05) !== Math.floor((f.t - dt) * 1.05)) { g.sfx('step_stone', 0.8, x, z); g.bits.burst(x, y + 0.1, z, ['#cbbf9a', '#8a5f43'], 5, 1.6); if (d < 7) g.shake(0.07); }
+    }
+    const m = Math.min(1, dt * 18), down = sink * (f.state === 'hide' ? 0.62 : 1), to = (o: any, k: string, v: number) => { o[k] += (v - o[k]) * m; };
+    to(p.b.rotation, 'x', lean); to(p.b.rotation, 'y', twist); p.b.rotation.z = walk * 0.07; p.b.position.y = 0.6 - down;
+    p.r.rotation.x = f.state === 'slam' ? armR : p.r.rotation.x + (armR - p.r.rotation.x) * m; to(p.l.rotation, 'x', armL); p.r.rotation.y = f.state === 'claw' ? yawR : p.r.rotation.y + (yawR - p.r.rotation.y) * m; to(p.r.rotation, 'z', outR); to(p.l.rotation, 'z', outL);
+    p.a.rotation.x = walk * 0.55; p.c.rotation.x = -walk * 0.55; p.a.scale.y = p.c.scale.y = 1 - down * 0.8; p.a.position.y = p.c.position.y = 0.62 * p.a.scale.y; p.h.rotation.x = -lean * 0.6;
+    const full = f.state === 'hide' && down > 0.5; p.b.visible = !full; p.eyes.visible = full;
+    p.bell.position.y = f.state === 'hide' ? 1.02 * (1 - sink) + Math.abs(walk) * 0.06 : 1.02 - down + Math.abs(walk) * 0.06; p.bell.position.z = -0.38 * (f.state === 'hide' ? 1 - sink : 1);
+    p.bell.rotation.x = (lean + 0.22) * (f.state === 'hide' ? 1 - sink : 1) + Math.sin(f.t * 47) * shakeBell; p.bell.rotation.z = walk * 0.06 + Math.sin(f.t * 61) * shakeBell;
+  },
   husk(f, E, dt, d, a) {
     const p = f.p, s = stride(f, 6, 0.55), m = Math.min(1, dt * 16), st = f.state; let X = 0.18, Y = 0.78, Z = 0.5, R = -0.12, arm = -0.5 + s * 0.3, pitch = -0.35, lean = 0.05, twist = 0; f.face(st === 'guard' || st === 'hunt' || st === 'tired' ? a : f.aim, dt, st === 'tired' ? 1.5 : 4);
     if (st === 'wind') { f.vx = f.vz = 0; Z = 0.2; twist = 0.5; lean = -0.15; if (f.st > 0.5) { f.go('bash'); f.vx = Math.sin(f.aim) * 9; f.vz = Math.cos(f.aim) * 9; E.g.sfx('heavy', 0.7, f.pos.x, f.pos.z); E.fx.slash(f.pos.x, f.pos.y + 0.8, f.pos.z, f.aim, 1.8, 1.2, 2.4, 1, 0.24, ['#ffffff', '#b9c4dc', '#5a6484']); E.cone(f, f.aim, 2.4, 0.85, Math.max(1, f.dmg - 1), 14); } }
@@ -287,13 +351,13 @@ export class Enemies implements EnemiesApi {
   /** Forget every blast and puddle still to come. */
   calm() { this.tasks.length = 0; this.fires.length = 0; }
   after(t: number, f: () => void) { this.tasks.push({ t, f }); }
-  private dismiss() { const b = this.chief; if (!b) return; b.cleanup(); this.g.scene.remove(b.root); this.chief = null; this.fx.clearShots(); this.fx.clearMarks(); this.g.ui.bossBar(null); }
+  dismiss() { const b = this.chief; if (!b) return; b.cleanup(); this.g.scene.remove(b.root); this.chief = null; this.fx.clearShots(); this.fx.clearMarks(); this.g.ui.bossBar(null); }
   startBoss(id: BossId, x: number, y: number, z: number) { if (this.chief) return; this.clear(); this.chief = makeBoss(id, this, x, y, z); this.g.scene.add(this.chief.root); this.g.emit({ k: 'boss', id, state: 'start' }); }
 
   spawn(id: EnemyId, x: number, z: number, y?: number) { this.make(id, x, y ?? this.g.world.floorAt(x, Math.min(H, this.g.hero.pos.y + 6), z), z, true); }
   private tierAt(x: number, z: number): number { const w = this.g.world as unknown as { beaconFor?: (x: number, z: number) => { tier?: number } | null }; let t: number | undefined; try { t = w.beaconFor?.(x, z)?.tier; } catch { t = undefined; } return clamp(Math.round(t ?? 1 + Math.hypot(x, z) / 110), 1, 5); }
   /** How dangerous a place is: the tier, and past ~340 blocks it just keeps climbing (1 per 120 blocks). */
-  threat(x: number, z: number): number { return this.tierAt(x, z) + (inDream(x, z) ? 0 : Math.max(0, (Math.hypot(x, z) - 340) / 120)); }
+  threat(x: number, z: number): number { return this.tierAt(x, z) + (inDream(x, z) || inAbyss(x, z) ? 0 : Math.max(0, (Math.hypot(x, z) - 340) / 120)); }
   /** For arenas, blood moons and tests. */
   spawnElite(id: EnemyId, x: number, z: number, elite: EliteId = pick(KINDS), tier?: number): Foe { return this.make(id, x, this.g.world.floorAt(x, Math.min(H, this.g.hero.pos.y + 6), z), z, true, 1, tier, elite); }
   make(id: EnemyId, x: number, y: number, z: number, called: boolean, size = 1, tier = this.tierAt(x, z), elite: EliteId | null = null): Foe {

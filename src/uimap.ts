@@ -1,5 +1,5 @@
 // The painted world for the minimap and the full map. Terrain is drawn once per chunk into region bitmaps, one pixel per block.
-import { CS, SEA } from './world';
+import { CS, SEA, inAbyss } from './world';
 import { iconBitmap } from './icons';
 import type { Game, Structure } from './api';
 
@@ -11,6 +11,8 @@ type Pt = { x: number; z: number };
 
 /* The twelve places of 4.0, drawn from small rectangles: colour, then x y width height in base 16. */
 const MARKS: Record<string, string> = {
+  abyss: '2a1f66 22 cc, 120a28 33 aa, 5a3fd0 13 1a, 5a3fd0 e3 1a, 5a3fd0 31 a1, 5a3fd0 3e a1, ffe9a8 56 23, ffe9a8 96 23, 0a0514 66 13, 0a0514 96 13, a48cff 7a 22, a48cff 6c 41',
+  kingdom: 'e9edf6 28 c6, e9edf6 15 39, e9edf6 c5 39, e9edf6 64 4a, 2f5cb0 13 32, 2f5cb0 c3 32, 2f5cb0 62 42, 2f5cb0 71 21, 5a3f3a 7b 23, ffcf4a 75 22, ffcf4a 28 c1, b9c4d8 1e e1',
   hotspring: '8b99b8 1a e4, cfd8ea 29 c1, 4fc4d0 2a c3, a9f0ee 4b 41, a9f0ee 9c 31, ffffff 45 13, ffffff 33 12, ffffff 85 13, ffffff 72 13, ffffff b5 13, ffffff c3 12',
   oasis: 'f0cf9c 1b e4, 3f9fc8 4c 82, 9fe0ee 5c 31, 96724f 76 15, 96724f 84 14, 3f9f68 53 71, 3f9f68 34 32, 3f9f68 a4 32, 5fc07a 72 31, 5fc07a 25 12, 5fc07a d5 12, eda24a 75 11, eda24a 95 11',
   moonshrine: '566083 3d a2, f3eef2 52 61, f3eef2 33 43, f3eef2 25 45, f3eef2 39 53, f3eef2 5b 72, f3eef2 a9 32, ffcf4a 64 21, ffcf4a 65 14, ffcf4a 79 31, ffce5c a5 22, fff4c4 a5 11',
@@ -42,7 +44,7 @@ export class WorldMap {
   private bit(cx: number, cz: number): [string, number] { const a = Math.floor(cx / 5), b = Math.floor(cz / 5); return [`map:${a},${b}`, 1 << ((cz - b * 5) * 5 + cx - a * 5)]; }
   private seen(cx: number, cz: number) { const [k, b] = this.bit(cx, cz); return ((this.g.save.flags[k] ?? 0) & b) !== 0; }
   /** From every lit beacon, not only the nearest few that the shader knows. */
-  private dark(x: number, z: number) { if (this.g.ended || this.g.dreaming) return 0; let l = 1 - this.g.dark(x, z); for (const id of this.g.save.lit) { const s = this.found.get(id); if (s) { const t = Math.min(1, Math.max(0, (66 - Math.hypot(x - s.x, z - s.z)) / 9)); l = Math.max(l, t * t * (3 - 2 * t)); } } return 1 - l; }
+  private dark(x: number, z: number) { if (this.g.ended || this.g.dreaming) return 0; let l = 1 - this.g.dark(x, z); for (const id of this.g.save.lit) { const s = this.found.get(id); if (s) { const t = Math.min(1, Math.max(0, (132 - Math.hypot(x - s.x, z - s.z)) / 9)); l = Math.max(l, t * t * (3 - 2 * t)); } } return 1 - l; }
   isLit(s: Structure) { return s.kind === 'beacon' && this.g.save.lit.includes(s.id); }
   known() { return [...this.found.values()]; }
   /** The name of the place the hero stands in, if any. */
@@ -50,7 +52,7 @@ export class WorldMap {
 
   /** Call every frame: marks the land around the hero and notices places. */
   follow(dt: number) {
-    if (this.g.dreaming) return;
+    if (this.g.dreaming || inAbyss(this.g.hero.pos.x, this.g.hero.pos.z)) return;
     const p = this.g.hero.pos, cx = Math.floor(p.x / CS), cz = Math.floor(p.z / CS), k = cx + ',' + cz, f = this.g.save.flags;
     if (k !== this.cell) { this.cell = k; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (i * i + j * j < 7) { const [q, b] = this.bit(cx + i, cz + j); if (!((f[q] ?? 0) & b)) f[q] = (f[q] ?? 0) | b; } }
     if ((this.look -= dt) <= 0) { this.look = 0.7; this.gather(this.g.world.structures?.(p.x, p.z, 70) ?? []); }
@@ -69,6 +71,7 @@ export class WorldMap {
       let l = h < SEA ? 1 : 1 + Math.max(-0.26, Math.min(0.2, (h - up + (h - left)) * 0.1)); const n = ((X + a) * 7 + (Z + b) * 13 + (((X + a) * (Z + b)) & 5)) & 7; if ((bio === 'forest' || bio === 'jungle' || bio === 'glowwood') && h > SEA && n < 2) l *= 0.8; else if (n === 3) l *= 1.05; if (h >= SEA && (up < SEA || left < SEA)) l = 1.12;
       const o = (b * CS + a) * 4; for (let q = 0; q < 3; q++) d[o + q] = Math.min(255, c[q] * l); d[o + 3] = 255;
     }
+    if (inAbyss(X, Z)) for (let q = 0; q < CS * CS; q++) { let y = 40; const c = w.chunk(cx, cz); while (y > 7 && !c.blocks[y * 256 + q]) y--; for (let e = 0; e < 3; e++) d[q * 4 + e] = y > 7 ? [70, 58, 120][e] * (0.55 + (y - 7) * 0.05) : [11, 7, 24][e]; } // the rooms as they hang there
     r.x.putImageData(im, i * CS, j * CS);
   }
   private painted(i: number, j: number) { const rx = Math.floor(i / RC), rz = Math.floor(j / RC), r = this.regions.get(rx + ',' + rz); return !!r && r.done[(j - rz * RC) * RC + i - rx * RC] === 1; }

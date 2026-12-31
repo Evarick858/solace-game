@@ -15,6 +15,8 @@ export const B = {
   petal_grass: 29, plaster_cream: 30, plaster_rose: 31, plaster_sage: 32, plaster_sky: 33, roof_teal: 34, roof_plum: 35, roof_amber: 36, slate: 37, marble: 38, paver: 39, timber: 40, hedge: 41, amber_lamp: 42, stained_glass: 43,
   // 4.0
   lush_turf: 44, mud: 45, gold_turf: 46, myco_turf: 47, prism_rock: 48, ash_sand: 49, ice: 50, bamboo_wall: 51, crystal_block: 52, shroom_block: 53, shroom_stem: 54, palm_log: 55,
+  // 4.2: the Hollow Keep
+  gloom_stone: 56, gloom_floor: 57, rust_iron: 58, old_bone: 59, blood_cloth: 60, ember_vein: 61,
 } as const;
 /** What a broken block gives. Bedrock is missing on purpose: it never breaks. */
 export const BLOCK_DROP: Record<number, ItemId> = {
@@ -24,6 +26,7 @@ export const BLOCK_DROP: Record<number, ItemId> = {
   [B.petal_grass]: 'soil', [B.plaster_cream]: 'plaster_cream', [B.plaster_rose]: 'plaster_rose', [B.plaster_sage]: 'plaster_sage', [B.plaster_sky]: 'plaster_sky', [B.roof_teal]: 'roof_teal', [B.roof_plum]: 'roof_plum', [B.roof_amber]: 'roof_amber',
   [B.slate]: 'slate', [B.marble]: 'marble', [B.paver]: 'paver', [B.timber]: 'timber', [B.hedge]: 'hedge', [B.amber_lamp]: 'amber_lamp', [B.stained_glass]: 'stained_glass',
   [B.lush_turf]: 'soil', [B.mud]: 'mud', [B.gold_turf]: 'soil', [B.myco_turf]: 'soil', [B.prism_rock]: 'stone', [B.ash_sand]: 'ash_sand', [B.ice]: 'ice', [B.bamboo_wall]: 'bamboo_wall', [B.crystal_block]: 'crystal_block', [B.shroom_block]: 'shroom_block', [B.shroom_stem]: 'shroom_stem', [B.palm_log]: 'wood',
+  [B.gloom_stone]: 'stone_brick', [B.gloom_floor]: 'stone_brick', [B.rust_iron]: 'iron', [B.old_bone]: 'bone', [B.blood_cloth]: 'wool', [B.ember_vein]: 'coal',
 };
 /** Hits needed with a copper pick. */
 export const BLOCK_HARD: Record<number, number> = {
@@ -31,6 +34,7 @@ export const BLOCK_HARD: Record<number, number> = {
   [B.plank]: 2, [B.log]: 2, [B.roof_red]: 2, [B.roof_blue]: 2, [B.stone]: 2, [B.coal]: 2, [B.copper]: 3, [B.iron]: 3, [B.stone_brick]: 3, [B.mossy_brick]: 3, [B.basalt]: 3, [B.gold]: 3, [B.dark_brick]: 4, [B.lava]: 4, [B.diamond]: 5, [B.obsidian]: 6,
   [B.petal_grass]: 1, [B.hedge]: 1, [B.amber_lamp]: 1, [B.stained_glass]: 1, [B.plaster_cream]: 2, [B.plaster_rose]: 2, [B.plaster_sage]: 2, [B.plaster_sky]: 2, [B.roof_teal]: 2, [B.roof_plum]: 2, [B.roof_amber]: 2, [B.timber]: 2, [B.paver]: 2, [B.slate]: 3, [B.marble]: 3,
   [B.lush_turf]: 1, [B.mud]: 1, [B.gold_turf]: 1, [B.myco_turf]: 1, [B.prism_rock]: 3, [B.ash_sand]: 1, [B.ice]: 1, [B.bamboo_wall]: 1, [B.crystal_block]: 3, [B.shroom_block]: 1, [B.shroom_stem]: 1, [B.palm_log]: 2,
+  [B.gloom_stone]: 4, [B.gloom_floor]: 3, [B.rust_iron]: 4, [B.old_bone]: 2, [B.blood_cloth]: 1, [B.ember_vein]: 4,
 };
 /** Minimum pick tier; 0 = anything will do. */
 export const BLOCK_TIER: Record<number, number> = {
@@ -38,6 +42,7 @@ export const BLOCK_TIER: Record<number, number> = {
   [B.stone]: 1, [B.coal]: 1, [B.copper]: 1, [B.iron]: 1, [B.stone_brick]: 1, [B.mossy_brick]: 1, [B.basalt]: 1, [B.gold]: 1, [B.dark_brick]: 2, [B.lava]: 2, [B.obsidian]: 3, [B.diamond]: 3, [B.bedrock]: 99,
   [B.petal_grass]: 0, [B.hedge]: 0, [B.amber_lamp]: 0, [B.stained_glass]: 0, [B.plaster_cream]: 0, [B.plaster_rose]: 0, [B.plaster_sage]: 0, [B.plaster_sky]: 0, [B.roof_teal]: 0, [B.roof_plum]: 0, [B.roof_amber]: 0, [B.timber]: 0, [B.paver]: 0, [B.slate]: 1, [B.marble]: 1,
   [B.lush_turf]: 0, [B.mud]: 0, [B.gold_turf]: 0, [B.myco_turf]: 0, [B.prism_rock]: 1, [B.ash_sand]: 0, [B.ice]: 0, [B.bamboo_wall]: 0, [B.crystal_block]: 1, [B.shroom_block]: 0, [B.shroom_stem]: 0, [B.palm_log]: 0,
+  [B.gloom_stone]: 2, [B.gloom_floor]: 1, [B.rust_iron]: 2, [B.old_bone]: 0, [B.blood_cloth]: 0, [B.ember_vein]: 2,
 };
 
 export type Biome = 'meadow' | 'forest' | 'desert' | 'snow' | 'blossom'
@@ -99,6 +104,9 @@ export const HOME = 42; /** in a gen 1 world nothing new appears closer to home 
 /** Centre of the Deep Dream, far outside anything a person could walk to. */
 export const DREAM = { x: 9000, z: 9000 };
 export const inDream = (x: number, z: number) => Math.abs(x - DREAM.x) < 200 && Math.abs(z - DREAM.z) < 200;
+/** Where abyss.ts stands, in the opposite corner: nothing but that one building. */
+export const PIT = { x: -9000, z: -9000 };
+export const inAbyss = (x: number, z: number) => Math.abs(x - PIT.x) < 200 && Math.abs(z - PIT.z) < 200;
 type Edit = [number, number, number, number]; type Added = [string, number, number, number, number];
 
 export class World {
@@ -153,7 +161,7 @@ export class World {
   }
 
   biome(x: number, z: number): Biome {
-    const old = this.baseBiome(x, z); if (!this.fresh(x, z)) return old;
+    if (inAbyss(x, z)) return 'ash'; const old = this.baseBiome(x, z); if (!this.fresh(x, z)) return old;
     const j = (hash(x, z, 78) - 0.5) * 0.02;
     for (const L of this.newLands()) { const d = Math.hypot(x - L[0], z - L[1]); if (d < L[2] * 1.5 && d < L[2] * (1 + this.noise(x * 0.021, z * 0.021, 5) * 0.62 + j * 1.6)) return L[3]; }
     const t = this.noise(x * 0.0062, z * 0.0062, 1) + j, m = this.noise(x * 0.0085, z * 0.0085, 2) + j, f = this.noise(x * 0.0058, z * 0.0058, 4) + j; // f: where the odd lands lie
@@ -219,19 +227,31 @@ export class World {
     return (this.last = c);
   }
 
+  /** What a natural column is made of: its top, what lies under it, and what that means for things that grow. */
+  private sk = { top: 0, under: 0, crust: 0, shore: false, high: false, inside: false, bare: false };
+  skin(x: number, z: number, h: number, b: Biome, sites: Site[]) {
+    const shore = h <= SEA, high = h > SEA + 15, o = this.sk;
+    let top: number = shore ? B.sand : high ? (b === 'desert' ? B.sand : B.snow) : b === 'desert' ? B.sand : b === 'snow' ? B.snow : b === 'forest' ? B.forest : b === 'blossom' ? B.petal_grass : B.grass, inside = false, bare = false; const t4 = NEW_LAND.has(b) ? this.newTop(x, z, h, b, shore, high) : 0; if (t4) { top = t4; bare = t4 === B.lava; }
+    for (const s of sites) { const dx = x - s.x, dz = z - s.z, d2 = dx * dx + dz * dz; if (d2 <= (s.pad.r + 3) ** 2) inside = true; if (s.pad.top && d2 <= (s.pad.r + s.pad.blend) ** 2) { const t = s.pad.top(dx, dz, h); if (t) { top = t; bare = t !== B.forest; } } }
+    const rocky = h > SEA + 8 && !inside; // hills are stone under a thin skin, and bare where steep
+    if (rocky && b !== 'desert' && Math.max(Math.abs(h - this.genHeight(x - 2, z)), Math.abs(h - this.genHeight(x + 2, z)), Math.abs(h - this.genHeight(x, z - 2)), Math.abs(h - this.genHeight(x, z + 2))) > 3) { top = b === 'ash' ? B.basalt : b === 'crystal' ? B.prism_rock : B.stone; bare = true; }
+    const under = b === 'ash' && !inside ? B.basalt : b === 'crystal' && !inside ? B.prism_rock : rocky && b !== 'desert' ? B.stone : top === B.sand ? B.sand : top === B.basalt || top === B.lava || top === B.obsidian ? B.basalt : top === B.stone || top === B.mossy_brick ? B.stone : B.dirt;
+    o.top = top; o.under = under; o.crust = under === B.basalt ? SEA - 1 : h - 3; o.shore = shore; o.high = high; o.inside = inside; o.bare = bare; return o;
+  }
+  /** A tree or boulder on a natural column, without building the chunk. Same rolls as the real thing, so nothing moves when you get there. */
+  growth(x: number, z: number, h: number, b: Biome, s: { shore: boolean; high: boolean; inside: boolean; bare: boolean }): Prop | null {
+    if (s.bare || s.inside || h < SEA || !NEW_LAND.has(b) && hash(x, z, this.seed + 20) > 0.15) return null; const p = this.wild(x, z, h, b, s.shore, s.high, false); return p && !this.goneProps.has(x + ',' + z) ? p : null;
+  }
+  editsIn(cx: number, cz: number): Edit[] | undefined { return this.editsBy.get(cx + ',' + cz); }
+
   private generate(cx: number, cz: number): Chunk {
     if (inDream(cx * CS, cz * CS)) return { cx, cz, blocks: new Uint8Array(CS * CS * H), ground: new Uint8Array(CS * CS).fill(SEA), props: [], dirty: true, propsDirty: true }; // empty sky: dream.ts builds in it
     const blocks = new Uint8Array(CS * CS * H), ground = new Uint8Array(CS * CS), X0 = cx * CS, Z0 = cz * CS, seed = this.seed, spawn = this.findSpawn();
-    const sites = this.flat ? [] : this.plan.near(X0, Z0, X0 + CS - 1, Z0 + CS - 1), set = new Map<number, Prop>(); // one prop per column keeps lookups simple
-    for (let j = 0; j < CS; j++) for (let i = 0; i < CS; i++) {
+    const pit = inAbyss(X0, Z0), sites = this.flat ? [] : pit ? [this.plan.abyss()] : this.plan.near(X0, Z0, X0 + CS - 1, Z0 + CS - 1), set = new Map<number, Prop>(); // one prop per column keeps lookups simple
+    if (pit) ground.fill(SEA); else for (let j = 0; j < CS; j++) for (let i = 0; i < CS; i++) {
       const x = X0 + i, z = Z0 + j, h = this.landHeight(x, z, sites), b = this.biome(x, z), at = j * CS + i;
       ground[at] = h;
-      const shore = h <= SEA, high = h > SEA + 15;
-      let top: number = shore ? B.sand : high ? (b === 'desert' ? B.sand : B.snow) : b === 'desert' ? B.sand : b === 'snow' ? B.snow : b === 'forest' ? B.forest : b === 'blossom' ? B.petal_grass : B.grass, inside = false, bare = false; const t4 = NEW_LAND.has(b) ? this.newTop(x, z, h, b, shore, high) : 0; if (t4) { top = t4; bare = t4 === B.lava; }
-      for (const s of sites) { const dx = x - s.x, dz = z - s.z, d2 = dx * dx + dz * dz; if (d2 <= (s.pad.r + 3) ** 2) inside = true; if (s.pad.top && d2 <= (s.pad.r + s.pad.blend) ** 2) { const t = s.pad.top(dx, dz, h); if (t) { top = t; bare = t !== B.forest; } } }
-      const rocky = h > SEA + 8 && !inside; // hills are stone under a thin skin, and bare where steep
-      if (rocky && b !== 'desert' && Math.max(Math.abs(h - this.genHeight(x - 2, z)), Math.abs(h - this.genHeight(x + 2, z)), Math.abs(h - this.genHeight(x, z - 2)), Math.abs(h - this.genHeight(x, z + 2))) > 3) { top = b === 'ash' ? B.basalt : b === 'crystal' ? B.prism_rock : B.stone; bare = true; }
-      const under = b === 'ash' && !inside ? B.basalt : b === 'crystal' && !inside ? B.prism_rock : rocky && b !== 'desert' ? B.stone : top === B.sand ? B.sand : top === B.basalt || top === B.lava || top === B.obsidian ? B.basalt : top === B.stone || top === B.mossy_brick ? B.stone : B.dirt, crust = under === B.basalt ? SEA - 1 : h - 3;
+      const { top, under, crust, shore, high, inside, bare } = this.skin(x, z, h, b, sites);
       for (let y = 0; y < h; y++) {
         let id: number = y === 0 ? B.bedrock : y === h - 1 ? top : y >= crust ? under : B.stone;
         if (id === B.stone) id = this.ore(x, y, z);
@@ -454,8 +474,8 @@ export class World {
   }
 
   /** Buildings whose footprint is within radius, nearest first. Cheap: needs no chunks. */
-  structures(x: number, z: number, radius: number): Structure[] { return inDream(x, z) || this.flat ? [] : this.plan.around(x, z, radius); }
-  beaconFor(x: number, z: number): Structure { return this.plan.beacon(x, z); }
+  structures(x: number, z: number, radius: number): Structure[] { return inDream(x, z) || this.flat ? [] : inAbyss(x, z) ? [this.plan.abyss().s] : this.plan.around(x, z, radius); }
+  beaconFor(x: number, z: number): Structure { return inAbyss(x, z) ? this.plan.abyss().s : this.plan.beacon(x, z); }
   /** Hollow Keep, Drowned Galleon, Dragon Nest, in that order. */
   landmarks(): Structure[] { return this.plan.landmarks(); }
   touchProp(p: Prop) { this.chunk(Math.floor(p.x / CS), Math.floor(p.z / CS)).propsDirty = true; }

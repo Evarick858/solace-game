@@ -94,7 +94,7 @@ export class Wildlife {
   private make(s: Species, v: number, x: number, y: number, z: number): Animal { const a = new Animal(s.id, clamp(v, 0, s.variants - 1), x, y, z); this.list.push(a); return a; }
   private spawn(near: boolean) {
     const g = this.g, h = g.hero.pos, wild = this.wild(), star = this.starry(), wet = !star && Math.random() < 0.45; for (let q = 0; q < 22; q++) {
-      const a = Math.random() * TAU, r = near ? rnd(6, 14) : rnd(24, 30), x = Math.floor(h.x + Math.sin(a) * r), z = Math.floor(h.z + Math.cos(a) * r); if ((g.dark(x, z) > 0.35 && (wild >= 8 || g.night > 0.5)) || /* swallowed land keeps a few animals by day; healed land is full of them */ g.world.isWater(x, z) || (wet && q < 14 && !this.near(x, z))) continue; const s = star ? SPECIES.veilcalf : this.kindAt(x, z); if (!s) { if (q > 16) return; continue; }
+      const a = Math.random() * TAU, r = near ? rnd(6, 14) : rnd(24, 30), x = Math.floor(h.x + Math.sin(a) * r), z = Math.floor(h.z + Math.cos(a) * r); if (g.world.structures(x, z, 4).some(q => (q.kind === 'keep' || q.kind === 'galleon' || q.kind === 'nest' || q.kind === 'kingdom') && Math.hypot(q.x - x, q.z - z) < q.r)) continue; /* no beast will graze in that shadow */ if ((g.dark(x, z) > 0.35 && (wild >= 8 || g.night > 0.5)) || /* swallowed land keeps a few animals by day; healed land is full of them */ g.world.isWater(x, z) || (wet && q < 14 && !this.near(x, z))) continue; const s = star ? SPECIES.veilcalf : this.kindAt(x, z); if (!s) { if (q > 16) return; continue; }
       this.settle(s, x, z, Math.min(1 + Math.floor(Math.random() * s.group), Math.max(1, CAP - wild)), h.y); return;
     }
   }

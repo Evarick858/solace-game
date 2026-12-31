@@ -1,4 +1,4 @@
-# Solace 4.1: The Long Light
+# Solace 4.2: The Long Light
 
 Satu cahaya kecil melawan kegelapan yang sangat besar. Dunia balok 3D yang terlihat seperti pixel art, dilihat dari atas.
 
@@ -32,6 +32,14 @@ Pindah save ke HP atau laptop lain: Menu, Settings, Copy or load a save.
 Di HP, tombol sentuh muncul sendiri. Kiri bawah untuk jalan, geser bagian layar lain untuk memutar kamera, cubit untuk zoom (cubit terus sampai first person). Ketuk angka level untuk skill, ketuk gambar Lumi untuk kekuatannya (tahan untuk ganti).
 
 Gali dan pasang di HP: tahan tombol aksi, muncul tanda "+", geser jari yang sama untuk memindahkannya. Posisi dan ukuran tombol bisa diatur: Menu, Settings, Move the buttons.
+
+## Yang baru di 4.2
+- **Ruang sebelum bos**: Hollow Warden, Salt Widow, Ash Dragon, dan The Dark kini ada di ujung rangkaian ruang berisi teka-teki, jebakan, gelombang monster, dan juara. Arena baru terbuka setelah semuanya selesai.
+- **Dinding kegelapan**: begitu bos bangun, arena tertutup sampai bos atau pemain mati. Tidak bisa digali, dibangun, diterbangi, atau ditinggal lewat peta.
+- **Where You Were Not**: dunia The Dark di bawah beacon terakhir.
+- **Kerajaan Highmere**: kota dengan raja, kapten, tugas, gelar, dan zirah Dawnguard plate.
+- **Pemandangan jauh**: bukit, hutan, sungai, dan bangunan terlihat sampai ratusan blok. View distance: Near, Far, Very far.
+- **Badai dan kabut** makin tebal menurut jarak dan menyatu dengan langit.
 
 ## Yang baru di 4.1
 - **Kamera bebas**: putar ke segala arah dengan menggeser layar, dari atas sampai sejajar tanah. Tombol putar kamera dihapus.
@@ -80,6 +88,8 @@ Gali dan pasang di HP: tahan tombol aksi, muncul tanda "+", geser jari yang sama
 - `world.ts`, `structures.ts`, `mesh.ts`: dunia, bangunan, gua, gambar balok
 - `actors.ts`, `weapons.ts`, `enemies.ts`, `bosses.ts`: pemain dan pertarungan
 - `stars.ts` (level dan skill), `powers.ts` (kekuatan Lumi), `dream.ts` (Deep Dream), `events.ts` (bintang jatuh, Long Night), `journal.ts`
+- `rites.ts` (aturan ruang bos), `lairs.ts` (Hollow Keep), `galleon.ts` (Salt Widow), `nest.ts` (Ash Dragon), `abyss.ts` dan `descent.ts` (The Dark), `shroud.ts` (dinding kegelapan)
+- `kingdom.ts` (kota Highmere), `court.ts` (raja dan istana), `royal.ts` (tugas dan gelar), `far.ts` (pemandangan jauh)
 - `build.ts` (kursor bangun), `farm.ts` (kebun), `wishes.ts` (harapan harian), `looks.ts` dan `figure.ts` (editor dan bentuk karakter), `props.ts` (pohon, perabot)
 - `seasons.ts` (musim), `weather.ts` (cuaca), `fauna.ts` dan `wildlife.ts` (hewan), `flora.ts` dan `plants.ts` (tanaman), `places.ts` dan `visits.ts` (tempat baru)
 - `uititle.ts`, `uicatalog.ts`, `uilayout.ts`: layar judul, katalog, atur tombol

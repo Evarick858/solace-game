@@ -3,20 +3,21 @@ import * as THREE from 'three';
 import { WATER_Y } from './world';
 
 export const VIEW_H = 15.5; // world units visible vertically (across the screen, not along the ground)
-const TILT = (47 * Math.PI) / 180, NEAR = 0.12, FAR = 140, /** half the height of the picture, one step away */ LENS = 0.414, V = new THREE.Vector3();
+const TILT = (47 * Math.PI) / 180, NEAR = 0.12, FAR = 420, /** half the height of the picture, one step away */ LENS = 0.414, V = new THREE.Vector3();
 const ROWS = 270; // target vertical resolution
 
+/** chunks along one side of the map uNear: where real land is shown and the coarse land must not be */ export const NEAR_N = 32;
 /** width of the column map uSky, in blocks */ export const SKY_N = 112;
-export const LIT_MAX = 14, LAMP_MAX = 8;
+export const LIT_MAX = 14, LAMP_MAX = 10;
 export const uniforms = {
   uTime: { value: 0 }, uPlayer: { value: new THREE.Vector3() }, uView: { value: new THREE.Vector3() }, uCut: { value: 1 }, uNight: { value: 0 }, uLumi: { value: new THREE.Vector3() },
   // the Dark: healed circles (x, z, radius), the travelling edge of a new one, and the height above which roofs are cut away
-  uLit: { value: Array.from({ length: LIT_MAX }, (_, i) => new THREE.Vector4(0, 0, i ? -99 : 1e6, 0)) }, uLamp: { value: Array.from({ length: LAMP_MAX }, () => new THREE.Vector4(0, -99, 0, 0)) }, uWave: { value: new THREE.Vector4(0, 0, 0, 0) }, uRoof: { value: 999 }, uRoofR: { value: 999 }, uBlood: { value: 0 }, /** 0..1: the hero works in a hole, so cut the near rim away */ uPit: { value: 0 },
+  uLit: { value: Array.from({ length: LIT_MAX }, (_, i) => new THREE.Vector4(0, 0, i ? -99 : 1e6, 0)) }, uLamp: { value: Array.from({ length: LAMP_MAX }, () => new THREE.Vector4(0, -99, 0, 0)) }, uWave: { value: new THREE.Vector4(0, 0, 0, 0) }, uRoof: { value: 999 }, uRoofR: { value: 999 }, uBlood: { value: 0 }, /** 0..1: the hero works in a hole, so cut the near rim away */ uPit: { value: 0 }, /** 1 inside a great fortress: walls between the camera and the hero open up */ uHall: { value: 0 }, /** 0..1: a place that swallows daylight, so its own fires count */ uDread: { value: 0 },
   // the year and the weather, set by ambience.ts. uSky: one texel per column around the hero: height of the highest block, warmth of lamps, how far the seasons colour it, how well snow lies
   uSky: { value: null as THREE.Texture | null }, /** spring, summer, autumn, winter */ uSea: { value: new THREE.Vector4(1, 0, 0, 0) }, uVeil: { value: 0 }, /** lying snow */ uSnow: { value: 0 }, uWet: { value: 0 }, uWind: { value: 0 },
   uFogC: { value: new THREE.Color('#aab6c8') }, /** thickness, clear radius around the hero, streaks, whirl */ uFog: { value: new THREE.Vector4(0, 6, 0, 0) }, uFogV: { value: new THREE.Vector2() }, uHeat: { value: 0 }, uAurora: { value: 0 }, uBow: { value: 0 }, uTint: { value: new THREE.Color(1, 1, 1) },
   // the open sky: colour at the rim and overhead, direction and colour of sun or moon, cloud cover, and how far the land is drawn
-  uHori: { value: new THREE.Color('#bfe0ee') }, uZen: { value: new THREE.Color('#5fa4dc') }, uOrb: { value: new THREE.Vector3(0, 1, 0) }, uOrbC: { value: new THREE.Color('#fff0c0') }, uCloud: { value: 0 }, uEdge: { value: 48 },
+  uHori: { value: new THREE.Color('#bfe0ee') }, uZen: { value: new THREE.Color('#5fa4dc') }, uOrb: { value: new THREE.Vector3(0, 1, 0) }, uOrbC: { value: new THREE.Color('#fff0c0') }, uCloud: { value: 0 }, uEdge: { value: 48 }, uNear: { value: null as THREE.Texture | null }, /** the lowest ground a line of sight can reach without meeting land first */ uLow: { value: 11 },
 };
 
 /** Same formula as the shader, so rules and picture agree. 0 = healed, 1 = dark. */
@@ -35,7 +36,7 @@ float bayer(vec2 p){ivec2 q=ivec2(p)&3;int i=q.x+q.y*4;float m[16]=float[16](0.,
 `;
 
 const DARK = `
-uniform vec4 uLit[${LIT_MAX}];uniform vec4 uWave;uniform vec4 uLamp[${LAMP_MAX}];uniform float uRoof,uRoofR,uPit;
+uniform vec4 uLit[${LIT_MAX}];uniform vec4 uWave;uniform vec4 uLamp[${LAMP_MAX}];uniform float uRoof,uRoofR,uPit,uHall,uDread;
 float darkAt(vec2 p){float w=(vn(p*.23)-.5)*7.,l=0.;for(int i=0;i<${LIT_MAX};i++){if(uLit[i].z<=0.)continue;l=max(l,smoothstep(0.,1.,(uLit[i].z-distance(p,uLit[i].xy)+w)/9.));}for(int i=0;i<${LAMP_MAX};i++)if(uLamp[i].w>0.)l=max(l,clamp((uLamp[i].w-distance(p,uLamp[i].xz))/3.,0.,1.));return 1.-l;}
 float lampAt(vec3 p){float a=0.;for(int i=0;i<${LAMP_MAX};i++)if(uLamp[i].w>0.){float d=distance(p,uLamp[i].xyz)/uLamp[i].w;a+=max(0.,1.-d)*max(0.,1.-d);}return min(a,1.3);}
 vec3 gloom(vec3 c,vec2 p,float t,float k){float y=dot(c,vec3(.3,.55,.15));float v=vn(p*.32+vec2(t*.05,-t*.04)),q=smoothstep(.52,.78,vn(p*.7+v*2.5+t*.06));
@@ -47,6 +48,12 @@ const SKYAT = `
 uniform sampler2D uSky;uniform vec4 uSea;uniform float uVeil,uSnow,uWet;
 vec4 skyAt(vec2 p){return texelFetch(uSky,ivec2(mod(floor(p),${SKY_N}.)),0);}
 `;
+/** the same for land too far away for the map */
+const SKYFAR = `
+uniform vec4 uSea;uniform float uVeil,uSnow,uWet;
+vec4 skyAt(vec2 p){return vec4(0.,0.,1.,1.);}
+`;
+const GIVEWAY = `{vec2 q=floor((vW.xz-NIN*.06)/16.);if(texelFetch(uNear,ivec2(mod(q,${NEAR_N}.)),0).r>.5)discard;}`;
 /** Recolours what is naturally green, per corner: cheap, and painted roofs, plaster and cloth stay as they are. vG = how green it was. */
 const YEAR_VERTEX = `
   vG=0.;{vec4 sk=skyAt(position.xz);vec3 p=pow(vColor.rgb,vec3(.4545));float mx=max(p.r,max(p.g,p.b)),d=mx-min(p.r,min(p.g,p.b));
@@ -72,19 +79,21 @@ const YEAR_FRAGMENT = `
     if(n<th){float ed=step(th-.055,n),gl2=h21(mod(e,247.)+floor(uTime*1.5+n*9.));float dr=vn(pc*vec2(.35,.8)+5.)+.12*h21(mod(e,233.));diffuseColor.rgb=mix(vec3(.66,.75,.93),vec3(.86,.90,.99),step(.36,dr));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.93,.95,1.),step(.6,dr));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.55,.66,.86),ed*.8);diffuseColor.rgb+=step(.9965,gl2)*.5*(1.-ed);diffuseColor.rgb*=1.-.32*uNight;shine=vec3(0.);drift=1.;}}}}`;
 
 /** World material: wind, drifting cloud shadows, ground texture, and see-through cover in front of the player. */
-export function worldMaterial(ground: boolean): THREE.MeshLambertMaterial {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true }); m.customProgramCacheKey = () => (ground ? 'land' : 'props'); // without this three.js hands both the same program
+export function worldMaterial(ground: boolean, far = false): THREE.MeshLambertMaterial {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true }); m.customProgramCacheKey = () => (ground ? 'land' : 'props') + (far ? 'far' : ''); // without this three.js hands both the same program
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, uniforms);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float sway;uniform float uTime;varying vec3 vW;varying vec3 vN;varying float vG;uniform float uWind,uNight;\n#define LEAFY ' + (ground ? '0.' : '1.') + '\n' + NOISE + SKYAT)
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + (far ? 'const float sway=0.;' : 'attribute float sway;') + 'uniform float uTime;varying vec3 vW;varying vec3 vN;varying float vG;uniform float uWind,uNight;\n#define LEAFY ' + (ground ? '0.' : '1.') + '\n' + NOISE + (far ? SKYFAR : SKYAT))
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         float g=sin(uTime*1.3+position.x*.35+position.z*.22)+.5*sin(uTime*2.9+position.x*.9);
         g*=1.+uWind*1.6;transformed.x+=(g+uWind*1.1)*sway;transformed.z+=(g+uWind*.6)*sway*.6;vW=transformed;vN=normal;${YEAR_VERTEX}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime,uCut,uNight;uniform vec3 uPlayer,uView;varying vec3 vW;varying vec3 vN;varying float vG;\n#define LEAFY ' + (ground ? '0.' : '1.') + '\n' + NOISE + DARK + SKYAT)
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=shine+vColor.rgb*smoothstep(1.,1.6,max(vColor.r,max(vColor.g,vColor.b)))*uNight*.75+vec3(1.,.78,.38)*waveAt(vW.xz)*1.6+diffuseColor.rgb*vec3(1.,.6,.26)*lampAt(vW)*(1.-.5*drift)*(.35+1.9*max(uNight,uRoofR>90.&&uRoof<900.?1.:0.));')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime,uCut,uNight;uniform vec3 uPlayer,uView;varying vec3 vW;varying vec3 vN;varying float vG;\n#define LEAFY ' + (ground ? '0.' : '1.') + '\n' + NOISE + DARK + (far ? SKYFAR + 'uniform sampler2D uNear;' : SKYAT))
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=shine+vColor.rgb*smoothstep(1.,1.6,max(vColor.r,max(vColor.g,vColor.b)))*uNight*.75+vec3(1.,.78,.38)*waveAt(vW.xz)*1.6+diffuseColor.rgb*vec3(1.,.6,.26)*lampAt(vW)*(1.-.5*drift)*(.35+1.9*max(max(uNight,uDread*.95),uRoofR>90.&&uRoof<900.?1.:0.));')
       .replace('#include <color_fragment>', `#include <color_fragment>
+        ${far ? GIVEWAY.replace('NIN', 'vN.xz') : ''}
         if(vW.y>uRoof+.01&&(uRoofR>90.||smoothstep(uRoofR-2.,uRoofR,distance(vW.xz,uPlayer.xz))<bayer(gl_FragCoord.xy)))discard;
-        ${ground ? `if(uPit>.01&&vW.y>uPlayer.y+.06){vec2 pd=vW.xz-uPlayer.xz,vd=normalize(uView.xz);float nr=-dot(pd,vd);if(nr>.35&&nr<3.4*uPit&&abs(pd.x*vd.y-pd.y*vd.x)<2.1&&vW.y<uPlayer.y+6.)discard;}
+        ${ground ? `if(uHall>.5&&vW.y>uPlayer.y+1.6&&dot(vW.xz-uPlayer.xz,normalize(uView.xz))<-2.-3.*bayer(gl_FragCoord.xy))discard;
+        if(uPit>.01&&vW.y>uPlayer.y+.06){vec2 pd=vW.xz-uPlayer.xz,vd=normalize(uView.xz);float nr=-dot(pd,vd);if(nr>.35&&nr<3.4*uPit&&abs(pd.x*vd.y-pd.y*vd.x)<2.1&&vW.y<uPlayer.y+6.)discard;}
         vec2 q=abs(vN.y)>.5?vW.xz:abs(vN.x)>.5?vW.zy:vW.xy;
         float gr=h21(floor(mod(q,256.)*8.)+floor(vW.y+.01)*7.);diffuseColor.rgb*=.965+.07*step(.72,gr)-.05*step(gr,.14);` : `vec3 dp=vW-uPlayer-vec3(0.,.8,0.);float al=dot(dp,-uView);float pr=length(dp+al*uView);
         if(uCut>.5&&al>.5&&vW.y>uPlayer.y+.35&&smoothstep(1.2,2.1,pr)<bayer(gl_FragCoord.xy))discard;`}
@@ -96,12 +105,13 @@ export function worldMaterial(ground: boolean): THREE.MeshLambertMaterial {
   return m;
 }
 
-export function waterMaterial(): THREE.ShaderMaterial {
+export function waterMaterial(far = false): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms, transparent: true,
-    vertexShader: `attribute float shore,depth;varying float vS,vD;varying vec3 vW;void main(){vS=shore;vD=depth;vW=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
-    fragmentShader: `uniform float uTime,uNight;uniform vec3 uLumi,uPlayer;varying float vS,vD;varying vec3 vW;${NOISE}${DARK}${SKYAT}
+    uniforms, transparent: !far,
+    vertexShader: `${far ? 'const float shore=0.;attribute float depth;' : 'attribute float shore,depth;'}varying float vS,vD;varying vec3 vW;void main(){vS=shore;vD=depth;vW=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
+    fragmentShader: `uniform float uTime,uNight;uniform vec3 uLumi,uPlayer;varying float vS,vD;varying vec3 vW;${NOISE}${DARK}${far ? SKYFAR + 'uniform sampler2D uNear;' : SKYAT}
       void main(){
+        ${far ? GIVEWAY.replace('NIN', 'vec2(0.)') : ''}
         if(vW.y>uRoof+.01)discard;
         vec2 p=floor(vW.xz*10.)/10.;
         vec3 c=mix(vec3(.10,.46,.55),vec3(.03,.17,.36),smoothstep(.4,3.2,vD));
@@ -122,7 +132,7 @@ export function waterMaterial(): THREE.ShaderMaterial {
         c*=mix(vec3(1.),vec3(.16,.22,.42),uNight);c+=vec3(1.,.78,.38)*waveAt(p)*.8;
         c+=vec3(.12,.42,.6)*uNight*smoothstep(6.,0.,distance(vW,uLumi));
         c+=vec3(1.,.58,.22)*lampAt(vec3(vW.x+(w-.5)*1.4,vW.y,vW.z+(w2-.5)*1.4))*(.15+.75*uNight)*(.55+.45*step(.5,w2));
-        gl_FragColor=vec4(c,alpha);
+        ${far ? 'c=mix(vec3(.10,.13,.16)*(1.-.8*uNight),c,alpha);alpha=1.;' : ''}gl_FragColor=vec4(c,alpha);
       }`,
   });
 }
@@ -142,9 +152,9 @@ export class PixelView {
         void main(){vec3 c=S(vU)*.227;c+=(S(vU+uD*1.385)+S(vU-uD*1.385))*.316;c+=(S(vU+uD*3.23)+S(vU-uD*3.23))*.0703;gl_FragColor=vec4(c,1.);}` });
     this.post = new THREE.ShaderMaterial({
       depthTest: false, depthWrite: false,
-      uniforms: { tC: { value: null }, tD: { value: null }, uRes: { value: this.low }, uPx: { value: 1 }, uOff: { value: new THREE.Vector2() }, uNight: uniforms.uNight, uHurt: { value: 0 }, uWarm: { value: 0 }, uFlash: { value: 0 }, uGloom: { value: 0 }, uFull: { value: new THREE.Vector2() }, tB: { value: null }, tB2: { value: null }, uGlow: { value: 1 }, uScroll: { value: new THREE.Vector2() }, uTime: uniforms.uTime, uBlood: uniforms.uBlood, uDream: { value: 0 }, uShaft: { value: 0 }, uCam: { value: new THREE.Vector3() }, uR: { value: this.right }, uU: { value: this.up }, uV: { value: this.view }, uTan: { value: new THREE.Vector2(1, 1) }, uHori: uniforms.uHori, uZen: uniforms.uZen, uOrb: uniforms.uOrb, uOrbC: uniforms.uOrbC, uEdge: uniforms.uEdge, uCloud: uniforms.uCloud, uPlayer: uniforms.uPlayer, uFogC: uniforms.uFogC, uFog: uniforms.uFog, uFogV: uniforms.uFogV, uHeat: uniforms.uHeat, uAurora: uniforms.uAurora, uBow: uniforms.uBow, uTint: uniforms.uTint },
+      uniforms: { tC: { value: null }, tD: { value: null }, uRes: { value: this.low }, uPx: { value: 1 }, uOff: { value: new THREE.Vector2() }, uNight: uniforms.uNight, uHurt: { value: 0 }, uWarm: { value: 0 }, uFlash: { value: 0 }, uGloom: { value: 0 }, uFull: { value: new THREE.Vector2() }, tB: { value: null }, tB2: { value: null }, uGlow: { value: 1 }, uScroll: { value: new THREE.Vector2() }, uTime: uniforms.uTime, uBlood: uniforms.uBlood, uDream: { value: 0 }, uShaft: { value: 0 }, uCam: { value: new THREE.Vector3() }, uR: { value: this.right }, uU: { value: this.up }, uV: { value: this.view }, uTan: { value: new THREE.Vector2(1, 1) }, uHori: uniforms.uHori, uZen: uniforms.uZen, uOrb: uniforms.uOrb, uOrbC: uniforms.uOrbC, uEdge: uniforms.uEdge, uLow: uniforms.uLow, uCloud: uniforms.uCloud, uPlayer: uniforms.uPlayer, uFogC: uniforms.uFogC, uFog: uniforms.uFog, uFogV: uniforms.uFogV, uHeat: uniforms.uHeat, uAurora: uniforms.uAurora, uBow: uniforms.uBow, uTint: uniforms.uTint },
       vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
-      fragmentShader: `uniform sampler2D tC,tD;uniform vec2 uRes,uOff,uFull;uniform float uPx,uNight,uHurt,uWarm,uFlash,uGloom,uGlow,uTime,uBlood,uDream,uShaft;uniform sampler2D tB,tB2;uniform vec2 uScroll,uFogV;uniform vec3 uCam,uR,uU,uV,uPlayer,uFogC,uTint;uniform vec4 uFog;uniform float uHeat,uAurora,uBow,uEdge,uCloud;uniform vec2 uTan;uniform vec3 uHori,uZen,uOrb,uOrbC;${NOISE}
+      fragmentShader: `uniform sampler2D tC,tD;uniform vec2 uRes,uOff,uFull;uniform float uPx,uNight,uHurt,uWarm,uFlash,uGloom,uGlow,uTime,uBlood,uDream,uShaft;uniform sampler2D tB,tB2;uniform vec2 uScroll,uFogV;uniform vec3 uCam,uR,uU,uV,uPlayer,uFogC,uTint;uniform vec4 uFog;uniform float uHeat,uAurora,uBow,uEdge,uCloud,uLow;uniform vec2 uTan;uniform vec3 uHori,uZen,uOrb,uOrbC;${NOISE}
         vec3 heaven(vec2 q){ // the sky under the dream: drifting nebula and two layers of stars
           vec2 a=q*.012+uTime*vec2(.012,.006);float n=vn(a)*.55+vn(a*2.3+4.)*.3+vn(a*5.1-uTime*.02)*.15;
           vec3 c=mix(vec3(.012,.008,.04),vec3(.10,.03,.20),smoothstep(.3,.62,n));c=mix(c,vec3(.05,.22,.34),smoothstep(.56,.82,n));c+=vec3(.5,.18,.32)*smoothstep(.68,.95,n)*.6;
@@ -162,6 +172,7 @@ export class PixelView {
           if(uHeat>.01){float k=vn(vec2(p)*vec2(.02,.035)+vec2(0.,-uTime*.5));p.x+=int(floor(sin(float(p.y)*.42-uTime*5.)*uHeat*smoothstep(.35,.6,k)*1.3+.5));} // hot air bends whole pixels
           vec3 c=texelFetch(tC,p,0).rgb;
           float d=D(p),l=D(p-ivec2(1,0)),r=D(p+ivec2(1,0)),u=D(p+ivec2(0,1)),b=D(p-ivec2(0,1));
+          {const float F=${(FAR - 2).toFixed(1)};if(d>F&&(uV+uU*(((float(p.y)+.5)/uRes.y*2.-1.)*uTan.y)).y<.02){if(l<F&&r<F){c=texelFetch(tC,p-ivec2(1,0),0).rgb;d=l;}else if(u<F&&b<F){c=texelFetch(tC,p-ivec2(0,1),0).rgb;d=b;}}} // a pinhole between two tiles is filled from beside it
           float near=d-min(min(l,r),min(u,b)); // near and far edges are judged by how the depth bends, so ground that runs away stays clean
           float bend=max(l+r-2.*d,u+b-2.*d);
           float far=bend,wide=max(1.,d/16.);bool sky=d>${(FAR - 2).toFixed(1)};if(uDream>.5&&sky)c=heaven(vec2(p)-uRes*.5+uScroll*.55);
@@ -169,10 +180,15 @@ export class PixelView {
           else if(!sky&&near<.5&&bend>.035*wide&&d<34.)c*=1.17;
           c*=uTint;
           {vec2 s=((vec2(p)+.5)/uRes*2.-1.)*uTan;vec3 ry=uV+uR*s.x+uU*s.y,P=uCam+ry*d; // where this pixel is in the world
-            if(uDream<.5){if(sky)c=dome(normalize(ry));else{float g=smoothstep(uEdge-17.,uEdge-2.,distance(P.xz,uPlayer.xz));g=floor(g*10.+bayer(vec2(p)))/10.;c=mix(c,uHori,g);}}
-            if(uFog.x>.004&&uDream<.5){if(sky)P=uCam+ry*60.;float n=vn(P.xz*.15+uFogV)*.65+vn(P.xz*.45+uFogV*2.1)*.35,q=distance(P.xz,uPlayer.xz),f=smoothstep(uFog.y,uFog.y+10.,q+(n-.5)*9.)*.92+.42*smoothstep(1.4,-2.2,P.y-uPlayer.y)*smoothstep(1.5,5.,q)*step(.42,n);
-              float blow=0.;if(uFog.z>.01){vec2 w=vec2(P.x*.93+P.z*.37,P.z*.93-P.x*.37);blow=uFog.z*smoothstep(.5,.75,vn(vec2(w.x*.11-uTime*2.6,w.y*.85+P.y*.6)))*.6;f+=blow*smoothstep(1.,6.,q)*.8;}
-              f=min(f*uFog.x,.9);f=floor(f*9.+bayer(vec2(p)))/9.;c=mix(c,uFogC*mix(vec3(1.),vec3(.075,.105,.19),uNight)*(1.+blow),f);}
+            bool hole=false;if(sky&&uDream<.5&&ry.y<-.02){float t=(uLow-uCam.y)/ry.y;vec3 q=uCam+ry*t;hole=t>0.&&uPlayer.x>-8000.&&distance(q.xz,uPlayer.xz)<uEdge;} // looking into a wall or roof that was cut open: solid dark, never daylight
+            if(hole)c=vec3(.016,.013,.02);else if(uDream<.5){if(sky&&uPlayer.x<-8000.){vec3 n=normalize(ry);vec2 s=floor((n.xz/(abs(n.y)+.3)*3.+uCam.xz*.02)*60.+uTime*vec2(1.5,.9));float m=vn(s*.03)*.6+vn(s*.08+uTime*.04)*.3+vn(s*.3)*.1,b=bayer(vec2(p))*.05;c=mix(uHori*.5,uZen,smoothstep(.0,.8,abs(n.y)))+vec3(.022,.008,.06)*(smoothstep(.40,.46,m+b)+smoothstep(.50,.54,m+b)+1.6*smoothstep(.60,.64,m+b))+vec3(.5,.42,.8)*step(.9985,h21(s))*(.5+.5*sin(uTime*1.3+s.x));}else if(sky)c=dome(normalize(ry));else{float g=clamp((distance(P.xz,uPlayer.xz)-26.)/(uEdge-26.),0.,1.);g=mix(g,g*g*(3.-2.*g),.65);g=floor(g*28.+bayer(vec2(p)))/28.;c=mix(c,uHori,g);}}
+            if(!hole&&uFog.x>.004&&uDream<.5){vec3 dir=normalize(ry);float e=max(dir.y,0.),q=sky?1e4:distance(P.xz,uPlayer.xz),nr=exp(-q*.035); // air: thin at your feet, whole at the horizon. Land and sky follow one curve, so they never part at an edge
+              float n=nr<.02?.5:mix(.5,vn(P.xz*.15+uFogV)*.65+vn(P.xz*.45+uFogV*2.1)*.35,nr);vec2 az=dir.xz/max(length(dir.xz),.05);
+              float bank=vn(az*3.2+vec2(e*5.-uTime*.05,uTime*.11*(1.+uFog.z*3.)))*.6+vn(az*8.+vec2(uTime*.13*(1.+uFog.z*3.),e*13.))*.4; // slow walls of it, far off
+              float len=sky?26./(e+.09):q,f=1.-exp(-uFog.x*uFog.x*1.2*max(0.,len-uFog.y+(n-.5)*11.*nr)*(.72+.56*bank)/15.);
+              f=max(f,uFog.x*.4*smoothstep(1.2,-2.,P.y-uPlayer.y)*smoothstep(2.,6.,q)*smoothstep(.40,.62,n)*nr*1.6);
+              float blow=0.;if(uFog.z>.01){if(sky)P=uCam+dir*42.;vec2 w=vec2(P.x*.93+P.z*.37,P.z*.93-P.x*.37);blow=uFog.z*smoothstep(.5,.75,vn(vec2(w.x*.11-uTime*2.6,w.y*.85+P.y*.6)))*.6;blow*=max(nr,.25);f+=blow*smoothstep(1.,6.,q)*.7;}
+              f=clamp(f,0.,1.);f=floor(f*22.+bayer(vec2(p)))/22.;c=mix(c,uFogC*mix(vec3(1.),vec3(.075,.105,.19),uNight)*(1.+blow*.8+(bank-.5)*.5*(1.-nr)*smoothstep(.1,.6,uFog.x)),f);}
             if(uAurora>.004&&!sky){float a=vn(P.xz*.07+uTime*vec2(.05,.03));c*=1.+uAurora*mix(vec3(-.1,.75,.5),vec3(.45,.1,.85),smoothstep(.35,.65,a));}}
           vec2 bu=(vec2(p)+.5)/uRes;c+=(texture2D(tB,bu).rgb*.5+texture2D(tB2,bu).rgb*.5)*uGlow;
           if(uShaft>.01){vec2 w=vec2(p)+uScroll;float s=w.x*.8+w.y*.45,r=smoothstep(.5,.8,vn(vec2(s*.022+uTime*.05,uTime*.07)))*.7+smoothstep(.55,.85,vn(vec2(s*.07-uTime*.04,3.)))*.4;float fade=smoothstep(-.1,1.,bu.y*.8+bu.x*.35);c+=vec3(1.,.72,.38)*r*fade*uShaft*.16*(.6+dot(c,vec3(.4)));}

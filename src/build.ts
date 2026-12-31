@@ -7,7 +7,7 @@ import * as W from './world';
 import { B, H, Prop, SEA, SOLID_PROP } from './world';
 
 export interface Target { x: number; y: number; z: number; /** outward normal of the face that was hit */ nx: number; ny: number; nz: number; p: Prop | null; /** only the water surface */ wet?: boolean }
-export interface Hooks { /** what the hero would touch without a cursor */ front(): { kind: 'prop'; p: Prop } | { kind: 'dig' | 'put'; x: number; y: number; z: number } | null; blocked(x: number, y: number, z: number): boolean; hitProp(p: Prop): void; refuse(x: number, y: number, z: number): string | null; plant(id: ItemId, x: number, y: number, z: number): void; changed(): void }
+export interface Hooks { /** what the hero would touch without a cursor */ front(): { kind: 'prop'; p: Prop } | { kind: 'dig' | 'put'; x: number; y: number; z: number } | null; blocked(x: number, y: number, z: number): boolean; hitProp(p: Prop): void; refuse(x: number, y: number, z: number): string | null; /** places that will not be changed: may neither be dug nor built on */ ward(x: number, y: number, z: number): string | null; plant(id: ItemId, x: number, y: number, z: number): void; changed(): void }
 type Cell = [number, number, number]; interface Step { cells: [number, number, number, number, number][]; props: { add: boolean; type: string; x: number; y: number; z: number; rot: number }[] }
 
 const TALL: Record<string, number> = { oak: 3, autumn: 3, pine: 3, snowpine: 3, birch: 3, blossom: 3, willow: 3, deadtree: 2, cactus: 2, boulder: 1, beacon: 3, lanterntree: 3, lamppost: 2, stringpost: 2, statue: 2, banner: 2, windchime: 2, palm: 3, mangotree: 3, bamboo: 3, banyan: 3, thorntree: 3, bottletree: 3, mangrove: 3, candletree: 3, podtree: 3, moontree: 3, crystaltree: 3, glasswillow: 3, chartree: 3, honeytree: 3, gianthood: 3, junglegiant: 5, tallcap: 2, antspire: 2, skull_post: 2, silk_net: 2 };
@@ -91,7 +91,7 @@ export class Build {
   /** Put whatever is held into one cell. */
   private put(c: Cell, loud: boolean): boolean {
     const g = this.g, w = g.world, s = g.held(), d = s && ITEMS[s.id], [x, y, z] = c; if (!s || !d || d.kind !== 'block' || y < 1 || y >= H - 1 || w.get(x, y, z)) return false;
-    const no = this.h.refuse(x, y, z); if (no) { if (loud) { g.say(no, 2.5); g.sfx('deny'); } return false; } const q = w.propAt(x, z, y); if (q && SOLID_PROP[q.type] && y >= q.y && y < q.y + (TALL[q.type] ?? 1)) return false;
+    const no = this.h.ward(x, y, z) ?? this.h.refuse(x, y, z); if (no) { if (loud) { g.say(no, 2.5); g.sfx('deny'); } return false; } const q = w.propAt(x, z, y); if (q && SOLID_PROP[q.type] && y >= q.y && y < q.y + (TALL[q.type] ?? 1)) return false;
     const p = g.hero.pos, over = Math.abs(p.x - x - 0.5) < 0.77 && Math.abs(p.z - z - 0.5) < 0.77 && y + 1 > p.y + 0.01 && y < p.y + 1.5; if (over && !(d.prop && !SOLID_PROP[d.prop as never])) { if (y === Math.floor(p.y + 0.05) && !this.h.blocked(p.x, y + 1, p.z)) { p.y = y + 1; g.hero.vy = 0; } else return false; } // standing on your own tower
     if (d.prop) { if (!w.get(x, y - 1, z)) return false; if (s.id.startsWith('seed_')) { this.h.plant(s.id, x, y, z); if (!g.creative) g.take(s.id, 1); g.emit({ k: 'place', id: s.id }); return true; } const rot = Math.round((g.hero.yaw + Math.PI) / (Math.PI / 2)) & 3; w.addProp(d.prop as never, x, y, z, rot); this.now?.props.push({ add: true, type: d.prop, x, y, z, rot }); } else if (d.block) { this.now?.cells.push([x, y, z, 0, d.block]); w.set(x, y, z, d.block); } else return false;
     if (!g.creative) g.take(s.id, 1); g.bits.burst(x + 0.5, y + 0.3, z + 0.5, d.block ? dust(d.block) : ['#cbbf9a'], loud ? 6 : 2, 1.5); g.emit({ k: 'place', id: s.id }); return true;
@@ -122,6 +122,7 @@ export class Build {
   /** One blow against one block, by the rules of the tool in hand. */
   strike(x: number, y: number, z: number) {
     const g = this.g, w = g.world, id = w.get(x, y, z), s = g.held(), d = s ? ITEMS[s.id] : null, axe = d?.weapon === 'axe', tier = d?.weapon === 'pick' || axe ? d!.tier || 1 : 0, need = T.BLOCK_TIER[id] || 0; if (!id || id === B.bedrock) { if (id) g.sfx('deny'); return; }
+    { const no = this.h.ward(x, y, z); if (no) { g.sfx('deny'); g.say(no, 3); return; } }
     if (need > tier || (axe && need > 0)) { g.sfx('deny'); g.say(axe ? 'Lumi: That needs a pickaxe.' : 'Lumi: Too hard for this pickaxe.', 2.5); return; }
     const key = [x, y, z].join(); if (this.dig.key !== key) this.dig = { key, n: 0 }; const good = axe ? WOODY.has(id) : true; g.bits.burst(x + 0.5, y + 0.8, z + 0.5, dust(id), 7, 2.6); g.sfx(WOODY.has(id) ? 'chop' : 'mine', 0.8); g.hitStop(0.02);
     this.dig.n += (0.6 + tier * 0.45) * g.stats.gather * (good ? 1 : 0.6); if (this.dig.n < (T.BLOCK_HARD[id] || 1)) return; this.dig.key = ''; w.set(x, y, z, B.air); g.sfx('break', 0.7); g.bits.burst(x + 0.5, y + 0.5, z + 0.5, dust(id), 12, 3.2); const o = T.BLOCK_DROP[id]; if (o) g.drop(x + 0.5, y + 0.5, z + 0.5, o); this.h.changed();

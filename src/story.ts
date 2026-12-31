@@ -1,7 +1,8 @@
 // The main quest, Lumi's voice, and the ending. g.save.quest is the step; everything else is remembered in g.save.flags.
 import * as THREE from 'three';
 import { FRIENDS } from './npcs';
-import { CS, H } from './world';
+import type { Rites } from './rites';
+import { CS, H, inAbyss } from './world';
 import type { BossId, Game, GameEvent, Line, Structure, StructureKind } from './api';
 
 type Mood = 'calm' | 'happy' | 'sad' | 'wow';
@@ -73,7 +74,7 @@ export class Story {
   private was = { night: false, rain: false, under: false, biome: '', swim: false, low: false, dark: 0 }; private blocks = 0; private aim: Target = null; private ready = false;
 
   constructor(private g: Game) {
-    const f = (k: string) => this.g.save.flags[k] ?? 0, boss = (b: BossId) => this.g.save.bosses.includes(b), place = (k: StructureKind) => () => this.landmark(k);
+    const f = (k: string) => this.g.save.flags[k] ?? 0, boss = (b: BossId) => this.g.save.bosses.includes(b), place = (k: StructureKind) => () => { const s = this.landmark(k); return s && this.rites ? this.rites.goal(s) : s; };
     this.steps = [
       { title: 'A small light', text: 'Walk to the light.', where: () => this.lumiAt && { x: this.lumiAt.x, z: this.lumiAt.z }, done: () => !!f('lumi') },
       { title: 'Something to burn', text: 'Hit a tree with your axe until it falls. Gather 5 wood.', where: () => this.tree(), done: () => f('wood') >= 5 },
@@ -83,10 +84,10 @@ export class Story {
       { title: 'They are coming home', text: 'Go to the village and say hello to Brannoc, the smith.', where: () => this.brannoc(), done: () => !!f('met:brannoc') || this.copper() },
       { title: 'Warm orange', text: 'Mine copper with a pickaxe, then make or buy any copper gear.', done: () => this.copper(), enter: async () => { if (!this.has(/^pick_/)) this.g.give('pick_stone'); await this.lumi(['He is so loud. I like him. He smells like me.', 'Copper is the rock with orange freckles. Hit it with a pickaxe. A workbench does the rest.']); } },
       { title: 'The next hill', text: 'Light a second beacon: 5 wood, 2 light shards. The Dark will try to stop you.', where: () => this.nextBeacon(), done: () => this.g.save.lit.length > 1, enter: async () => { const n = 2 - (this.g.count('light_shard') ?? 0); if (n > 0) this.g.give('light_shard', n); await this.lumi(['Copper suits you. You look like a small, angry sunset.', 'The other beacons are hungrier. Take these shards. I was saving them for something, and it was this.', 'When it starts to wake, the Dark will come running. Stay close to the fire until it holds.']); } },
-      { title: 'The Hollow Warden', text: 'Go to the Hollow Keep and face its Warden. Bring food.', where: place('keep'), done: () => boss('warden'), enter: () => this.lumi(['There is a castle past the hills with a bell in it. The bell rings, and nobody pulls the rope.', 'We should go and see. By "we" I mean you hit things and I say "careful".']) },
-      { title: 'The Salt Widow', text: 'Find the Drowned Galleon and the one who waits on it.', where: place('galleon'), done: () => boss('widow'), enter: () => this.lumi(['I can taste salt. There is a ship out there, and there is no sea under it.', 'Somebody is still aboard. She sounds sad. She also sounds sharp.']) },
-      { title: 'The Ash Dragon', text: 'Climb to the Dragon Nest. Something there eats beacons.', where: place('nest'), done: () => boss('dragon'), enter: () => this.lumi(['You know how some beacons had nothing left inside, not even ash? I know where it went.', 'It has wings. I do not want to say the word. It starts with "dra" and ends with "gon".']) },
-      { title: 'The tall one', text: 'Climb the last hill with Lumi. Bring 5 wood, 2 light shards, and everything you have learned.', where: () => this.last(), done: () => !!f('lastlit'), enter: () => this.reveal() },
+      { title: 'The Hollow Warden', text: 'Fight through the halls of the Hollow Keep and break its two seals, then face its Warden. Bring food.', where: place('keep'), done: () => boss('warden'), enter: () => this.lumi(['There is a castle past the hills with a bell in it. The bell rings, and nobody pulls the rope.', 'We should go and see. By "we" I mean you hit things and I say "careful".']) },
+      { title: 'The Salt Widow', text: 'Find the Drowned Galleon. Go in through the jaws, ring its three bells, and she will come.', where: place('galleon'), done: () => boss('widow'), enter: () => this.lumi(['I can taste salt. There is a ship out there, and there is no sea under it.', 'Somebody is still aboard. She sounds sad. She also sounds sharp.']) },
+      { title: 'The Ash Dragon', text: 'Cross the river of fire in the Dragon Nest and break the three ember eggs. It will notice.', where: place('nest'), done: () => boss('dragon'), enter: () => this.lumi(['You know how some beacons had nothing left inside, not even ash? I know where it went.', 'It has wings. I do not want to say the word. It starts with "dra" and ends with "gon".']) },
+      { title: 'The tall one', text: 'Climb the last hill with Lumi. Bring 5 wood, 2 light shards, and all you have learned. If the light goes down, go down after it.', where: () => { const t = this.last(), p = this.g.hero.pos; return this.rites && inAbyss(p.x, p.z) ? this.rites.goal(this.g.world.beaconFor(p.x, p.z)) : t; }, done: () => !!f('lastlit'), enter: () => this.reveal() },
       { title: 'Home', text: 'Nothing is chasing you. Go anywhere you like.', done: () => false },
     ];
     g.on(e => this.hear(e));
@@ -100,6 +101,7 @@ export class Story {
   private near(x: number, z: number, kind: StructureKind, radii: number[], ok: (s: Structure) => boolean = () => true): Structure | null {
     try { for (const r of radii) { let b: Structure | null = null, bd = 1e9; for (const s of this.g.world.structures?.(x, z, r) ?? []) { const d = Math.hypot(s.x - x, s.z - z); if (s.kind === kind && d < bd && ok(s)) { bd = d; b = s; } } if (b) return b; } } catch { /* the world may not know places yet */ } return null;
   }
+  /** set by game.ts: knows what is still to do inside a lair */ rites: Rites | null = null;
   private spawn(): { x: number; z: number } { const s = this.g.world.findSpawn(); return { x: s[0], z: s[2] }; }
   private homeBeacon(): Structure | null { const s = this.spawn(); return this.near(s.x, s.z, 'beacon', [60, 120, 240], q => !this.g.save.lit.includes(q.id)); }
   private nextBeacon(): Structure | null { const p = this.g.hero.pos, dark = (q: Structure) => !this.g.save.lit.includes(q.id); return this.near(p.x, p.z, 'beacon', [130, 260, 520], dark); }
@@ -107,6 +109,7 @@ export class Story {
   private brannoc(): Target { const b = this.g.npcs?.list().find(n => n.id === 'brannoc'); if (b) return { x: b.x, z: b.z }; const s = this.spawn(); return this.near(s.x, s.z, 'village', [90, 200, 400]); }
   /** The tower Lumi left: the dark beacon closest to the dragon's nest. Chosen once, then remembered. */
   private last(): Target {
+    if (this.flag('lastset') && !this.flag('ended') && !this.flag('lastlit') && !this.g.world.structures(this.flag('lastX'), this.flag('lastZ'), 6).some(q => q.kind === 'beacon')) this.set('lastset', 0); // the hills have moved since
     if (!this.flag('lastset')) { const n = this.landmark('nest') ?? { x: this.g.hero.pos.x, z: this.g.hero.pos.z }, s = this.near(n.x, n.z, 'beacon', [140, 280, 560, 1100], q => !this.g.save.lit.includes(q.id)); if (!s) return null; this.set('lastset'); this.set('lastX', s.x); this.set('lastZ', s.z); }
     return { x: this.flag('lastX'), z: this.flag('lastZ') };
   }
@@ -143,7 +146,7 @@ export class Story {
       if ((d < 2.4 || this.stepT > 45 || g.save.quest > 0) && !this.busy) { this.lumiAt = null; if (g.save.quest === 0) this.later(() => this.meet(), 0); }
     }
     if (this.queue.length && !this.busy && !g.ui.open && g.hp > 0) { const q = this.queue[0]; if ((q.wait -= dt) <= 0) { this.queue.shift(); void this.play(q.run); } }
-    if ((this.tick -= dt) <= 0) { this.tick = 0.5; if (!this.busy) { this.check(); this.watch(0.5); } }
+    if ((this.tick -= dt) <= 0) { this.tick = 0.5; if (!this.busy) { this.check(); if (!inAbyss(this.g.hero.pos.x, this.g.hero.pos.z)) this.watch(0.5); } }
   }
   private async meet() {
     this.set('lumi'); const g = this.g; g.bits.burst(g.lumi.root.position.x, g.lumi.root.position.y, g.lumi.root.position.z, ['#d8f7ff', '#8fd8ff', '#ffffff'], 16, 3); await this.lumi(['You are awake! You are AWAKE! I have been poking you since Tuesday!', 'I am Lumi. I am a light. You were in the sea, and now you are not. That is all we have so far.', 'It is getting cold. You have an axe. Those are trees. I feel we can solve this together.'], 'happy');
@@ -175,7 +178,7 @@ export class Story {
   }
   /** Lumi says something from a pool, unless she spoke a moment ago. Others may call this too: story.remark('sheep'). */
   remark(key: string, cool = 90, now = false): boolean {
-    const pool = REMARKS[key], g = this.g; if (!pool || !this.ready || this.busy || g.ui.open || g.save.quest < 1 || this.lumiAt || (this.quiet > 0 && !now) || (this.cool.get(key) ?? -1e9) > this.now) return false;
+    const pool = REMARKS[key], g = this.g; if (!pool || !this.ready || this.busy || g.ui.open || g.save.quest < 1 || this.lumiAt || inAbyss(g.hero.pos.x, g.hero.pos.z) || (this.quiet > 0 && !now) || (this.cool.get(key) ?? -1e9) > this.now) return false;
     this.cool.set(key, this.now + cool); this.quiet = 38; const s = this.deal(key, pool); g.say('Lumi: ' + s, 2.5 + s.length * 0.045); g.sfx('lumi', 0.35); return true;
   }
   private deal<T>(key: string, a: readonly T[]): T {
@@ -184,6 +187,7 @@ export class Story {
   private watch(dt: number) {
     const g = this.g, w = this.was, p = g.hero.pos, night = g.night > 0.5, rain = g.rain > 0.4, under = g.underground > 0.6, low = g.hp > 0 && g.hp <= g.maxHp * 0.3, dark = g.dark(p.x, p.z);
     const biome = g.world.biome(Math.floor(p.x), Math.floor(p.z)), fighting = g.danger > 0.5 || !!g.enemies.boss;
+    if (g.save.lit.length > 1 && g.save.quest >= 8 && !this.flag('sawcity') && !fighting && this.quiet <= 0) { const c = this.landmark('kingdom'); this.set('sawcity'); if (c && !g.save.seen.includes(c.id)) { g.save.seen.push(c.id); this.quiet = 40; g.say(`Lumi: Wait. Look, far away. Lights! Dozens! We did not light those. ...I put it on your map. It is called ${c.name}.`, 8); g.sfx('star', 0.6); g.ui.toast(`On your map: ${c.name}`); } }
     if (low && !w.low) this.remark('hurt', 60, true); w.low = low;
     if (fighting) { if (!g.enemies.boss) this.remark('danger', 420); this.idle = 0; return; }
     if (night !== w.night) { this.remark(night ? 'night' : 'dawn', 200, night); w.night = night; }
