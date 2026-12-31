@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { H, clamp, inAbyss, inDream } from './world';
 import { Box, Unit, bodyMat } from './actors';
 import { Fx, HitX, Mark, Shot, statsOf } from './weapons';
+import { PALS, ramp } from './vfx';
 import { Boss, makeBoss } from './bosses';
 import { CORE_COLOR } from './api';
 import type { BossId, CoreId, EnemiesApi, EnemyId, Game, Hit, ItemId } from './api';
@@ -373,7 +374,7 @@ export class Enemies implements EnemiesApi {
   }
   private get hx() { return this.g.hero.pos.x; } private get hz() { return this.g.hero.pos.z; }
   circle(x: number, z: number, r: number, dmg: number, kb: number, y?: number) { return Math.hypot(this.hx - x, this.hz - z) < r + 0.15 && this.hitHero(dmg, x, z, kb, y); }
-  cone(f: Unit, yaw: number, r: number, half: number, dmg: number, kb: number, y = f.pos.y) { const dx = this.hx - f.pos.x, dz = this.hz - f.pos.z, d = Math.hypot(dx, dz), a = Math.atan2(dx, dz) - yaw; return d < r + 0.15 && (d < f.r + 0.4 || Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < half + 0.1) && this.hitHero(dmg, f.pos.x, f.pos.z, kb, y); }
+  cone(f: Unit, yaw: number, r: number, half: number, dmg: number, kb: number, y = f.pos.y) { const dx = this.hx - f.pos.x, dz = this.hz - f.pos.z, d = Math.hypot(dx, dz), a = Math.atan2(dx, dz) - yaw; return d < r + 0.15 && (d < Math.min(f.r + 0.4, 0.9) || Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < half + 0.3 / Math.max(d, 1.5)) && this.hitHero(dmg, f.pos.x, f.pos.z, kb, y); }
   line(x: number, z: number, yaw: number, len: number, w: number, dmg: number, kb: number, y?: number) { const dx = this.hx - x, dz = this.hz - z, s = Math.sin(yaw), c = Math.cos(yaw), al = dx * s + dz * c; return al > -0.2 && al < len + 0.15 && Math.abs(dx * c - dz * s) < w / 2 + 0.2 && this.hitHero(dmg, x, z, kb, y); }
   /** Not everyone may attack at once. */
   token(f: Foe): boolean { let n = 0; for (const o of this.foes) if (o !== f && !o.dying && WINDUPS.has(o.state)) n++; return n < (this.chief ? 1 : f.tier > 3 ? 4 : 3) && this.g.hp > 0; }
@@ -443,7 +444,7 @@ export class Enemies implements EnemiesApi {
     if (dmg <= 0) { g.sfx('parry', 0.8, u.pos.x, u.pos.z); this.fx.word('BLOCK', u.pos.x, u.visY + u.h + 0.3, u.pos.z, '#cdd6e2', 0.85); g.bits.sparkle?.(u.pos.x - h.dirX * 0.5, u.visY + 0.9, u.pos.z - h.dirZ * 0.5, ['#ffffff', '#ffce5c'], 8, 3); u.kx += kx * 3; u.kz += kz * 3; if (f) f.wait -= 0.4; return; }
     const behind = !!q.back && kx * Math.sin(u.yaw) + kz * Math.cos(u.yaw) > 0.35; const star = statsOf(g); let crit = !!q.crit || behind || Math.random() < 0.06 + star.crit; if (behind) dmg *= 2 + star.critDmg; else if (crit) dmg *= (q.crit ? 1 : 1.5) + star.critDmg; if (u.frozen > 0) { dmg *= 1.5; crit = true; u.frozen = 0; g.bits.burst(u.pos.x, u.visY + u.h * 0.6, u.pos.z, ['#c4f2ff', '#8fe3ff', '#ffffff'], 16, 4); g.sfx('ice', 0.7, u.pos.x, u.pos.z); } if (u.stun > 0) dmg *= 1.25;
     dmg = Math.max(1, Math.round(dmg * rnd(1.08, 0.92))); g.sfx(crit ? 'crit' : 'hit', 0.9, u.pos.x, u.pos.z);
-    const x = o.x + (h.x - o.x) * 0.3, z = o.z + (h.z - o.z) * 0.3, y = clamp(h.y + 0.8, o.y + 0.2, o.y + o.h); g.bits.sparkle?.(x, y, z, crit ? ['#ffffff', '#ffce5c', '#ff8a3c'] : ['#ffffff', '#fff1d0'], crit ? 12 : 6, crit ? 5 : 3.5); if (f) g.bits.burst(x, y, z, STAT[f.id].gore, 5, 2.6);
+    const x = o.x + (h.x - o.x) * 0.3, z = o.z + (h.z - o.z) * 0.3, y = clamp(h.y + 0.8, o.y + 0.2, o.y + o.h); this.fx.v.star(x, y, z, crit ? 1.25 : 0.72, crit ? 0.26 : 0.17, crit ? PALS.light : h.core === 'ember' ? PALS.fire : h.core === 'frost' ? PALS.frost : h.core === 'storm' ? PALS.storm : h.core === 'soul' ? PALS.void : PALS.steel, crit ? 9 : 6); if (crit) g.bits.sparkle?.(x, y, z, ['#ffffff', '#ffce5c', '#ff8a3c'], 8, 5); if (f) g.bits.burst(x, y, z, STAT[f.id].gore, 5, 2.6);
     const k = u.kbMul * h.kb; u.kx += kx * k; u.kz += kz * k; if (f && k > 4 && !f.flies && f.grounded) { f.vy = Math.min(4, k * 0.4); f.grounded = false; }
     const big = u.kbMul < 0.5; if (f && h.stun && f.immune <= 0 && (!big || h.stun >= 0.9 || !WINDUPS.has(f.state))) f.stun = Math.max(f.stun, h.stun * (f.id === 'golem' ? 0.5 : 1)); // the heavy ones shrug off taps in mid-swing
     if (f && f.stun <= 0 && u.kbMul > 0.5 && f.state !== 'leap' && f.state !== 'under' && f.state !== 'rise' && f.state !== 'gone') { if (h.dmg >= f.max * 0.22 || q.heavy) { f.drop(); f.n = 0; f.go('hunt'); f.wait = Math.max(f.wait, 0.5); } } // light taps do not cancel a heavy's wind-up
@@ -460,10 +461,10 @@ export class Enemies implements EnemiesApi {
   private chain(from: Unit, dmg: number, seen: Unit[]) {
     let at = from; for (let i = 0; i < 2; i++) { let to: Unit | null = null, bd = 5; const all: Unit[] = this.chief ? [...this.foes, this.chief] : this.foes; for (const f of all) { if (f.dead || f.hidden || seen.includes(f)) continue; const d = Math.hypot(f.pos.x - at.pos.x, f.pos.z - at.pos.z); if (d < bd) { bd = d; to = f; } } if (!to) return; seen.push(to); this.bolt(at.pos.x, at.visY + 0.8, at.pos.z, to.pos.x, to.visY + 0.8, to.pos.z); if (to instanceof Foe && to.immune <= 0 && (to.kbMul >= 0.5 || !WINDUPS.has(to.state))) to.stun = Math.max(to.stun, 0.25); this.wound(to, Math.max(1, Math.round(dmg)), '#ffe95c'); this.g.sfx('zap', 0.5, to.pos.x, to.pos.z); at = to; }
   }
-  bolt(x: number, y: number, z: number, X: number, Y: number, Z: number) { const n = 12; let ox = 0, oz = 0; for (let i = 0; i <= n; i++) { const k = i / n; ox = rnd(0.35, -0.35); oz = rnd(0.35, -0.35); this.g.bits.spark?.(x + (X - x) * k + ox * (k * (1 - k) * 4), y + (Y - y) * k + rnd(0.2, -0.2), z + (Z - z) * k + oz * (k * (1 - k) * 4), 0, 0, 0, i % 3 ? '#ffe95c' : '#ffffff', 0.16 + rnd(0.12), 0.13); } }
+  bolt(x: number, y: number, z: number, X: number, Y: number, Z: number) { this.fx.v.bolt(x, y, z, X, Y, Z, 0.24, 0.24, PALS.storm); this.fx.v.star(X, Y, Z, 0.8, 0.2, PALS.storm, 6); const n = 4; let ox = 0, oz = 0; for (let i = 0; i <= n; i++) { const k = i / n; ox = rnd(0.35, -0.35); oz = rnd(0.35, -0.35); this.g.bits.spark?.(x + (X - x) * k + ox * (k * (1 - k) * 4), y + (Y - y) * k + rnd(0.2, -0.2), z + (Z - z) * k + oz * (k * (1 - k) * 4), 0, 0, 0, i % 3 ? '#ffe95c' : '#ffffff', 0.16 + rnd(0.12), 0.13); } }
 
   private kill(f: Foe) {
-    const g = this.g, s = STAT[f.id], p = f.pos, cols = f.id === 'slime' ? SLIME[f.tone] || s.gore : s.gore; g.bits.burst(p.x, p.y + f.h * 0.5, p.z, cols, 20, 4.5); g.bits.sparkle?.(p.x, p.y + f.h * 0.5, p.z, ['#ffffff', cols[1], '#a45cff'], 10, 4, -1); this.fx.ring(p.x, p.y + 0.15, p.z, 0.2, 1.5, 0.5, 0.3, ['#ffffff', cols[1], cols[0]]); g.sfx('enemy_die', 0.8, p.x, p.z);
+    const g = this.g, s = STAT[f.id], p = f.pos, cols = f.id === 'slime' ? SLIME[f.tone] || s.gore : s.gore; g.bits.burst(p.x, p.y + f.h * 0.5, p.z, cols, 20, 4.5); g.bits.sparkle?.(p.x, p.y + f.h * 0.5, p.z, ['#ffffff', cols[1], '#a45cff'], 10, 4, -1); this.fx.v.blast(p.x, p.y + f.h * 0.45, p.z, 0.55 + f.h * 0.45, 0.42, ramp(['#ffffff', cols[1], cols[0]]), 0.6); this.fx.v.smoke(p.x, p.y, p.z, 3, 0.4, 0.4, 0.6); this.fx.v.debris(p.x, p.y + f.h * 0.4, p.z, 9, 4.2, cols, 0.17); g.sfx('enemy_die', 0.8, p.x, p.z);
     if (f.id === 'slime' && f.size >= 1) for (const a of [-1, 1]) { const m = this.make('slime', p.x, p.y + 0.1, p.z, true, 0.6, f.tier); m.born = 0.08; const b = g.hero.yaw + a * 1.3; m.kx = Math.sin(b) * 7; m.kz = Math.cos(b) * 7; m.vy = 4; m.grounded = false; m.wait = 0.8; }
     const star = statsOf(g), L = star.luck; if (f.elite) this.spoils(f);
     if (f.size >= 1) { const y = p.y + 0.6; for (const [id, c, a, b] of LOOT[f.id]) if (Math.random() < (id === 'light_shard' || id === 'diamond' ? c * L : c)) g.drop(p.x, y, p.z, id, Math.floor(rnd(b + 1, a))); if (Math.random() < 0.45) g.drop(p.x, y, p.z, 'coin', Math.floor(rnd(3 + f.tier, 1))); if (Math.random() < 0.1 * L) g.drop(p.x, y, p.z, 'light_shard', 1); const c = CORE_OF[f.id]; if (Math.random() < (f.id === 'mimic' ? 0.25 : c ? 0.05 : 0.015) * L) g.drop(p.x, y, p.z, `core_${c || pick(['ember', 'frost', 'storm', 'soul'] as const)}`, 1); } else if (Math.random() < 0.5) g.drop(p.x, p.y + 0.5, p.z, 'gel', 1);
@@ -535,7 +536,7 @@ export class Enemies implements EnemiesApi {
   private moveBoss(dt: number) {
     const b = this.chief, g = this.g; if (!b) return;
     if (!b.dead && (g.hp <= 0 || (Math.hypot(b.pos.x - g.hero.pos.x, b.pos.z - g.hero.pos.z) > 40 || Math.hypot(b.home.x - g.hero.pos.x, b.home.z - g.hero.pos.z) > 64))) { this.dismiss(); return; }
-    if (!b.dead) this.ail(b, dt); b.flash = Math.max(0, b.flash - dt); b.frost = Math.max(0, b.frost - dt * 0.8); b.update(dt); if (!b.dead) { if (!b.airborne) this.apart(b); g.ui.bossBar(b.title, clamp(b.hp / b.max, 0, 1)); }
+    if (!b.dead) this.ail(b, dt); b.flash = Math.max(0, b.flash - dt); b.frost = Math.max(0, b.frost - dt * 0.8); b.update(dt); if (this.chief !== b) { b.cleanup(); this.fx.clearMarks(); g.ui.bossBar(null); return; } /* the hero fell in the middle of its turn: what it lit after that goes too */ if (!b.dead) { if (!b.airborne) this.apart(b); g.ui.bossBar(b.title, clamp(b.hp / b.max, 0, 1)); }
     if (b.gone) { g.scene.remove(b.root); b.cleanup(); this.chief = null; g.ui.bossBar(null); const heal = statsOf(g).leech; if (heal > 0 && g.hp > 0) g.heal(heal); g.emit({ k: 'kill', id: b.id, x: b.pos.x, z: b.pos.z }); g.emit({ k: 'boss', id: b.id, state: 'dead' }); }
   }
 }

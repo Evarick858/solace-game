@@ -1,4 +1,4 @@
-# Solace 4.2: The Long Light
+# Solace 4.3: The Long Light
 
 Satu cahaya kecil melawan kegelapan yang sangat besar. Dunia balok 3D yang terlihat seperti pixel art, dilihat dari atas.
 
@@ -32,6 +32,12 @@ Pindah save ke HP atau laptop lain: Menu, Settings, Copy or load a save.
 Di HP, tombol sentuh muncul sendiri. Kiri bawah untuk jalan, geser bagian layar lain untuk memutar kamera, cubit untuk zoom (cubit terus sampai first person). Ketuk angka level untuk skill, ketuk gambar Lumi untuk kekuatannya (tahan untuk ganti).
 
 Gali dan pasang di HP: tahan tombol aksi, muncul tanda "+", geser jari yang sama untuk memindahkannya. Posisi dan ukuran tombol bisa diatur: Menu, Settings, Move the buttons.
+
+## Yang baru di 4.3
+- **Tiap bos punya 3 fase** menurut nyawanya (66% dan 33%): 4 jenis serangan di awal, lalu 6, lalu 8. Total nyawa tidak bertambah.
+- **Efek piksel baru**: tebasan, ledakan, dinding air, pilar api, petir, retakan, dan puing digambar kotak demi kotak dengan tepi gelap dan inti terang. Efek pedang, kapak, tombak, dan batu inti ikut berubah.
+- **Suara buatan khusus** untuk tiap serangan bos dan senjata, dan musik bos makin tegang tiap fase.
+- **Cakrawala**: pilihan View distance baru, Horizon. Game mengurangi jarak sendiri kalau perangkat tidak kuat (bisa dimatikan di Settings).
 
 ## Yang baru di 4.2
 - **Ruang sebelum bos**: Hollow Warden, Salt Widow, Ash Dragon, dan The Dark kini ada di ujung rangkaian ruang berisi teka-teki, jebakan, gelombang monster, dan juara. Arena baru terbuka setelah semuanya selesai.
@@ -86,7 +92,8 @@ Gali dan pasang di HP: tahan tombol aksi, muncul tanda "+", geser jari yang sama
 ## Isi kode (`src/`)
 - `game.ts` menghubungkan semuanya: simpan, gerak, mercusuar, siang-malam. `api.ts` adalah kontrak antarmodul.
 - `world.ts`, `structures.ts`, `mesh.ts`: dunia, bangunan, gua, gambar balok
-- `actors.ts`, `weapons.ts`, `enemies.ts`, `bosses.ts`: pemain dan pertarungan
+- `actors.ts`, `weapons.ts`, `enemies.ts`: pemain dan pertarungan. `boss.ts` (dasar semua bos), `warden.ts`, `widow.ts`, `dragon.ts`, `dark.ts`
+- `vfx.ts` (mesin efek piksel), `voices.ts` (pembuat suara bos dan senjata)
 - `stars.ts` (level dan skill), `powers.ts` (kekuatan Lumi), `dream.ts` (Deep Dream), `events.ts` (bintang jatuh, Long Night), `journal.ts`
 - `rites.ts` (aturan ruang bos), `lairs.ts` (Hollow Keep), `galleon.ts` (Salt Widow), `nest.ts` (Ash Dragon), `abyss.ts` dan `descent.ts` (The Dark), `shroud.ts` (dinding kegelapan)
 - `kingdom.ts` (kota Highmere), `court.ts` (raja dan istana), `royal.ts` (tugas dan gelar), `far.ts` (pemandangan jauh)

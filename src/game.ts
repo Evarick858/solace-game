@@ -40,7 +40,8 @@ import type { Brush, EnemyId, BossId, Game, GameEvent, ItemId, Look, Mode, SaveS
 const $ = (id: string) => document.getElementById(id)!;
 const KEY = 'solace-remake-1', DAY = 540; // seconds per day
 /** chunks drawn around the hero: a setting */
-let RADIUS = 3; /** how far the coarse land reaches, by the option for it */ const REACH: Record<number, number> = { 2: 130, 3: 215, 4: 310 }; const R = 0.27, HEAL_R = 132;
+let RADIUS = 3; /** by the option for it: how far the coarse land reaches, how far the horizon behind it, and where all is haze */ const REACH: Record<number, [number, number, number]> = { 2: [130, 0, 92], 3: [215, 0, 176], 4: [215, 440, 340], 5: [240, 600, 490] };
+/** slow device: steps taken off the view, and how long it has been slow or quick */ let cutBack = 0, slowT = 0, quickT = 0, pace = 16, retry = 2; const reachNow = () => REACH[Math.max(2, ui.options.range - cutBack)] ?? REACH[3]; const R = 0.27, HEAL_R = 132;
 
 /* ---------- save ---------- */
 // Every world has its own save; a small index feeds the cards on the title screen. World 'w0' is the single save from before 3.0.
@@ -128,7 +129,7 @@ function store() {
 /* ---------- chunks on screen ---------- */
 interface View3D { c: Chunk; land: THREE.Mesh; props: THREE.Mesh; water: THREE.Mesh | null }
 const shown = new Map<string, View3D>(), matLand = worldMaterial(true), matProp = worldMaterial(false), matWater = waterMaterial();
-const far = new FarLand(world, scene);
+const far = new FarLand(world, scene), horizon = new FarLand(world, scene, far);
 function stream(budget: number) {
   const pcx = Math.floor(focus.x / CS), pcz = Math.floor(focus.z / CS), want: [number, number, number][] = [];
   for (let z = -RADIUS; z <= RADIUS; z++) for (let x = -RADIUS; x <= RADIUS; x++) want.push([x * x + z * z, pcx + x, pcz + z]);
@@ -528,7 +529,7 @@ function light() {
     if (heroDark > 0.02) { h.lerp(tintA.set('#3b3352'), heroDark * 0.6); z.lerp(tintA.set('#1d1833'), heroDark * 0.6); } if (g.siege > 0.01) { h.lerp(tintA.set('#6a1f2c'), g.siege * 0.8); z.lerp(tintA.set('#2a0a18'), g.siege * 0.8); } if (g.seasons.starveil > 0.01) { h.lerp(tintA.set('#3f7fa8'), g.seasons.starveil * night * 0.6); z.lerp(tintA.set('#2b1f6e'), g.seasons.starveil * night * 0.7); }
     if (rites.dread > 0.01) { const k = Math.min(1, rites.dread * 1.8), sea = rites.plan()?.tone === 'sea'; h.lerp(tintA.set(sea ? '#0d2a30' : '#120a12'), k); z.lerp(tintA.set(sea ? '#061418' : '#07050b'), k); }
     if (abyss.on) { h.set('#1d0f42'); z.set('#05030d'); }
-    if (under > 0.02) { h.lerp(tintA.set('#07060d'), under); z.lerp(tintA.set('#07060d'), under); } uniforms.uCloud.value = clamp(g.rain * 1.1 + heroDark * 0.4, 0, 1) * (1 - under); uniforms.uOrb.value.set(day ? Math.cos(a) * 0.9 + 0.1 : 0.4, day ? Math.max(0.06, el) : 0.62, 0.42).normalize(); uniforms.uOrbC.value.set(day ? (low > 0.4 ? '#ffb45e' : '#fff0c0') : g.siege > 0.3 ? '#ff5a4a' : '#dfe8ff').multiplyScalar((day ? 1.5 : 1.1) * (1 - uniforms.uCloud.value) * (1 - under)); uniforms.uEdge.value = abyss.on ? 48 : far.reach - 40; uniforms.uLow.value = Math.min(11, hero.pos.y - 0.6);
+    if (under > 0.02) { h.lerp(tintA.set('#07060d'), under); z.lerp(tintA.set('#07060d'), under); } uniforms.uCloud.value = clamp(g.rain * 1.1 + heroDark * 0.4, 0, 1) * (1 - under); uniforms.uOrb.value.set(day ? Math.cos(a) * 0.9 + 0.1 : 0.4, day ? Math.max(0.06, el) : 0.62, 0.42).normalize(); uniforms.uOrbC.value.set(day ? (low > 0.4 ? '#ffb45e' : '#fff0c0') : g.siege > 0.3 ? '#ff5a4a' : '#dfe8ff').multiplyScalar((day ? 1.5 : 1.1) * (1 - uniforms.uCloud.value) * (1 - under)); uniforms.uEdge.value = abyss.on ? 48 : reachNow()[2]; uniforms.uLow.value = Math.min(11, hero.pos.y - 0.6);
   }
   uniforms.uNight.value = dream.active ? 0.06 : night; view.warm = low * 0.6 * (1 - heroDark); view.gloom = Math.max(heroDark * 0.8, under * 0.5, rites.dread * 0.75) * (1 - arena * 0.6); g.night = dream.active ? 0.5 : night;
   ax.set(0, 1, 0).cross(dirV).normalize(); ay.crossVectors(dirV, ax); const u = 44 / 1024, q = hero.root.position, c = sun.target.position.set(0, 0, 0);
@@ -571,7 +572,8 @@ g.on(e => {
 const XP: Record<string, number> = { slime: 4, shade: 5, skeleton: 6, spider: 5, bat: 3, bandit: 8, wisp: 6, golem: 16, orc: 12, scorpion: 8, frostling: 7, mimic: 20, husk: 14, bellback: 22, seer: 10 };
 const NAMES = BIOME_NAME;
 function slowly() { // a few times per second
-  RADIUS = Math.min(3, Math.max(2, ui.options.range)); far.reach = REACH[ui.options.range] ?? 215; cheat.time = g.time; showBuild();
+  RADIUS = Math.min(3, Math.max(2, ui.options.range)); [far.reach, horizon.reach] = reachNow(); cheat.time = g.time; showBuild();
+  { const lord = rites.plan()?.boss; if (lord && rites.at && !rites.over(rites.at)) sound.made?.meet(lord); } // its voice is made while you walk through the rooms
   lightMap(); hearts(); save.log.level = stars.level; const pw = powers.now; ui.meter(pw ? { icon: POWER[pw].icon, frac: powers.light / powers.cost, cost: '' } : null, stars.level, stars.into / need(stars.level), stars.points); const p = hero.pos, foe = enemies.nearest(p.x, p.z, 11); g.danger += ((foe || vigil ? 1 : 0) - g.danger) * 0.25; if (!playing) return;
   if (save.flags.lumi && !save.flags['l:cam'] && !ui.open && !save.flags['l:look'] && g.t > 25) { save.flags['l:cam'] = 1; g.say(document.body.classList.contains('touch') ? 'Lumi: Drag the right side to look around. Pinch to come closer. Pinch a LOT and you see it like I do.' : 'Lumi: Hold the right mouse button and drag to look around. The wheel brings you closer. All the way, if you like.', 7); }
   court = !dream.active && world.structures(p.x, p.z, 4).some(s => s.kind === 'kingdom');
@@ -607,9 +609,15 @@ function camClear(o: THREE.Vector3, d: THREE.Vector3, far: number): number {
   for (let t = 0.6; t < far + 0.4; t += 0.2) { const x = Math.floor(o.x + d.x * t), y = Math.floor(o.y + d.y * t), z = Math.floor(o.z + d.z * t); if (y >= H) break; if (y < 1 || (world.get(x, y, z) && !build.cut(x, y, z))) { hit = Math.max(2.4, t - 0.5); break; } } return lerp(far, hit, low);
 }
 function frame(now: number) {
-  requestAnimationFrame(frame); const real = clamp((now - last) / 1000, 0, 0.05); last = now; if (!manual) tick(real);
+  requestAnimationFrame(frame); const real = clamp((now - last) / 1000, 0, 0.05); keepPace(now - last); last = now; if (!manual) tick(real);
 }
 let manual = false;
+/** A phone that cannot keep up sees less far, step by step; one that has air to spare gets it back. */
+function keepPace(ms: number) {
+  if (!ui.options.steady || !playing || document.hidden || ms > 400 || manual) return; pace += (ms - pace) * 0.04; const s = ms / 1000;
+  slowT = pace > 29 ? slowT + s : Math.max(0, slowT - s * 2); quickT = pace < 18.5 ? quickT + s : 0;
+  if (slowT > 5 && ui.options.range - cutBack > 2) { cutBack++; slowT = -4; quickT = 0; } else if (cutBack && quickT > 45 && retry > 0) { cutBack--; retry--; quickT = 0; }
+}
 function tick(real: number) {
   let dt = real; if (stop > 0) { stop -= real; dt = real * 0.06; }
   const live = playing && !ui.open && !dying && !dressing; if (live) step(dt);
@@ -624,12 +632,12 @@ function tick(real: number) {
   hurtFx = Math.max(0, hurtFx - real * 2.5); view.hurt = Math.max(hurtFx, g.hp <= 2 && playing ? 0.35 + Math.sin(g.t * 5) * 0.15 : 0); flash = Math.max(0, flash - real * 1.1); view.flash = flash * flash; shake = Math.max(0, shake - real * 1.4);
   ui.update(real); sound.update(real, { night: g.night, dark: heroDark, biome: world.biome(Math.floor(hero.pos.x), Math.floor(hero.pos.z)), danger: g.danger, boss: !!enemies.boss, underground: Math.max(g.underground, dream.active ? 0 : rites.dread), rain: g.rain, title: !playing, dream: dream.active, siege: g.siege > 0.4, season: g.season, weather: g.weather, gale: g.gale });
   if (!playing) view.yaw = view.yawTo += real * 0.05;
-  stream(1); { const away = dream.active || abyss.on; far.visible = !away && g.underground < 0.98; if (!away) far.update(focus.x, focus.z, playing ? 3 : 12, real); } focus.lerp(hero.root.position, 1 - Math.exp(-real * 8)); eye.set(focus.x, focus.y + 0.7, focus.z); if (shake > 0.01) { eye.x += Math.sin(g.t * 71) * shake * 0.35; eye.y += Math.sin(g.t * 93) * shake * 0.35; }
+  stream(1); { const away = dream.active || abyss.on; far.visible = horizon.visible = !away && g.underground < 0.98; if (!away) { far.update(focus.x, focus.z, playing ? 3 : 12, real); if (horizon.reach || horizon.size) horizon.update(focus.x, focus.z, playing ? 2 : 6, real); } } focus.lerp(hero.root.position, 1 - Math.exp(-real * 8)); eye.set(focus.x, focus.y + 0.7, focus.z); if (shake > 0.01) { eye.x += Math.sin(g.t * 71) * shake * 0.35; eye.y += Math.sin(g.t * 93) * shake * 0.35; }
   if (playing && !ui.open) { const q = (keys.has('KeyE') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0); if (q) view.yawTo += q * real * 2.4; } if (view.first) { eye.set(hero.pos.x, hero.root.position.y + 0.7, hero.pos.z); if (playing && !combat.busy && hero.speed < 0.2 && !hero.seated) hero.yaw = view.yaw + Math.PI; } hero.root.visible = !view.first || !playing; setNear(view.dist); if (!view.first) eye.y += 0.6 * smooth(0.7, 0.2, view.pitch);
-  view.aim(eye, real, camClear); if (playing) { lumi.root.visible = view.camera.position.distanceTo(lumi.root.position) > (view.first ? 2.6 : 1.7); inHand(); } view.render(scene);
+  view.aim(eye, real, camClear); if (playing) { lumi.root.visible = view.camera.position.distanceTo(lumi.root.position) > (view.first ? 2.6 : 1.7); inHand(); } view.spot(hero.pos.x, hero.root.position.y + 0.85, hero.pos.z); view.render(scene);
 }
 async function begin() {
-  if (creative) { save.flags.lumi = 1; g.ended = false; enemies.quiet = true; } hearts(); if (loaded) unstick(); if (loaded) g.hp = Math.min(g.maxHp, save.hero.hp); else if (creative) g.hp = g.maxHp; lightMap(); if (!loaded && !creative) uniforms.uLit.value[0].set(hero.pos.x, hero.pos.z, 13, 0); heroDark = g.dark(hero.pos.x, hero.pos.z); changed(); stream(25); farm.tidy(); view.setZoom(ui.options.zoom); requestAnimationFrame(frame);
+  if (creative) { save.flags.lumi = 1; g.ended = false; enemies.quiet = true; } hearts(); enemies.fx.v.warm(hero.pos.x, hero.pos.y + 0.5, hero.pos.z); if (loaded) unstick(); if (loaded) g.hp = Math.min(g.maxHp, save.hero.hp); else if (creative) g.hp = g.maxHp; lightMap(); if (!loaded && !creative) uniforms.uLit.value[0].set(hero.pos.x, hero.pos.z, 13, 0); heroDark = g.dark(hero.pos.x, hero.pos.z); changed(); stream(25); farm.tidy(); view.setZoom(ui.options.zoom); requestAnimationFrame(frame);
   while (!go) {
     const c = await ui.title(readWorlds()); if (c.k === 'delete') { localStorage.removeItem(keyOf(c.id)); localStorage.setItem(INDEX, JSON.stringify(readWorlds().filter(w => w.id !== c.id))); continue; }
     if (c.k === 'play' && c.id === worldId && loaded) break;
@@ -639,5 +647,5 @@ async function begin() {
   if (creative) { if (!loaded) { save.inv.slots.fill(null); (['turf', 'plank', 'stone_brick', 'glass', 'lantern', 'thatch', 'pick_diamond', 'sword_diamond'] as ItemId[]).forEach((id, i) => { if (ITEMS[id]) save.inv.slots[i] = { id, n: ITEMS[id].stack }; }); changed(); ui.banner(save.name, 'Everything is yours. Nothing bites.'); g.say(document.body.classList.contains('touch') ? 'Lumi: Hold the big button and slide your finger to aim. Jump twice to fly!' : 'Lumi: Point and click to build. Press X for everything there is, Space twice to fly!', 8); } } else await story.start(!loaded);
   store();
 }
-if (import.meta.env.DEV) Object.assign(window, { game: g, dev: { far, build, farm, wishes, fly, brush, setZoom, fishing, mount, whistle, run: async (secs: number) => { manual = true; for (let i = 0; i < secs * 30; i++) { tick(1 / 30); if (i % 6 === 0) await new Promise(r => setTimeout(r, 0)); } manual = false; }, god: () => (god = !god), go: (x: number, z: number, y?: number) => { place(x + 0.5, y ?? world.floorAt(x + 0.5, H - 1, z + 0.5), z + 0.5); stream(25); lightMap(); }, light: (id: string) => ignite(beaconById(id)!), quick: (id: string) => { save.lit.push(id); lightMap(); }, step, store, play: () => { playing = true; }, rites, abyss, tryBeacon, combat, stars, powers, events, dream, journal, story, wildlife, beacons, ambience, use, attack, keys, info: () => view.renderer.info } });
+if (import.meta.env.DEV) Object.assign(window, { game: g, dev: { far, horizon, build, farm, wishes, fly, brush, setZoom, fishing, mount, whistle, run: async (secs: number) => { manual = true; for (let i = 0; i < secs * 30; i++) { tick(1 / 30); if (i % 6 === 0) await new Promise(r => setTimeout(r, 0)); } manual = false; }, god: () => (god = !god), go: (x: number, z: number, y?: number) => { place(x + 0.5, y ?? world.floorAt(x + 0.5, H - 1, z + 0.5), z + 0.5); stream(25); lightMap(); }, light: (id: string) => ignite(beaconById(id)!), quick: (id: string) => { save.lit.push(id); lightMap(); }, step, store, play: () => { playing = true; }, rites, abyss, tryBeacon, combat, stars, powers, events, dream, journal, story, wildlife, beacons, ambience, use, attack, keys, info: () => view.renderer.info } });
 void begin();

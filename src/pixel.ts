@@ -1,9 +1,10 @@
 // The look: render the 3D scene very small, find edges from depth, then blow it up with hard pixels.
 import * as THREE from 'three';
+import { HOLE } from './vfx';
 import { WATER_Y } from './world';
 
 export const VIEW_H = 15.5; // world units visible vertically (across the screen, not along the ground)
-const TILT = (47 * Math.PI) / 180, NEAR = 0.12, FAR = 420, /** half the height of the picture, one step away */ LENS = 0.414, V = new THREE.Vector3();
+const TILT = (47 * Math.PI) / 180, NEAR = 0.12, FAR = 800, /** half the height of the picture, one step away */ LENS = 0.414, V = new THREE.Vector3();
 const ROWS = 270; // target vertical resolution
 
 /** chunks along one side of the map uNear: where real land is shown and the coarse land must not be */ export const NEAR_N = 32;
@@ -17,7 +18,7 @@ export const uniforms = {
   uSky: { value: null as THREE.Texture | null }, /** spring, summer, autumn, winter */ uSea: { value: new THREE.Vector4(1, 0, 0, 0) }, uVeil: { value: 0 }, /** lying snow */ uSnow: { value: 0 }, uWet: { value: 0 }, uWind: { value: 0 },
   uFogC: { value: new THREE.Color('#aab6c8') }, /** thickness, clear radius around the hero, streaks, whirl */ uFog: { value: new THREE.Vector4(0, 6, 0, 0) }, uFogV: { value: new THREE.Vector2() }, uHeat: { value: 0 }, uAurora: { value: 0 }, uBow: { value: 0 }, uTint: { value: new THREE.Color(1, 1, 1) },
   // the open sky: colour at the rim and overhead, direction and colour of sun or moon, cloud cover, and how far the land is drawn
-  uHori: { value: new THREE.Color('#bfe0ee') }, uZen: { value: new THREE.Color('#5fa4dc') }, uOrb: { value: new THREE.Vector3(0, 1, 0) }, uOrbC: { value: new THREE.Color('#fff0c0') }, uCloud: { value: 0 }, uEdge: { value: 48 }, uNear: { value: null as THREE.Texture | null }, /** the lowest ground a line of sight can reach without meeting land first */ uLow: { value: 11 },
+  uHori: { value: new THREE.Color('#bfe0ee') }, uZen: { value: new THREE.Color('#5fa4dc') }, uOrb: { value: new THREE.Vector3(0, 1, 0) }, uOrbC: { value: new THREE.Color('#fff0c0') }, uCloud: { value: 0 }, uEdge: { value: 48 }, uNear: { value: null as THREE.Texture | null }, /** the same for the horizon: where finer far land lies */ uNear2: { value: null as THREE.Texture | null }, /** the lowest ground a line of sight can reach without meeting land first */ uLow: { value: 11 },
 };
 
 /** Same formula as the shader, so rules and picture agree. 0 = healed, 1 = dark. */
@@ -53,7 +54,7 @@ const SKYFAR = `
 uniform vec4 uSea;uniform float uVeil,uSnow,uWet;
 vec4 skyAt(vec2 p){return vec4(0.,0.,1.,1.);}
 `;
-const GIVEWAY = `{vec2 q=floor((vW.xz-NIN*.06)/16.);if(texelFetch(uNear,ivec2(mod(q,${NEAR_N}.)),0).r>.5)discard;}`;
+const GIVEWAY = `{vec2 q=floor((vW.xz-NIN*.06)/CELL);if(texelFetch(MASK,ivec2(mod(q,${NEAR_N}.)),0).r>.5)discard;}`;
 /** Recolours what is naturally green, per corner: cheap, and painted roofs, plaster and cloth stay as they are. vG = how green it was. */
 const YEAR_VERTEX = `
   vG=0.;{vec4 sk=skyAt(position.xz);vec3 p=pow(vColor.rgb,vec3(.4545));float mx=max(p.r,max(p.g,p.b)),d=mx-min(p.r,min(p.g,p.b));
@@ -79,18 +80,20 @@ const YEAR_FRAGMENT = `
     if(n<th){float ed=step(th-.055,n),gl2=h21(mod(e,247.)+floor(uTime*1.5+n*9.));float dr=vn(pc*vec2(.35,.8)+5.)+.12*h21(mod(e,233.));diffuseColor.rgb=mix(vec3(.66,.75,.93),vec3(.86,.90,.99),step(.36,dr));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.93,.95,1.),step(.6,dr));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.55,.66,.86),ed*.8);diffuseColor.rgb+=step(.9965,gl2)*.5*(1.-ed);diffuseColor.rgb*=1.-.32*uNight;shine=vec3(0.);drift=1.;}}}}`;
 
 /** World material: wind, drifting cloud shadows, ground texture, and see-through cover in front of the player. */
-export function worldMaterial(ground: boolean, far = false): THREE.MeshLambertMaterial {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true }); m.customProgramCacheKey = () => (ground ? 'land' : 'props') + (far ? 'far' : ''); // without this three.js hands both the same program
+const giveway = (far: number, n: string) => far ? GIVEWAY.replace('NIN', n).replace('CELL', far > 1 ? '48.' : '16.').replace('MASK', far > 1 ? 'uNear2' : 'uNear') : '';
+/** far: 0 = real chunks, 1 = coarse land, 2 = the horizon */
+export function worldMaterial(ground: boolean, far = 0): THREE.MeshLambertMaterial {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true }); m.customProgramCacheKey = () => (ground ? 'land' : 'props') + (far ? 'far' + far : ''); // without this three.js hands both the same program
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + (far ? 'const float sway=0.;' : 'attribute float sway;') + 'uniform float uTime;varying vec3 vW;varying vec3 vN;varying float vG;uniform float uWind,uNight;\n#define LEAFY ' + (ground ? '0.' : '1.') + '\n' + NOISE + (far ? SKYFAR : SKYAT))
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         float g=sin(uTime*1.3+position.x*.35+position.z*.22)+.5*sin(uTime*2.9+position.x*.9);
         g*=1.+uWind*1.6;transformed.x+=(g+uWind*1.1)*sway;transformed.z+=(g+uWind*.6)*sway*.6;vW=transformed;vN=normal;${YEAR_VERTEX}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime,uCut,uNight;uniform vec3 uPlayer,uView;varying vec3 vW;varying vec3 vN;varying float vG;\n#define LEAFY ' + (ground ? '0.' : '1.') + '\n' + NOISE + DARK + (far ? SKYFAR + 'uniform sampler2D uNear;' : SKYAT))
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime,uCut,uNight;uniform vec3 uPlayer,uView;varying vec3 vW;varying vec3 vN;varying float vG;\n#define LEAFY ' + (ground ? '0.' : '1.') + '\n' + NOISE + DARK + (far ? SKYFAR + 'uniform sampler2D uNear,uNear2;' : SKYAT))
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=shine+vColor.rgb*smoothstep(1.,1.6,max(vColor.r,max(vColor.g,vColor.b)))*uNight*.75+vec3(1.,.78,.38)*waveAt(vW.xz)*1.6+diffuseColor.rgb*vec3(1.,.6,.26)*lampAt(vW)*(1.-.5*drift)*(.35+1.9*max(max(uNight,uDread*.95),uRoofR>90.&&uRoof<900.?1.:0.));')
       .replace('#include <color_fragment>', `#include <color_fragment>
-        ${far ? GIVEWAY.replace('NIN', 'vN.xz') : ''}
+        ${giveway(far, 'vN.xz')}
         if(vW.y>uRoof+.01&&(uRoofR>90.||smoothstep(uRoofR-2.,uRoofR,distance(vW.xz,uPlayer.xz))<bayer(gl_FragCoord.xy)))discard;
         ${ground ? `if(uHall>.5&&vW.y>uPlayer.y+1.6&&dot(vW.xz-uPlayer.xz,normalize(uView.xz))<-2.-3.*bayer(gl_FragCoord.xy))discard;
         if(uPit>.01&&vW.y>uPlayer.y+.06){vec2 pd=vW.xz-uPlayer.xz,vd=normalize(uView.xz);float nr=-dot(pd,vd);if(nr>.35&&nr<3.4*uPit&&abs(pd.x*vd.y-pd.y*vd.x)<2.1&&vW.y<uPlayer.y+6.)discard;}
@@ -105,13 +108,13 @@ export function worldMaterial(ground: boolean, far = false): THREE.MeshLambertMa
   return m;
 }
 
-export function waterMaterial(far = false): THREE.ShaderMaterial {
+export function waterMaterial(far = 0): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms, transparent: !far,
     vertexShader: `${far ? 'const float shore=0.;attribute float depth;' : 'attribute float shore,depth;'}varying float vS,vD;varying vec3 vW;void main(){vS=shore;vD=depth;vW=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
-    fragmentShader: `uniform float uTime,uNight;uniform vec3 uLumi,uPlayer;varying float vS,vD;varying vec3 vW;${NOISE}${DARK}${far ? SKYFAR + 'uniform sampler2D uNear;' : SKYAT}
+    fragmentShader: `uniform float uTime,uNight;uniform vec3 uLumi,uPlayer;varying float vS,vD;varying vec3 vW;${NOISE}${DARK}${far ? SKYFAR + 'uniform sampler2D uNear,uNear2;' : SKYAT}
       void main(){
-        ${far ? GIVEWAY.replace('NIN', 'vec2(0.)') : ''}
+        ${giveway(far, 'vec2(0.)')}
         if(vW.y>uRoof+.01)discard;
         vec2 p=floor(vW.xz*10.)/10.;
         vec3 c=mix(vec3(.10,.46,.55),vec3(.03,.17,.36),smoothstep(.4,3.2,vD));
@@ -251,6 +254,8 @@ export class PixelView {
     this.camera.position.copy(target).addScaledVector(back, this.dist); if (this.first) this.camera.position.y += 0.55; this.camera.up.copy(this.up); this.camera.lookAt(V.copy(this.camera.position).add(this.view)); this.camera.updateMatrixWorld();
     this.post.uniforms.uScroll.value.set(Math.round(-this.yaw * 230), Math.round(P * 230)); uniforms.uView.value.copy(this.view); this.post.uniforms.uCam.value.copy(this.camera.position);
   }
+  /** tells the effects where the hero is on the picture, so that none of them hides them */
+  spot(x: number, y: number, z: number) { const v = V.set(x, y, z).project(this.camera), L = this.low; if (this.first) HOLE.value.set(-999, -999, 1, 0); else HOLE.value.set((v.x * 0.5 + 0.5) * L.x, (v.y * 0.5 + 0.5) * L.y, (L.y * 1.1) / (2 * this.tall * this.dist), v.z * 0.5 + 0.5); }
   render(scene: THREE.Scene) {
     this.renderer.setRenderTarget(this.rt); this.renderer.render(scene, this.camera);
     const u = this.blur.uniforms; this.post.uniforms.uGlow.value = this.glowOn ? 1 + uniforms.uVeil.value * 0.6 : 0;

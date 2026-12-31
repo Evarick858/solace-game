@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { SEA, WATER_Y, World } from './world';
 import { ACTS, Act, Box, boxGeo, itemMat } from './actors';
 import { CORE_COLOR, TIER_KEY } from './api';
+import { PALS, Vfx, ramp, type Vx } from './vfx';
 import type { CoreId, Game, Hit, ItemId, Stack, Stats, WeaponClass } from './api';
 
 /** What the stars do to a fight; mocks without g.stats fight like a hero without stars. */
@@ -221,9 +222,8 @@ export function itemMesh(id: ItemId): THREE.Object3D {
 /* ================= effects ================= */
 const NOISE = 'float bay(vec2 p){ivec2 q=ivec2(p)&3;int i=q.x+q.y*4;float m[16]=float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);return (m[i]+.5)/16.;}';
 const TAU = Math.PI * 2;
-interface Trail { m: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; t: number; d: number; vx: number; vz: number }
 /** A warning drawn on the ground. */
-export interface Mark { m: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; t: number; d: number; x: number; y: number; z: number; done: boolean; cancel(): void }
+export interface Mark { m: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; t: number; d: number; x: number; y: number; z: number; done: boolean; /** seconds it stays, burnt out, after the blow began: for blows that travel */ stay?: number; cancel(): void }
 export type ShotKind = 'arrow' | 'bolt' | 'bone' | 'orb' | 'web' | 'shard' | 'ball' | 'fire' | 'wave' | 'blade' | 'eye';
 export interface Shot { kind: ShotKind; m: THREE.Mesh; x: number; y: number; z: number; vx: number; vy: number; vz: number; g: number; life: number; age: number; dmg: number; r: number; good: boolean; pierce: boolean; skip: Set<object>; core: CoreId | null; real: boolean; dead: boolean; /** turns after the hero, radians a second */ home: number; /** the foe that threw it */ by: object | null }
 const SHOT: Record<ShotKind, Box[]> = {
@@ -239,41 +239,19 @@ interface Word { m: THREE.Mesh; t: number; d: number; vy: number; vx: number; bi
 
 /** Slash arcs, streaks, shock rings, ground marks, damage numbers and flying things. HeroCombat and Enemies each keep one. */
 export class Fx {
-  private trails: Trail[] = []; private marks: Mark[] = []; private words: Word[] = []; private wordGeo = new Map<string, THREE.BufferGeometry>(); private wordMat = new THREE.MeshBasicMaterial({ vertexColors: true, depthTest: false, transparent: true }); shots: Shot[] = []; private spare = new Map<ShotKind, THREE.Mesh[]>(); private shotGeo = new Map<ShotKind, THREE.BufferGeometry>();
-  private static strip: THREE.PlaneGeometry | null = null; private markMats: THREE.ShaderMaterial[] = [];
-  constructor(private scene: THREE.Scene, private world: World, private camera: () => THREE.Camera | undefined) {}
-  private trail(mode: number, x: number, y: number, z: number, yaw: number, a: number, r0: number, r1: number, dir: number, secs: number, cols: string[], tilt = 0): Trail {
-    let q = this.trails.find(o => !o.m.visible);
-    if (!q) {
-      if (this.trails.length >= 26) q = this.trails[0]; else {
-        Fx.strip ??= new THREE.PlaneGeometry(1, 1, 48, 1);
-        const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uMode: { value: 0 }, uT: { value: 0 }, uA: { value: 1 }, uR0: { value: 0 }, uR1: { value: 1 }, uDir: { value: 1 }, uC0: { value: new THREE.Color() }, uC1: { value: new THREE.Color() }, uC2: { value: new THREE.Color() } },
-          vertexShader: `uniform float uMode,uA,uR0,uR1,uDir,uT;varying vec2 vU;void main(){vU=uv;vec3 p;
-            if(uMode<.5){float a=(uv.x-.5)*uA*uDir,r=mix(uR0,uR1,uv.y);p=vec3(sin(a)*r,0.,cos(a)*r);}
-            else if(uMode<1.5){p=vec3((uv.y-.5)*uR1,0.,uR0+uv.x*uA);}
-            else{float a=uv.x*6.2832,e=1.-pow(1.-uT,3.),r=mix(uR0,uR1,e)-(1.-uv.y)*uA*(1.-uT*.7);p=vec3(sin(a)*max(0.,r),0.,cos(a)*max(0.,r));}
-            gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
-          fragmentShader: `uniform float uMode,uT,uA;uniform vec3 uC0,uC1,uC2;varying vec2 vU;${NOISE}
-            void main(){float n=max(12.,floor(uA*9.));float x=(floor(vU.x*n)+.5)/n,v=vU.y,b=bay(gl_FragCoord.xy);vec3 c;float a=1.;
-            if(uMode<.5){float h=.12+uT*2.5,t=uT*1.9-.85;if(x>h||x<t)discard;float k=clamp((x-t)/(min(h,1.)-t+.001),0.,1.);float w=.18+.82*pow(k,.8);w*=smoothstep(0.,.12,vU.x)*smoothstep(1.02,.9,vU.x)*.6+.4;float e=1.-v;if(e>w)discard;float q=e/w;c=q<.2?uC0:q<.55?uC1:uC2;a=q<.55?1.:.8;a*=1.-uT*uT*.8+k*.2;}
-            else if(uMode<1.5){float h=uT*2.4,t=uT*1.7-.7;if(x>h||x<t)discard;float w=(1.-x*.75)*(1.-uT*.6)*.5;float e=abs(v-.5);if(e>w)discard;c=e<w*.35?uC0:e<w*.7?uC1:uC2;a=1.-uT*.6;}
-            else{c=v>.72?uC0:v>.4?uC1:uC2;a=(1.-uT)*(.35+v);}
-            if(a<b)discard;gl_FragColor=vec4(c*1.25,1.);}` });
-        q = { m: new THREE.Mesh(Fx.strip, mat), t: 0, d: 1, vx: 0, vz: 0 }; q.m.frustumCulled = false; q.m.renderOrder = 6; this.scene.add(q.m); this.trails.push(q);
-      }
-    }
-    const u = q.m.material.uniforms; u.uMode.value = mode; u.uT.value = 0; u.uA.value = a; u.uR0.value = r0; u.uR1.value = r1; u.uDir.value = dir; u.uC0.value.set(cols[0]); u.uC1.value.set(cols[1]); u.uC2.value.set(cols[2]);
-    q.m.visible = true; q.m.position.set(x, y, z); q.m.rotation.set(0, yaw, tilt, 'YXZ'); q.t = 0; q.d = secs; q.vx = q.vz = 0; return q;
-  }
+  readonly v: Vfx; private marks: Mark[] = []; private words: Word[] = []; private wordGeo = new Map<string, THREE.BufferGeometry>(); private wordMat = new THREE.MeshBasicMaterial({ vertexColors: true, depthTest: false, transparent: true }); shots: Shot[] = []; private spare = new Map<ShotKind, THREE.Mesh[]>(); private shotGeo = new Map<ShotKind, THREE.BufferGeometry>();
+  private markMats: THREE.ShaderMaterial[] = [];
+  constructor(private scene: THREE.Scene, private world: World, private camera: () => THREE.Camera | undefined) { this.v = new Vfx(scene, world); }
   /** A crescent sweeping over `span` radians. dir 1 = from the right hand to the left. */
-  slash(x: number, y: number, z: number, yaw: number, span: number, r0: number, r1: number, dir: number, secs: number, cols: string[], tilt = 0) { return this.trail(0, x, y, z, yaw, span, r0, r1, dir, secs, cols, tilt); }
-  streak(x: number, y: number, z: number, yaw: number, from: number, len: number, width: number, secs: number, cols: string[]) { return this.trail(1, x, y, z, yaw, len, from, width, 1, secs, cols); }
-  ring(x: number, y: number, z: number, r0: number, r1: number, thick: number, secs: number, cols: string[]) { return this.trail(2, x, y, z, 0, thick, r0, r1, 1, secs, cols); }
+  slash(x: number, y: number, z: number, yaw: number, span: number, r0: number, r1: number, dir: number, secs: number, cols: string[], tilt = 0): Vx { const w = r1 - r0; return this.v.arc(x, y, z, yaw, span, Math.max(0.25, r0 - w * 0.12), r1 + w * 0.12, dir, secs * 1.35, ramp(cols), tilt, Math.min(0.6, w * 0.28)); }
+  streak(x: number, y: number, z: number, yaw: number, from: number, len: number, width: number, secs: number, cols: string[]): Vx { return this.v.lance(x, y, z, yaw, from, len, width * 1.25, secs * 1.3, ramp(cols)); }
+  /** A standing ring that runs outwards; thick is about its height. */
+  ring(x: number, y: number, z: number, r0: number, r1: number, thick: number, secs: number, cols: string[]): Vx { return this.v.wave(x, y - 0.05, z, r0, r1, Math.min(1.6, thick * 0.75), secs * 1.1, ramp(cols)); }
   /** Ground warning that follows the terrain. circle: a = radius. ring: a = outer, b = inner. line: a = length, b = width. cone: a = radius, b = half angle. Fills up over `secs`. */
   mark(shape: 'circle' | 'ring' | 'line' | 'cone', x: number, y: number, z: number, yaw: number, a: number, b: number, secs: number, color = '#ff4a32'): Mark {
     const w = this.world, pos: number[] = [], idx: number[] = [], sx = Math.sin(yaw), sz = Math.cos(yaw), line = shape === 'line', cx = line ? x + (sx * a) / 2 : x, cz = line ? z + (sz * a) / 2 : z, R = line ? a / 2 + b / 2 : a;
     for (let j = Math.floor(cz - R); j <= Math.floor(cz + R); j++) for (let i = Math.floor(cx - R); i <= Math.floor(cx + R); i++) {
-      const dx = i + 0.5 - cx, dz = j + 0.5 - cz; if (Math.hypot(dx, dz) > R + 0.75) continue; if (line && Math.abs(dx * sz - dz * sx) > b / 2 + 0.75) continue;
+      const dx = i + 0.5 - cx, dz = j + 0.5 - cz; const D = Math.hypot(dx, dz); if (D > R + 0.75 || (shape === 'ring' && D < b - 0.75)) continue; if (line && Math.abs(dx * sz - dz * sx) > b / 2 + 0.75) continue;
       let f = w.floorAt(i + 0.5, y + 2.4, j + 0.5); if (f < SEA && w.isWater(i, j)) f = WATER_Y; if (Math.abs(f - y) > 4) continue; const n = pos.length / 3, Y = f + 0.05; pos.push(i, Y, j + 1, i + 1, Y, j + 1, i + 1, Y, j, i, Y, j); idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
@@ -285,7 +263,7 @@ export class Fx {
         else{float g=acos(clamp(al/max(l,.001),-1.,1.));e=min(uS.y-l,(uS.z-g)*l);f=l/uS.y;}
         if(e<0.)discard;float hot=step(f,uP),b=bay(gl_FragCoord.xy);vec3 c=uK;float a;
         if(e<.14){a=1.;c=mix(uK,vec3(1.,.95,.7),.1+.4*uP*uP);}else a=hot>.5?.66:.26;
-        if(uP>=1.){a=1.;c=vec3(1.7,1.5,1.1);}else if(hot>.5&&f>uP-.1){a=.9;c=mix(uK,vec3(1.,.9,.6),.6);}
+        if(uP>1.5){a=e<.14?.8:.2;c=uK;}else if(uP>=1.){a=e<.14?1.:.34;c=vec3(1.7,1.5,1.1);}else if(hot>.5&&f>uP-.1){a=.9;c=mix(uK,vec3(1.,.9,.6),.6);}
         if(a<b)discard;gl_FragColor=vec4(c*1.15,1.);}` });
     const u = mat.uniforms; u.uC.value.set(x, z); u.uD.value.set(sx, sz); u.uS.value.set({ circle: 0, ring: 1, line: 2, cone: 3 }[shape], a, b); u.uP.value = 0; u.uK.value.set(color);
     const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 3; this.scene.add(m);
@@ -325,15 +303,15 @@ export class Fx {
     if (gone) this.shots = this.shots.filter(s => !s.dead);
   }
   update(dt: number) {
-    for (const q of this.trails) { if (!q.m.visible) continue; q.t += dt; if (q.t >= q.d) { q.m.visible = false; continue; } q.m.material.uniforms.uT.value = q.t / q.d; q.m.position.x += q.vx * dt; q.m.position.z += q.vz * dt; }
+    this.v.update(dt);
     let gone = false;
-    for (const q of this.marks) { q.t += dt; q.m.material.uniforms.uP.value = Math.min(1, q.t / q.d); if (q.t > q.d + 0.1) { q.done = gone = true; this.scene.remove(q.m); q.m.geometry.dispose(); this.markMats.push(q.m.material); } }
+    for (const q of this.marks) { q.t += dt; q.m.material.uniforms.uP.value = q.t > q.d + 0.1 ? 2 : Math.min(1, q.t / q.d); if (q.t > q.d + (q.stay ?? 0.1)) { q.done = gone = true; this.scene.remove(q.m); q.m.geometry.dispose(); this.markMats.push(q.m.material); } }
     if (gone) this.marks = this.marks.filter(q => !q.done);
     const cam = this.camera();
     for (const q of this.words) { if (!q.m.visible) continue; q.t += dt; if (q.t >= q.d) { q.m.visible = false; continue; } q.vy -= 9 * dt; q.m.position.y += Math.max(0.15, q.vy) * dt; q.m.position.x += q.vx * dt; if (cam) q.m.quaternion.copy(cam.quaternion); const k = q.t < 0.09 ? 0.5 + q.t * 10 : Math.max(1, 1.4 - (q.t - 0.09) * 4), e = Math.min(1, (q.d - q.t) * 7); q.m.scale.setScalar(k * e * q.big); }
   }
   clearShots() { for (const s of this.shots) s.life = 0; }
-  clearMarks() { for (const m of this.marks) m.cancel(); }
+  clearMarks() { for (const m of this.marks) m.cancel(); this.v.clear(); }
 }
 
 /* ================= the hero's side of a fight ================= */
@@ -357,13 +335,14 @@ const BASE: Record<WeaponClass, number> = { sword: 1, dagger: 0.6, axe: 1.4, spe
 const HUES = [['#ffffff', '#fff1d0', '#c9b79a'], ['#ffffff', '#dfe3ec', '#8b90a2'], ['#fff6e0', '#ffb27a', '#b5562f'], ['#ffffff', '#cfe6ff', '#6f93c4'], ['#f3e8ff', '#a87bff', '#4a2a9a'], ['#ffffff', '#8ff4fb', '#2b9cc4']];
 const TINT: Record<string, string[]> = { ember: ['#fff4c4', '#ff9a3c', '#c8321e'], frost: ['#ffffff', '#a8ecff', '#3f8fd8'], storm: ['#ffffff', '#ffe95c', '#c98a1e'], soul: ['#ffffff', '#cfa0ff', '#6a35c0'], shadowbane: ['#d9b8ff', '#7a35e0', '#1d0f33'], widow_cutlass: ['#eafff9', '#4df0c8', '#1f7f88'] };
 
+const GEM: Record<string, readonly string[]> = { ember: PALS.fire, frost: PALS.frost, storm: PALS.storm, soul: PALS.void, shadowbane: ['#05020c', '#2a0f5e', '#6a2fd8', '#b98aff', '#fff0ff'], widow_cutlass: PALS.sea };
 export class HeroCombat {
   /** true while a blow, a roll or a shot is under way. Drawing a bow or charging leaves the hero free to aim. */ busy = false; /** x walking speed while a blow is wound up; game.ts multiplies it in */ slowMul = 1; private blade: Stack | null = null; // what was in the hand when the swing began
   readonly fx: Fx; private down = false; private queued = false; private step: Step | null = null; private landed = true; private ticks = 0; private charged = false; private combo = 0; private idle = 9; private hold = 0; private fire = false; private ready = false;
   private dx = 0; private dz = 0; private riposte = 0; private later: { t: number; f: () => void }[] = []; private v = new THREE.Vector3(); private emit = 0; private cool = 0;
   constructor(private g: Game) {
     this.fx = new Fx(g.scene, g.world, () => g.view?.camera);
-    g.hero.onDodge = () => { if (this.riposte > 1.4) return; this.riposte = 1.8; g.hitStop(0.35); g.sfx('parry'); g.stamina = Math.min(1, g.stamina + 0.35); const p = g.hero.pos; g.bits.sparkle?.(p.x, p.y + 0.8, p.z, ['#8fe3ff', '#ffffff', '#ffce5c'], 26, 5); this.fx.ring(p.x, p.y + 0.15, p.z, 0.4, 3, 0.7, 0.5, ['#ffffff', '#8fe3ff', '#3f8fd8']); this.fx.word('PERFECT!', p.x, p.y + 2, p.z, '#8fe3ff', 1.1); };
+    g.hero.onDodge = () => { if (this.riposte > 1.4) return; this.riposte = 1.8; g.hitStop(0.35); g.sfx('fx:perfect'); g.stamina = Math.min(1, g.stamina + 0.35); const p = g.hero.pos; g.bits.sparkle?.(p.x, p.y + 0.8, p.z, ['#8fe3ff', '#ffffff', '#ffce5c'], 26, 5); this.fx.v.wave(p.x, p.y, p.z, 0.4, 3.4, 1.1, 0.5, PALS.frost); this.fx.v.star(p.x, p.y + 0.9, p.z, 1.7, 0.35, PALS.light, 8); this.fx.word('PERFECT!', p.x, p.y + 2, p.z, '#8fe3ff', 1.1); };
   }
   private get cls(): WeaponClass | null { const s = this.g.held(); return s ? weaponClass(s.id) : null; }
   private near(r: number) { const p = this.g.hero.pos; return this.g.enemies?.nearest(p.x, p.z, r) || null; }
@@ -375,10 +354,28 @@ export class HeroCombat {
     const g = this.g, h = g.hero, l = Math.hypot(dirX, dirZ), cost = 0.35 * statsOf(g).rollCost; if (h.rolling > 0 || this.cool > 0 || h.swimming || l < 0.01) return false;
     if (g.stamina < cost) { g.sfx('deny', 0.5); return false; }
     g.stamina -= cost; this.dx = dirX / l; this.dz = dirZ / l; h.yaw = Math.atan2(this.dx, this.dz); h.roll(0.3); this.step = null; this.landed = true; this.fire = false; this.hold = 0; this.cool = 0.42; g.sfx('dash');
-    g.bits.burst(h.pos.x, h.pos.y + 0.1, h.pos.z, ['#e8dfc6', '#c9bfa4'], 7, 2); this.fx.streak(h.pos.x, h.pos.y + 0.5, h.pos.z, h.yaw, -0.4, 3.6, 0.9, 0.3, ['#ffffff', '#bfe4ff', '#6f93c4']); return true;
+    g.bits.burst(h.pos.x, h.pos.y + 0.1, h.pos.z, ['#e8dfc6', '#c9bfa4'], 7, 2); this.fx.v.lance(h.pos.x, h.pos.y + 0.45, h.pos.z, h.yaw, -0.3, 3.2, 0.7, 0.3, PALS.steel); this.fx.v.smoke(h.pos.x, h.pos.y, h.pos.z, 3, 0.35, 0.34, 0.45, ['#6f6250', '#8d7d66', '#b5a486', '#d3c4a4', '#eee3c8'], 0.6); return true;
   }
 
   private colours() { const s = this.g.held(); if (!s) return HUES[0]; return TINT[s.core || s.id] || TINT[s.id] || HUES[weaponTier(s.id)] || HUES[0]; }
+  /** five tones for the thick effects: the gem speaks first, then the legend, then the metal */
+  private palette(): readonly string[] { const s = this.g.held(); return (s && (GEM[s.core || ''] || GEM[s.id])) || ramp(this.colours()); }
+  /** What a blow looks like: a heavy crescent with a ragged tail, a darker echo just behind it, and what the gem in the hilt adds. */
+  private swing(st: Step, x: number, y: number, z: number, yaw: number, P: readonly string[], fin: boolean, cls: WeaponClass) {
+    const v = this.fx.v, sx = Math.sin(yaw), sz = Math.cos(yaw), R = st.reach, big = this.charged || !!st.heavy, dark = [P[0], P[0], P[1], P[2], P[3]], gem = this.g.held()?.core || '', tx = x + sx * R * 0.8, tz = z + sz * R * 0.8; let echo: (() => void) | null = null;
+    if (fin) { const a = yaw + (this.ticks % 3) * 2.1; v.arc(x, y + 0.05, z, a, TAU * 0.92, 0.5, R + 0.35, 1, 0.42, P, 0.06, 0.55); echo = () => v.arc(x, y - 0.2, z, a + 2.4, TAU * 0.7, 0.9, R + 0.1, 1, 0.36, dark, -0.1, 0.3); if (this.ticks <= 1) { v.wave(x, y - 0.7, z, 0.6, R + 0.5, big ? 0.85 : 0.6, 0.34, P); v.debris(x, y - 0.5, z, 10, 5, ['#8a7a64', '#6f6a78', P[1]], 0.13); } }
+    else if (st.act === 'slash0' || st.act === 'slash1') { const d = st.act === 'slash0' ? 1 : -1; v.arc(x, y, z, yaw, 2.9, 0.45, R + 0.4, d, 0.3, P, 0.24 * d, 0.5); echo = () => v.arc(x, y - 0.12, z, yaw - 0.12 * d, 2.4, 0.7, R + 0.05, d, 0.26, dark, 0.32 * d, 0.2); }
+    else if (st.act === 'sweep') { v.arc(x, y, z, yaw, 3.9, 0.9, R + 0.45, -1, 0.38, P, 0.06, 0.55); echo = () => v.arc(x, y - 0.15, z, yaw, 3.3, 1.2, R + 0.1, -1, 0.32, dark, 0.12, 0.3); v.debris(tx, y - 0.5, tz, 5, 3.5, ['#8a7a64', '#6f6a78'], 0.12); }
+    else if (st.act === 'thrust') { const w = this.charged ? 1.7 : 0.85; v.lance(x, y, z, yaw, 0.5, R + 0.1, w, this.charged ? 0.42 : 0.26, P); v.star(x + sx * R, y + 0.05, z + sz * R, w * 0.62, 0.2, P, 5); if (this.charged) { for (const a of [-0.24, 0.24]) v.lance(x, y, z, yaw + a, 1, R - 1.4, 0.6, 0.34, dark); v.wave(x + sx * 0.8, y - 0.6, z + sz * 0.8, 0.2, 1.8, 0.7, 0.3, P); } }
+    else if (st.act === 'stab0' || st.act === 'stab1') { if (this.charged) { for (const a of [-0.5, 0, 0.5]) v.lance(x + sz * a, y + a * 0.3, z - sx * a, yaw - a * 0.3, 0, R + 0.4, 0.75, 0.36, a ? dark : P); v.star(tx, y, tz, 0.9, 0.24, P, 6); } else if (st.act === 'stab0') v.lance(x, y, z, yaw, 0.35, 1.7, 0.7, 0.2, P); else v.arc(x, y, z, yaw, 1.9, 0.55, R + 0.3, -1, 0.22, P, -0.35, 0.4); }
+    else if (st.act === 'chop') { v.arc(x, y + 0.3, z, yaw, 2.2, 0.5, R + 0.4, -1, 0.3, P, 1.0, 0.5); if (big) { v.decal('crack', tx, y - 0.75, tz, 1.3, 1.6, P); v.debris(tx, y - 0.4, tz, 8, 4.5, ['#8a7a64', '#6f6a78', P[1]], 0.15); } }
+    else if (st.act === 'pick' && cls === 'pick') v.lance(x, y - 0.2, z, yaw, 0.5, 1.2, 0.5, 0.18, P);
+    if (echo) this.later.push({ t: 0.05, f: echo });
+    const gx = x + sx * R * 0.72, gz = z + sz * R * 0.72; if (gem === 'ember') { v.blast(gx, y, gz, big ? 1.1 : 0.62, 0.32, P, 0.5); if (big) v.decal('scorch', gx, y - 0.75, gz, 1.3, 1.6, P); }
+    else if (gem === 'frost') { v.debris(gx, y, gz, big ? 12 : 5, 4, ['#c8f4ff', '#6cc8f6', '#ffffff'], 0.15); if (big) v.decal('frost', gx, y - 0.75, gz, 1.5, 1.8, P); }
+    else if (gem === 'storm') { const a = yaw + (Math.random() - 0.5) * 1.8; v.bolt(x + Math.sin(a) * 0.6, y + 0.2, z + Math.cos(a) * 0.6, x + Math.sin(a) * (R + 0.7), y - 0.3, z + Math.cos(a) * (R + 0.7), big ? 0.3 : 0.2, 0.2, P); }
+    else if (gem === 'soul') v.smoke(gx, y - 0.2, gz, big ? 5 : 2, 0.5, 0.4, 0.5, ['#0a0418', '#35147a', '#7b3df0', '#c79bff', '#fff4ff'], 1.6);
+  }
   private damage() { const s = this.g.held(); if (!s) return 1; const d = this.g.def?.(s.id)?.dmg, k = statsOf(this.g); return (d || 3 * 1.45 ** (weaponTier(s.id) - 2) * BASE[weaponClass(s.id) || 'sword']) * k.dmg * (weaponClass(s.id) === 'bow' ? k.arrow : 1); }
 
   /** Turn towards a foe that is roughly in front, so thumbs do not need to be precise. */
@@ -388,31 +385,25 @@ export class HeroCombat {
     const g = this.g, h = g.hero, s = this.blade = g.held(); this.queued = false; h.charge = 0; this.ready = false; this.hold = 0; this.ticks = 0;
     if (!cls) { const food = s && g.def(s.id)?.kind === 'food'; this.step = { act: food ? 'eat' : 'poke', dur: food ? 0.75 : 0.24, mul: 0, reach: 0, arc: 0, kb: 0 }; h.play(this.step.act, this.step.dur); this.landed = false; this.charged = false; return; }
     const list = STEPS[cls]; if (this.idle > 0.75) this.combo = 0; const st = charged ? CHARGED[cls] : list[this.combo % list.length]; this.combo = charged ? 0 : (this.combo + 1) % list.length;
-    this.assist(st.reach + 1.6); this.step = st; this.charged = charged; this.landed = false; h.play(st.act, st.dur / statsOf(g).haste); g.sfx(st.heavy ? 'heavy' : 'swing', cls === 'dagger' ? 0.5 : 0.8);
+    this.assist(st.reach + 1.6); this.step = st; this.charged = charged; this.landed = false; h.play(st.act, st.dur / statsOf(g).haste); g.sfx(cls === 'sword' ? (st.heavy ? 'fx:blade_2' : st.act === 'slash1' ? 'fx:blade_1' : 'fx:blade_0') : cls === 'spear' ? (st.act === 'sweep' ? 'fx:blade_2' : 'fx:spear') : cls === 'axe' ? 'fx:axe' : cls === 'dagger' ? 'fx:dagger' : st.heavy ? 'heavy' : 'swing', cls === 'dagger' ? 0.5 : 0.8);
     if (st.push && (charged || this.near(5))) { const e = this.near(1.3), k = e && cls !== 'dagger' ? 0.2 : 1; h.push.x += Math.sin(h.yaw) * st.push * k; h.push.z += Math.cos(h.yaw) * st.push * k; }
   }
 
   /** The moment a blow connects. */
   private land() {
-    const g = this.g, h = g.hero, st = this.step!, p = h.pos, sx = Math.sin(h.yaw), sz = Math.cos(h.yaw), s = g.held(), cls = this.cls, C = this.colours(), y = h.visY + 0.75;
+    const g = this.g, h = g.hero, st = this.step!, p = h.pos, sx = Math.sin(h.yaw), sz = Math.cos(h.yaw), s = g.held(), cls = this.cls, P = this.palette(), y = h.visY + 0.75;
     if (s?.id !== this.blade?.id || s?.core !== this.blade?.core) return; // changed hands in mid-swing
     if (!cls || !st.mul || !s) { if (st.act === 'poke' && g.enemies.strike({ x: p.x, y: p.y, z: p.z, dirX: sx, dirZ: sz, reach: 1.35, arc: 0.45, dmg: 1.2 * statsOf(g).dmg, kb: 4 })) { g.hitStop(0.03); g.shake(0.06); } else g.useOnWorld(); return; }
     const first = this.ticks === 1, fin = st.act === 'spin' || st.act === 'spin2', id = s.id;
-    if (fin) { this.fx.slash(p.x, y, p.z, h.yaw + (this.ticks % 3) * 2.1, TAU * 0.96, 0.7, st.reach + 0.1, 1, this.charged ? 0.3 : 0.38, C, 0.08); this.fx.slash(p.x, y - 0.25, p.z, h.yaw + 2.4 + this.ticks, TAU * 0.8, 1.2, st.reach - 0.2, 1, 0.3, C, -0.1); }
-    else if (st.act === 'slash0' || st.act === 'slash1') this.fx.slash(p.x, y, p.z, h.yaw, 2.7, 0.65, st.reach + 0.15, st.act === 'slash0' ? 1 : -1, 0.24, C, st.act === 'slash0' ? 0.22 : -0.22);
-    else if (st.act === 'sweep') this.fx.slash(p.x, y, p.z, h.yaw, 3.7, 1.3, st.reach + 0.15, -1, 0.3, C, 0.05);
-    else if (st.act === 'thrust') { this.fx.streak(p.x, y, p.z, h.yaw, 0.6, st.reach - 0.2, this.charged ? 1.3 : 0.6, this.charged ? 0.34 : 0.2, C); if (this.charged) for (const a of [-0.22, 0.22]) this.fx.streak(p.x, y, p.z, h.yaw + a, 1, st.reach - 1.8, 0.4, 0.28, C); }
-    else if (st.act === 'stab0' || st.act === 'stab1') { if (this.charged) { for (const a of [-0.5, 0, 0.5]) this.fx.streak(p.x + sz * a, y, p.z - sx * a, h.yaw, 0, st.reach, 0.55, 0.32, C); } else if (st.act === 'stab0') this.fx.streak(p.x, y, p.z, h.yaw, 0.4, 1.5, 0.5, 0.15, C); else this.fx.slash(p.x, y, p.z, h.yaw, 1.7, 0.7, st.reach + 0.1, -1, 0.16, C, -0.3); }
-    else if (st.act === 'chop') this.fx.slash(p.x, y + 0.25, p.z, h.yaw, 1.9, 0.7, st.reach + 0.15, -1, 0.22, C, 1.0);
-    else if (st.act === 'pick' && cls === 'pick') this.fx.streak(p.x, y - 0.2, p.z, h.yaw, 0.5, 1.2, 0.35, 0.14, C);
+    this.swing(st, p.x, y, p.z, h.yaw, P, fin, cls);
     let ox = p.x, oz = p.z;
-    if (st.act === 'slam') { ox += sx * 0.9; oz += sz * 0.9; const f = p.y + 0.12; this.fx.ring(ox, f, oz, 0.3, st.reach + 0.4, 1.3, 0.42, C); this.fx.ring(ox, f + 0.1, oz, 0.1, st.reach * 0.6, 0.7, 0.3, C); g.bits.burst(ox, p.y + 0.3, oz, ['#8a5f43', '#868a98', '#b1b5c4', '#6b4631'], 26, 5.5); g.shake(0.34); g.sfx('boss_slam', 0.6); }
+    if (st.act === 'slam') { ox += sx * 0.9; oz += sz * 0.9; this.fx.v.impact(ox, p.y, oz, st.reach * 0.62, P, ['#8a5f43', '#868a98', '#b1b5c4', '#6b4631']); g.shake(0.34); g.sfx('fx:hammer_hit', 0.8); }
     const rip = this.riposte > 0; let dmg = this.damage() * st.mul * (rip ? 1.6 : 1); if (st.act === 'spin2') dmg *= 0.8;
     const hit: HitX = { x: ox, y: p.y, z: oz, dirX: sx, dirZ: sz, reach: st.reach, arc: st.arc, dmg, kb: st.kb, core: s.core || null, stun: st.stun, wide: st.wide, back: cls === 'dagger', crit: rip || (this.charged && cls === 'dagger'), heavy: st.heavy };
     const n = g.enemies.strike(hit); if (rip && n) this.riposte = 0;
     if (n) { g.hitStop(st.act === 'spin2' ? 0.035 : this.charged || st.act === 'slam' ? 0.1 : st.heavy ? 0.075 : cls === 'dagger' ? 0.03 : 0.05); g.shake(st.heavy ? 0.2 : 0.09); } else if (first) g.useOnWorld();
     // the two legends
-    if (id === 'shadowbane' && first) { const yaw = h.yaw, again: HitX = { ...hit, dmg: Math.max(1, dmg * 0.25), kb: 3, core: null, stun: 0 }; this.later.push({ t: 0.24, f: () => { this.fx.slash(ox, y + 0.15, oz, yaw, fin ? TAU * 0.96 : 2.9, 0.5, st.reach + 0.5, -1, 0.34, ['#a45cff', '#3a1470', '#0d0a14'], -0.3); for (let i = 0; i < 6; i++) g.bits.spark?.(ox + sx * 1.4 + (Math.random() - 0.5), y, oz + sz * 1.4 + (Math.random() - 0.5), 0, 1.5, 0, '#8a3dff', 0.5, 0.1); g.sfx('soul', 0.25); g.enemies.strike(again); } }); }
+    if (id === 'shadowbane' && first) { const yaw = h.yaw, again: HitX = { ...hit, dmg: Math.max(1, dmg * 0.25), kb: 3, core: null, stun: 0 }; this.later.push({ t: 0.24, f: () => { this.fx.v.arc(ox, y + 0.15, oz, yaw, fin ? TAU * 0.92 : 3.1, 0.4, st.reach + 0.8, -1, 0.42, GEM.shadowbane, -0.3, 0.6); for (let i = 0; i < 6; i++) g.bits.spark?.(ox + sx * 1.4 + (Math.random() - 0.5), y, oz + sz * 1.4 + (Math.random() - 0.5), 0, 1.5, 0, '#8a3dff', 0.5, 0.1); g.sfx('soul', 0.25); g.enemies.strike(again); } }); }
     if (id === 'widow_cutlass' && fin && first) this.wave(sx, sz, dmg);
   }
   /** Widow's cutlass: a rolling wall of ghost water. */

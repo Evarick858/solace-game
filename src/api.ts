@@ -50,7 +50,7 @@ export type EnemyId = 'slime' | 'shade' | 'skeleton' | 'spider' | 'bandit' | 'go
 export type BossId = 'warden' | 'widow' | 'dragon' | 'dark';
 
 /* ---------- sound ---------- */
-export type Sfx = 'swing' | 'heavy' | 'hit' | 'crit' | 'hurt' | 'die' | 'chop' | 'fell' | 'mine' | 'break' | 'place' | 'pickup' | 'eat' | 'jump' | 'land' | 'dash' | 'splash' | 'step_grass' | 'step_stone' | 'step_sand' | 'step_snow' | 'step_wood' | 'open' | 'close' | 'click' | 'craft' | 'equip' | 'deny' | 'bow' | 'arrow' | 'fire' | 'ice' | 'zap' | 'soul' | 'chest' | 'talk' | 'lumi' | 'beacon_charge' | 'beacon_lit' | 'levelup' | 'quest' | 'boss_roar' | 'boss_slam' | 'boss_die' | 'thunder' | 'enemy_growl' | 'enemy_die' | 'sheep' | 'bird' | 'coin' | 'parry' | 'star' | 'power' | 'meteor' | 'cast' | 'bite' | 'reel' | 'gallop' | 'whistle' | 'horn';
+export type Sfx = `fx:${string}` /* made in voices.ts: bosses and weapons */ | 'swing' | 'heavy' | 'hit' | 'crit' | 'hurt' | 'die' | 'chop' | 'fell' | 'mine' | 'break' | 'place' | 'pickup' | 'eat' | 'jump' | 'land' | 'dash' | 'splash' | 'step_grass' | 'step_stone' | 'step_sand' | 'step_snow' | 'step_wood' | 'open' | 'close' | 'click' | 'craft' | 'equip' | 'deny' | 'bow' | 'arrow' | 'fire' | 'ice' | 'zap' | 'soul' | 'chest' | 'talk' | 'lumi' | 'beacon_charge' | 'beacon_lit' | 'levelup' | 'quest' | 'boss_roar' | 'boss_slam' | 'boss_die' | 'thunder' | 'enemy_growl' | 'enemy_die' | 'sheep' | 'bird' | 'coin' | 'parry' | 'star' | 'power' | 'meteor' | 'cast' | 'bite' | 'reel' | 'gallop' | 'whistle' | 'horn';
 
 /* ---------- the hero's looks (looks.ts owns the lists of allowed values) ---------- */
 export interface Look {
