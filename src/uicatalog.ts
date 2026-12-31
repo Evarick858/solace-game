@@ -2,15 +2,15 @@
 import { SEASONS } from './seasons';
 import { FAUNA } from './fauna';
 import * as I from './items';
-import type { EnemyId, Game, ItemId, Stack, Structure } from './api';
+import type { EnemyId, Game, ItemId, Stack, Structure, StructureKind } from './api';
 import { Slot, button, check, h, range } from './uikit';
 import type { Kid } from './uikit';
 import { pic } from './uiglyph';
 
 export interface Cheats { time: number; freeze: boolean; weather: string; monsters: boolean; elite: boolean; season?: string }
-export type CheatKey = 'time' | 'freeze' | 'weather' | 'monsters' | 'season' | 'animal' | 'spawn' | 'elite';
+export type CheatKey = 'time' | 'freeze' | 'weather' | 'monsters' | 'season' | 'animal' | 'spawn' | 'elite' | 'boss' | 'banish';
 export interface CatalogHost {
-  g: Game; cheats: Cheats; cheat(k: CheatKey, v: number | string | boolean): void; places(): Structure[]; travel(s: Structure): void; picture: ((id: string) => HTMLElement) | null; touchInv(): void; say(t: string): void;
+  g: Game; cheats: Cheats; cheat(k: CheatKey, v: number | string | boolean): void; places(): Structure[]; travel(s: Structure): void; warp(kind: StructureKind, wake: boolean): void; picture: ((id: string) => HTMLElement) | null; touchInv(): void; say(t: string): void;
   open(title: string, cls: string, body: Kid[], key: (e: KeyboardEvent) => boolean, refresh: () => void): void;
 }
 const KINDS: [string, string, string][] = [['block', 'To build with', 'plank'], ['weapon', 'Weapons and tools', 'sword'], ['armor', 'Armour', 'shield'], ['food', 'Food', 'apple'], ['core', 'Cores', 'core_ember'], ['gear', 'Gear', 'rod'], ['material', 'Materials', 'stone']];
@@ -24,7 +24,10 @@ function categories(): { name: string; icon: string; ids: ItemId[] }[] {
   const seen = new Set([...out.values()].flat()), rest = all.filter(q => !seen.has(q)); if (rest.length) for (const id of rest) put('The rest', id);
   return [...out].map(([n, l]) => ({ name: n[0].toUpperCase() + n.slice(1), icon: KINDS.find(k => k[1] === n || k[0] === n)?.[2] ?? l[0], ids: l }));
 }
-const FOES: [EnemyId, string][] = [['slime', 'Slime'], ['shade', 'Shade'], ['skeleton', 'Skeleton'], ['spider', 'Spider'], ['bat', 'Bat'], ['bandit', 'Bandit'], ['wisp', 'Wisp'], ['frostling', 'Frostling'], ['scorpion', 'Scorpion'], ['orc', 'Orc'], ['golem', 'Golem'], ['mimic', 'Mimic'], ['seer', 'Seer'], ['husk', 'Husk']];
+const FOES: [EnemyId, string][] = [['slime', 'Slime'], ['shade', 'Shade'], ['skeleton', 'Skeleton'], ['spider', 'Spider'], ['bat', 'Bat'], ['bandit', 'Bandit'], ['wisp', 'Wisp'], ['frostling', 'Frostling'], ['scorpion', 'Scorpion'], ['orc', 'Orc'], ['golem', 'Golem'], ['mimic', 'Mimic'], ['seer', 'Seer'], ['husk', 'Husk'], ['bellback', 'Bellback']];
+/** Each lord of the Dark that has a home of its own. */
+const LAIRS: [StructureKind, string, string][] = [['keep', 'Hollow Keep', 'Hollow Warden'], ['galleon', 'Drowned Galleon', 'Salt Widow'], ['nest', 'Dragon Nest', 'Ash Dragon'], ['abyss', 'Where You Were Not', 'Dark']];
+const SIGHTS: [StructureKind, string][] = [['kingdom', 'Kingdom'], ['village', 'Village'], ['beacon', 'Beacon'], ['camp', 'Bandit camp'], ['ruin', 'Ruins'], ['greattree', 'Great tree'], ['cavemouth', 'Cave mouth'], ['hotspring', 'Hot spring'], ['oasis', 'Oasis'], ['moonshrine', 'Moon shrine'], ['jungletemple', 'Jungle temple'], ['stilts', 'Stilt post'], ['observatory', 'Observatory'], ['fairyring', 'Fairy ring'], ['crystalspire', 'Crystal spire'], ['caravan', 'Caravan'], ['treehouse', 'Tree house'], ['wreck', 'Shipwreck'], ['giantbones', 'Giant bones']];
 const clock = (t: number) => { const m = Math.floor((t % 1) * 144) * 10; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
 
 export function openCatalog(H: CatalogHost) {
@@ -46,10 +49,14 @@ export function openCatalog(H: CatalogHost) {
   const SKY = [['Clear', 'clear'], ['Rain', 'rain'], ['Storm', 'storm'], ['Fog', 'fog'], ['Wind', 'wind'], ['Snow', 'snowfall'], ['Blizzard', 'blizzard'], ['Hail', 'hail'], ['Sandstorm', 'sandstorm'], ['Heat', 'heat'], ['Petals', 'petals'], ['Spores', 'spores'], ['Ash', 'ashfall'], ['Aurora', 'aurora'], ['Star shower', 'starshower'], ['Rainbow', 'rainbow']];
   const world = () => {
     const c = H.cheats, spots = H.places(), box = (t: string, ...k: Kid[]) => h('section', 'cheat', h('h3', '', t), ...k), quick = (t: string, v: number) => button('btn', t, () => { H.cheat('time', v); draw(); });
-    return h('div', 'worldpage scroll', box('Time of day', range('Time of day', 0, 0.99, 0.01, c.time, clock, v => H.cheat('time', v)), h('div', 'row quicks', quick('Dawn', 0.26), quick('Noon', 0.5), quick('Dusk', 0.74), quick('Midnight', 0)), check('Freeze the clock', c.freeze, v => H.cheat('freeze', v), 'lock')),
+    return h('div', 'worldpage scroll',
+      box('Boss lairs', ...LAIRS.map(([kind, place, boss]) => h('div', 'row quicks', button('btn', place, () => H.warp(kind, false), kind), button('btn gold', `Wake the ${boss}`, () => H.warp(kind, true), 'skull')))),
+      box('Special places', h('div', 'spots', ...SIGHTS.map(([kind, name]) => button('btn', name, () => H.warp(kind, false), kind)))),
+      box('Time of day', range('Time of day', 0, 0.99, 0.01, c.time, clock, v => H.cheat('time', v)), h('div', 'row quicks', quick('Dawn', 0.26), quick('Noon', 0.5), quick('Dusk', 0.74), quick('Midnight', 0)), check('Freeze the clock', c.freeze, v => H.cheat('freeze', v), 'lock')),
       box('Season', h('div', 'row quicks', ...([['By the calendar', ''], ...SEASONS.map(s => [s.name, s.id])] as [string, string][]).map(([t, v]) => { const b = button('btn', t, () => { H.cheat('season', v); draw(); }, SEASONS.find(s => s.id === v)?.icon); b.setAttribute('aria-pressed', String((c.season ?? '') === v)); return b; }))),
       box('Weather', h('div', 'row quicks', ...SKY.map(([t, v]) => { const b = button('btn', t, () => { H.cheat('weather', v); draw(); }); b.setAttribute('aria-pressed', String((c.weather || 'clear') === v)); return b; })), check('Monsters at night', c.monsters, v => H.cheat('monsters', v), 'skull')),
       box('Invite a creature', check('Make it an elite', c.elite, v => H.cheat('elite', v), 'star'), h('div', 'foes', ...FOES.map(([id, n]) => { const b = h('button', 'foe', H.picture?.(id) ?? pic('g_creature', 2), h('span', '', n)); b.type = 'button'; b.onclick = () => { H.cheat('spawn', id); H.say(`${n} is on its way.`); }; return b; }))),
+      box('Invite a boss', h('div', 'foes', ...([['warden', 'Hollow Warden'], ['widow', 'Salt Widow'], ['dragon', 'Ash Dragon'], ['dark', 'The Dark']] as const).map(([id, n]) => { const b = h('button', 'foe', H.picture?.(id) ?? pic('g_creature', 2), h('span', '', n)); b.type = 'button'; b.onclick = () => { H.cheat('boss', id); H.say(`${n} is on its way.`); }; return b; })), button('btn', 'Send monsters and boss away', () => { H.cheat('banish', 1); H.say('It is quiet again.'); }, 'close')),
       box('Invite an animal', h('div', 'foes', ...FAUNA.map(({ id, name }) => { const b = h('button', 'foe', H.picture?.(id) ?? pic('g_creature', 2), h('span', '', name)); b.type = 'button'; b.onclick = () => { H.cheat('animal', id); H.say(`${name} is on its way.`); }; return b; }))),
       box('Go somewhere', spots.length ? h('div', 'spots', ...spots.map(s => button('btn', s.name || 'Beacon', () => H.travel(s), g.save.lit.includes(s.id) ? 'beacon_lit' : s.kind))) : h('p', 'note', 'Places appear here once you have seen them.')));
   };

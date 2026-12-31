@@ -3,6 +3,7 @@
 import type { Sfx, SoundApi, WeatherId } from './api';
 import type { Biome } from './world';
 import type { SeasonId } from './seasons';
+import { MOVES, Voices } from './voices';
 
 type State = Parameters<SoundApi['update']>[1];
 type Wave = OscillatorType;
@@ -50,6 +51,9 @@ const TRACKS: Record<Mood, Track> = {
   siege: { bpm: 112, scale: PHR, root: 62, lead: 'brass', arp: 'stacc', pad: 1, bright: 700, bass: 1.2, vel: 0.7, plan: ['frag', 'walk', 'frag', 'theme'] },
   boss: { bpm: 142, scale: AEO, root: 74, lead: 'brass', arp: 'stacc', pad: 0.6, bright: 1300, bass: 1, vel: 1, plan: ['drive', 'theme', 'drive', 'theme', 'theme'] },
 };
+/** each lord bends the battle music his own way; each phase plays it faster and higher */
+const LORDLY: Record<string, { scale: number[]; root: number }> = { warden: { scale: AEO, root: 74 }, widow: { scale: HUN, root: 73 }, dragon: { scale: PHR, root: 74 }, dark: { scale: PHR, root: 71 } };
+const FASTER = [0, 8, 18], HIGHER = [0, 2, 3];
 const CHORDS: Record<Section, number[]> = { A: A_CH, B: B_CH, walk: [0, 5, 3, 4], rest: [0, 3, 0, 4], frag: [0, 1, 0, 1], drive: [0, 0, 5, 6], theme: [0, 5, 3, 4] };
 
 const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
@@ -63,6 +67,12 @@ const LOUDSKY = new Set<WeatherId>(['storm', 'rain', 'blizzard', 'hail', 'sandst
 /** makes up for how quiet some of them come out */
 const LOUD: Partial<Record<Sfx, number>> = { swing: 3, chop: 4, mine: 4, hit: 3.6, crit: 3.2, hurt: 3.2, break: 3.4, place: 3.2, jump: 3, land: 3, dash: 3.4, eat: 2.6, pickup: 3.4, step_grass: 6, step_stone: 6, step_sand: 5, step_snow: 5.5, step_wood: 5, talk: 4, click: 4.5, sheep: 5, bird: 3, open: 2.6, close: 2.6, bow: 3.6, arrow: 3.2, enemy_growl: 3, enemy_die: 3, equip: 3, fire: 2.8, zap: 2.8, ice: 2.8, splash: 2.8, boss_roar: 1.8, boss_slam: 3, beacon_charge: 1.7, beacon_lit: 2.3, thunder: 2.4, fell: 2 };
 
+/** plain names that sound better made by hand, when those are ready */
+const HAND: Partial<Record<Sfx, string>> = { hit: 'flesh', crit: 'crit' };
+/** small moments that borrow a neighbour's voice */ const LIKE: Record<string, string> = { dragon_tired: 'dragon_hurt', dragon_gust_rim: 'dragon_gust_hit', dragon_burn: 'dragon_strafe_hit', dark_dash: 'dark_swarm', dark_tired: 'dark_hurt', dark_eclipse_bite: 'dark_bite_hit' };
+/** what to play in the first moments, before the made ones exist */
+const FALL: Record<string, Sfx> = { blade_0: 'swing', blade_1: 'swing', blade_2: 'heavy', axe: 'heavy', spear: 'swing', dagger: 'swing', hammer_hit: 'boss_slam', flesh: 'hit', armor: 'hit', crit: 'crit', perfect: 'parry' };
+
 export class Sound implements SoundApi {
   private ctx: BaseAudioContext | null = null;
   /** set by tests to run on an OfflineAudioContext */ clock: number | null = null;
@@ -70,6 +80,7 @@ export class Sound implements SoundApi {
   private rainG!: GainNode; private rainF!: BiquadFilterNode; private windG!: GainNode; private windF!: BiquadFilterNode; private white!: AudioBuffer;
   private o!: AudioNode; private at = 0; private end = 0; private p = 1; // where, when and how high the sound being built goes
   private voices: number[] = []; private last = new Map<string, number>();
+  private hush!: GainNode; private vox!: GainNode; /** the made sounds, see voices.ts */ made: Voices | null = null; private lord = ''; /** phase of the fight, 1..3 */ private act = 1; private actAt = -9; private inFight = false; private after = 0; private scores = new Map<string, Track>();
   private vm = 0.6; private ve = 0.8;
   private mood: Mood | null = null; private bus: GainNode | null = null; private wish: Mood | null = null; private wishT = 0;
   private next = 0; private step = 0; private bar = 0; private sec = 0; private notes: Note[][] = [[], [], [], []]; private cd = 0; private walkAt = 0;
@@ -78,7 +89,7 @@ export class Sound implements SoundApi {
   constructor(ctx?: BaseAudioContext) { if (ctx) this.build(ctx); }
   get music() { return this.vm; } set music(v: number) { this.vm = Math.min(1, Math.max(0, v || 0)); this.volumes(); }
   get effects() { return this.ve; } set effects(v: number) { this.ve = Math.min(1, Math.max(0, v || 0)); this.volumes(); }
-  private volumes() { if (!this.ctx) return; const t = this.now(); this.mus.gain.setTargetAtTime(this.vm ** 1.5 * 1.7, t, 0.05); this.fx.gain.setTargetAtTime(this.ve ** 1.5, t, 0.03); }
+  private volumes() { if (!this.ctx) return; const t = this.now(); this.mus.gain.setTargetAtTime(this.vm ** 1.5 * 1.7, t, 0.05); this.fx.gain.setTargetAtTime(this.ve ** 1.5, t, 0.03); this.vox.gain.setTargetAtTime(this.ve ** 1.5, t, 0.03); }
   private now() { return this.clock ?? this.ctx!.currentTime; }
 
   /** Call on every user gesture; cheap when already running. */
@@ -102,13 +113,14 @@ export class Sound implements SoundApi {
     // small warm hall: decaying noise that gets duller with time
     const len = Math.floor(sr * 2.1), ir = ctx.createBuffer(2, len, sr);
     for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let lp = 0; for (let i = 0; i < len; i++) { const u = i / len, k = 0.55 * (1 - u) ** 1.5 + 0.05; lp += ((Math.random() * 2 - 1) - lp) * k; d[i] = lp * (1 - u) ** 3.2 * Math.min(1, i / (sr * 0.006)); } }
-    const verb = ctx.createConvolver(); verb.buffer = ir; const back = g(0.9); verb.connect(back).connect(this.master);
-    this.mus = g(this.vm ** 1.5 * 1.7); this.duck = g(1); this.duck.connect(this.mus).connect(this.master); const ms = g(0.42); this.mus.connect(ms).connect(verb);
-    this.fx = g(this.ve ** 1.5); this.fx.connect(this.master); this.wet = g(1); const fw = g(this.ve); this.wet.connect(fw).connect(verb);
+    const verb = ctx.createConvolver(); verb.buffer = ir; const back = g(0.9); this.hush = g(1); this.hush.connect(this.master); verb.connect(back).connect(this.hush);
+    this.mus = g(this.vm ** 1.5 * 1.7); this.duck = g(1); this.duck.connect(this.mus).connect(this.hush); const ms = g(0.42); this.mus.connect(ms).connect(verb);
+    this.fx = g(this.ve ** 1.5); this.fx.connect(this.hush); this.vox = g(this.ve ** 1.5); this.vox.connect(this.master); const awake = ctx.createConstantSource(); awake.offset.value = 0; awake.connect(this.vox); awake.start(); /* an idle bus misses volume changes */ this.wet = g(1); const fw = g(this.ve); this.wet.connect(fw).connect(verb);
     this.echo = g(0.5); const dl = ctx.createDelay(1), fb = g(0.38), lp = ctx.createBiquadFilter(); dl.delayTime.value = 0.41; lp.type = 'lowpass'; lp.frequency.value = 2200; this.echo.connect(dl).connect(lp).connect(this.duck); lp.connect(fb).connect(dl);
     this.combat = g(0); this.combat.connect(this.duck);
     const bed = (type: BiquadFilterType, f: number, q: number): [GainNode, BiquadFilterNode] => { const s = ctx.createBufferSource(), k = ctx.createBiquadFilter(), v = g(0); s.buffer = this.white; s.loop = true; k.type = type; k.frequency.value = f; k.Q.value = q; s.connect(k).connect(v).connect(this.fx); s.start(0, Math.random()); return [v, k]; };
     [this.rainG, this.rainF] = bed('lowpass', 5200, 0.3); [this.windG, this.windF] = bed('bandpass', 420, 1.6); [this.howlG, this.howlF] = bed('bandpass', 620, 11); [this.hissG, this.hissF] = bed('highpass', 3600, 0.5);
+    this.made = new Voices(ctx, this.vox, this.fx, this.wet, () => this.now());
   }
 
   /* ---------- building blocks ---------- */
@@ -131,6 +143,8 @@ export class Sound implements SoundApi {
   /* ---------- effects ---------- */
   sfx(n: Sfx, vol = 1, pan = 0) {
     const c = this.ctx; if (!c || this.ve <= 0 || !(vol > 0.01) || (this.clock === null && c.state !== 'running')) return;
+    if (n.startsWith('fx:')) { const k = n.slice(3); if (!this.voice(k, vol, pan) && FALL[k]) this.sfx(FALL[k], vol, pan); return; }
+    const hand = HAND[n]; if (hand && this.made!.ready(hand)) { this.voice(hand === 'flesh' && this.inFight && this.lord === 'warden' ? 'armor' : hand, vol, pan); return; }
     const t = this.now(), big = BIG.has(n); if (t - (this.last.get(n) ?? -1) < 0.035) return;
     let w = 0; for (const e of this.voices) if (e > t) this.voices[w++] = e; this.voices.length = w; if (w >= VOICES && !big) return;
     this.last.set(n, t);
@@ -141,6 +155,20 @@ export class Sound implements SoundApi {
     const off = c.createConstantSource(); off.offset.value = 0; off.connect(g); off.start(t); off.stop(this.end + 0.1); off.onended = () => { g.disconnect(); pn.disconnect(); send.disconnect(); };
     if (n === 'beacon_charge') this.dip(0.02, 0.7, 4.2); else if (n === 'beacon_lit') { this.dip(0.02, 0.05, 6.2); this.sec = 0; this.bar = 0; this.step = 0; } else if (n === 'boss_die') this.dip(0.05, 0.1, 4);
   }
+  /** one of the made sounds; the lords also push everything else aside for a moment */
+  private voice(n: string, vol: number, pan: number): boolean {
+    n = LIKE[n] ?? n;
+    const V = this.made!, i = n.indexOf('_'), id = n.slice(0, i), what = n.slice(i + 1); if (!V.has(n)) return false; if (!V.play(n, vol, pan)) return false; if (!MOVES[id]) return true;
+    const t = this.now(); this.lord = id; if (vol < 0.4) return true;
+    if (what === 'phase') { if (t - this.actAt > 2) { this.actAt = t; this.act = Math.min(3, this.act + 1); this.dip(0.08, 0.06, 1); if (this.mood === 'boss') { this.sec = 1; this.bar = this.step = 0; this.next = t + 1.15; } } }
+    else if (what === 'die') this.dip(0.03, 0.25, 4.6);
+    else if (what === 'roar') this.press(0.5, t, 0.8, 0.5);
+    else if (what.endsWith('_hit')) this.press(0.55, t, 0.1, 0.28);
+    else if (MOVES[id].includes(what)) { const d = V.length(n) || 0.95; this.press(0.7, t, d, 0.3, 0.08); if (id === 'dark') this.press(0.02, t + d - 0.24, 0.22, 0.12, 0.035, true); } // make room for the warning; before the Dark strikes the world holds its breath
+    return true;
+  }
+  /** everything but the lord himself goes quiet, then comes back */
+  private press(to: number, at: number, hold: number, back: number, speed = 0.012, keep = false) { const p = this.hush.gain; p.cancelScheduledValues(keep ? at : this.now()); p.setTargetAtTime(to, at, speed); p.setTargetAtTime(1, at + hold, back); }
   /** pull the music down and let it come back after `hold` seconds */
   private dip(to: number, speed: number, hold: number) { const p = this.duck.gain, t = this.now(); p.cancelScheduledValues(t); p.setTargetAtTime(to, t, speed); p.setTargetAtTime(1, t + hold, 1.4); }
 
@@ -197,6 +225,9 @@ export class Sound implements SoundApi {
     if (s.night > 0.6 && s.dark < 0.4 && ug < 0.5 && s.rain < 0.3 && !s.title && !s.dream && this.season !== 'winter' && (s.weather === undefined || !LOUDSKY.has(s.weather)) && CRICKETS.has(s.biome) && (this.cricket -= dt * (this.season === 'summer' ? 2.4 : 1)) < 0) this.crickets(t);
     if (!s.title && !s.dream && ug < 0.5) this.outdoors(dt, s, t);
 
+    // a fight begins: have the roars ready. A while after it ends: give the memory back
+    if (s.boss !== this.inFight) { this.inFight = s.boss; if (s.boss) { this.act = 1; this.lord = ''; this.made!.brace(); } else this.after = 14; } if (!s.boss && this.after > 0 && (this.after -= dt) <= 0) this.made!.forget();
+    const ph = (s as { phase?: number }).phase; if (ph && s.boss) this.act = Math.min(3, Math.max(1, ph));
     // which track fits; switches wait a moment so walking along a border does not flip back and forth
     this.isDark = s.dark > (this.isDark ? 0.4 : 0.55); this.isNight = s.night > (this.isNight ? 0.4 : 0.6);
     const m: Mood = s.title ? 'title' : s.boss ? 'boss' : s.dream ? 'dream' : s.siege ? 'siege' : ug > 0.5 ? 'cave' : this.isDark ? 'dark' : this.isNight ? 'night' : s.biome;
@@ -239,9 +270,11 @@ export class Sound implements SoundApi {
     this.mood = m; this.step = this.bar = this.sec = 0; this.next = t + (m === 'boss' ? 0.15 : 0.5);
   }
 
+  /** the battle music of this lord in this phase */
+  private score(): Track { const k = this.lord + this.act; let t = this.scores.get(k); if (!t) { const b = TRACKS.boss, l = LORDLY[this.lord] ?? b; this.scores.set(k, t = { ...b, scale: l.scale, root: l.root + HIGHER[this.act - 1], bpm: b.bpm + FASTER[this.act - 1], bright: b.bright + this.act * 250 - 250 }); } return t; }
   /** one sixteenth note of everything */
   private tick() {
-    const tr = TRACKS[this.mood!], bus = this.bus!, cd = this.mood === 'boss' ? 0 : this.cd, t = this.next, bpm = tr.bpm + (124 - tr.bpm) * Math.min(1, cd * 1.2) * (tr.bpm < 124 ? 1 : 0), sd = 15 / bpm, year = this.outside > 0.5 && this.mood !== 'boss' && this.mood !== 'siege' && this.mood !== 'dark' && this.mood !== 'cave' ? this.season : null, kind = tr.plan[this.sec % tr.plan.length], st = this.step, bar = this.bar;
+    const tr = this.mood === 'boss' ? this.score() : TRACKS[this.mood!], bus = this.bus!, cd = this.mood === 'boss' ? 0 : this.cd, t = this.next, bpm = tr.bpm + (124 - tr.bpm) * Math.min(1, cd * 1.2) * (tr.bpm < 124 ? 1 : 0), sd = 15 / bpm, year = this.outside > 0.5 && this.mood !== 'boss' && this.mood !== 'siege' && this.mood !== 'dark' && this.mood !== 'cave' ? this.season : null, kind = tr.plan[this.sec % tr.plan.length], st = this.step, bar = this.bar;
     const sc = cd > 0.4 && tr.scale !== PHR ? AEO : tr.scale, ch = CHORDS[kind][bar], calm = 1 - Math.min(0.85, cd * 1.3), low = tr.root > 70 ? tr.root - 24 : tr.root - 12, barLen = sd * 16;
     if (!st && !bar) this.notes = kind === 'A' ? A : kind === 'B' ? BB : kind === 'frag' ? FRAG : kind === 'walk' ? this.improvise(CHORDS.walk, tr) : kind === 'theme' ? A : [[], [], [], []];
     if (!st) { // chord and bass
@@ -281,6 +314,18 @@ export class Sound implements SoundApi {
     if (hot && st % 2 === 0) this.play('stacc', root - 12 + deg(sc, ch + [0, 2, 4, 7, 4, 2, 4, 2][st / 2]), t, sd, 0.2, bus);
     if (bar === 3 && st >= 8) this.drum(st < 12 ? 'taiko' : 'low', t, 0.25 + (st - 8) * 0.05, bus); // fill
     if (!st && !bar) this.N('highpass', 4500, 2500, 0.5, 1.6, 0.12, 0, 0.003, bus);
+    if (this.act < 2) return; // second phase: voices behind it, a second drummer, and the lord's own instrument
+    const L = this.lord, len = sd * 16; if (!st) this.pad([b + 24, b + 31, b + 36], t, len, 0.014 + this.act * 0.004, 900 + this.act * 400, bus);
+    if ('..xx..x...xx..xx'[st] === 'x') this.drum('taiko', t, 0.12 + this.act * 0.05, bus);
+    this.at = t; this.p = 1;
+    if (L === 'warden') { if (!st && !(bar & 1)) { const f = hz(b + 12); for (const [q, v, d] of [[1, 0.16, 2.6], [2, 0.13, 2.2], [2.4, 0.1, 1.8], [3, 0.06, 1.4], [4.03, 0.07, 1], [5.4, 0.04, 0.6]]) this.T('sine', f * q, f * q, d, v, 0, 0.003, bus); } }
+    else if (L === 'widow') { if (st % 4 === 2) this.play('glass', root + deg(sc, ch + [0, 4, 2, 5][st >> 2]), t, sd * 3, 0.12, this.echo); }
+    else if (L === 'dragon') { if (st === 0 || st === 6 || st === 10) for (const k of [12, 19]) this.play('brass', b + k, t, sd * 2, 0.17, bus); }
+    else if (L === 'dark' && !st) { this.N('bandpass', 260, 1500, 2.5, len, 0.16, 0, len * 0.92, bus); this.T('sine', hz(b + 1), hz(b), len, 0.16, 0, len * 0.5, bus); }
+    if (this.act < 3) return; // third: strings that will not sit still, a roll into every turn, a rising wind
+    this.play('stacc', root + deg(sc, ch + (st & 1 ? 4 : bar === 3 ? 8 : 7)), t, sd, st % 4 ? 0.075 : 0.12, bus);
+    if (bar === 3) this.drum(st & 1 ? 'taiko' : 'low', t, 0.12 + st * 0.018, bus); if (!st && bar === 2) { this.at = t; this.N('bandpass', 380, 4200, 1.4, len * 2, 0.2, 0, len * 1.9, bus); }
+    if (!st && !(bar & 1)) { this.at = t; this.N('highpass', 3800, 2200, 0.5, 1.2, 0.08, 0, 0.003, bus); }
   }
   /** pulse and drums laid over whatever plays, stronger with danger */
   private fight(t: number, st: number, cd: number, ch: number, low: number) {

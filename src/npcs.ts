@@ -4,6 +4,8 @@ import { Builder } from './mesh';
 import { actorMat } from './actors';
 import { Clay, HAIR_FIT, HAT_HAIR, arm, eyes, faceDetail, hair, hat, leg, skull } from './figure';
 import { B, SEA, SOLID_PROP, World, clamp, hash } from './world';
+import { duty, dutyLabel, rank as titleOf } from './royal';
+import { CITY, COURT, ROYALS } from './court';
 import type { BossId, Game, ItemId, Line, NpcInfo, NpcsApi, Offer, Structure } from './api';
 
 /* =============================== looks =============================== */
@@ -166,8 +168,8 @@ export function emoteShape(k: Emote) {
 
 /* =============================== the cast =============================== */
 type Talk = string[]; // boxes shown one after another
-interface Quest { need?: ItemId; n?: number; ready?: (g: Game) => boolean; label: string; ask: Talk; yes: string; wait: string; done: Talk; pay: Partial<Record<ItemId, number>>; toast: string }
-interface Person {
+export interface Quest { need?: ItemId; n?: number; ready?: (g: Game) => boolean; label: string; ask: Talk; yes: string; wait: string; done: Talk; pay: Partial<Record<ItemId, number>>; toast: string }
+export interface Person {
   id: string; name: string; look: Look; work: Work; likes: ItemId[]; icon: Emote;
   intro: Talk; hi: [string[], string[], string[]]; chat: [Talk[], Talk[], Talk[]]; menu: string[];
   rain: string; night: string; hurt: string; boss: Record<string, string>; lit: [string, string]; after: string; bye: string[]; love: string; thanks: string; door: string;
@@ -335,6 +337,7 @@ export const CAST: Person[] = [
     top: { lines: ['Stay until morning? Just once. I want somebody to see it. I always miss the end.'], cards: ['You sit on the wall and wait. Orrin tells you the plot of a book about pigs.', 'When the sun comes up he does not fade at once. He laughs. "Oh. It is PINK."', 'For a moment there is a man there, not a ghost, with ink on his sleeve.'], give: { core_frost: 1, light_shard: 3 } },
     quest: { need: 'copper', n: 8, label: 'About that bell', ask: ['My bell is cracked. I ring and it goes "tunk". Two hundred years of tunk.', 'Would 8 copper mend it? I would do it myself, but, well. (He puts a hand through a wall.)'], yes: 'Marvellous. I shall wait. I am superb at it.', wait: 'Eight copper, was it? No rush. Tunk.', done: ['Oh! Hold it there. A little warmer. ...Now. Listen.', '(It rings, gold and round. Far away, on a dark hill, something seems to look up.)'], pay: { shadow_dust: 4, light_shard: 3 }, toast: 'Orrin\'s bell rings true' },
   },
+  ...COURT,
 ];
 const PEOPLE = new Map(CAST.map(p => [p.id, p]));
 /** Who comes home to the first village, then to the second and third healed one. */
@@ -418,7 +421,7 @@ type Doing = 'work' | 'wander' | 'gather' | 'bed' | 'visit' | 'follow';
 class Agent implements Mover {
   pos = new THREE.Vector3(); yaw = 0; visY = 0; vy = 0; speed = 0; phase = Math.random() * 6; t = Math.random() * 20; headYaw = 0; wave = 0; pose: Pose = 'idle';
   way: P3[] = []; step = 0; doing: Doing = 'wander'; wait = 0; stuck = 0; tries = 0; plan: { x: number; y: number; z: number; doing: Doing; face?: P3 } | null = null; face: P3 | null = null;
-  asleep = false; delay = 0; size = 0; emote: THREE.Mesh; emoteT = 0; chatT = 3 + Math.random() * 6; greetT = 0; pauseT = 5; talking = false; home: P3 | null = null; spot: P3 | null = null; seat = 0; pace = 1.5; gone = false;
+  asleep = false; delay = 0; size = 0; emote: THREE.Mesh; emoteT = 0; chatT = 3 + Math.random() * 6; greetT = 0; pauseT = 5; talking = false; home: P3 | null = null; spot: P3 | null = null; /** a guard's round, or the one place they stand */ beat: P3[] | null = null; /** clothes that are not drawn by lot */ own: Look | null = null; seat = 0; pace = 1.5; gone = false;
   constructor(public id: string, public name: string, public rig: Folk | Pet, public kind: 'named' | 'folk' | 'cat' | 'dog' | 'ghost', public race: Race | null, public work: Work, public seed: number, public icon: Emote) {
     this.emote = new THREE.Mesh(emoteShape('dots'), bubbleMat); this.emote.renderOrder = 8; this.emote.visible = false; this.emote.rotation.order = 'YXZ'; rig.root.visible = false;
   }
@@ -426,7 +429,7 @@ class Agent implements Mover {
   show(k: Emote, secs = 2.2) { this.emote.geometry = emoteShape(k); this.emoteT = secs; }
   get pet() { return this.kind === 'cat' || this.kind === 'dog'; }
 }
-interface Village { s: Structure; group: number; people: Agent[]; hearth: P3; statue: THREE.Mesh | null }
+interface Village { /** how far people stroll */ r: number; s: Structure; group: number; people: Agent[]; hearth: P3; statue: THREE.Mesh | null }
 const pick = <T,>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
 const HOME_VILLAGE = 'village:0,0';
 
@@ -448,10 +451,10 @@ export class Npcs implements NpcsApi {
     let v: Structure | null = null, vd = 1e9, r: Structure | null = null, rd = 1e9;
     for (const s of this.places(h.x, h.z, 70)) {
       const d = Math.hypot(h.x - s.x, h.z - s.z) - s.r;
-      if (s.kind === 'village' && d < 34 && d < vd && g.dark(s.x, s.z) < 0.4) { v = s; vd = d; }
+      if ((s.kind === 'village' || s.kind === 'kingdom') && d < 34 && d < vd && g.dark(s.x, s.z) < 0.4) { v = s; vd = d; }
       if (s.kind === 'ruin' && d < 22 && d < rd) { r = s; rd = d; }
     }
-    if (v && !this.village) this.settle(v);
+    if (v && !this.village) { if (v.kind === 'kingdom') this.crown(v); else this.settle(v); }
     if (r && !this.orrin && g.night > 0.5) this.haunt(r);
   }
 
@@ -460,7 +463,7 @@ export class Npcs implements NpcsApi {
     if (first) { if (s.id === HOME_VILLAGE) this.setFlag(key, 1); else { const n = Math.max(1, this.flag('villages')) + 1; this.setFlag('villages', n); this.setFlag(key, n); } }
     const group = this.flag(key), named = GROUPS[group - 1] ?? [], spots = s.spots ?? [], of = (re: RegExp) => spots.filter(q => re.test(q.type)), posts = of(/^npc/), doors = of(/^door/), homes = of(/^home/);
     const fit = (q: { x: number; y: number; z: number }): P3 => roomNear(w, q.x, q.y, q.z) ?? [q.x, q.y, q.z];
-    const hearth: P3 = [s.x, s.y, s.z], v: Village = this.village = { s, group, people: [], hearth, statue: null }; // the well stands in the middle
+    const hearth: P3 = [s.x, s.y, s.z], v: Village = this.village = { s, r: s.r, group, people: [], hearth, statue: null }; // the well stands in the middle
     const seed = Math.floor(hash(Math.round(s.x), Math.round(s.z), 5) * 1e6), folk = group === 1 ? 4 : 6, ring = (i: number, r: number): P3 => { const a = i * 2.4 + seed; return fit({ x: s.x + Math.sin(a) * r, y: s.y, z: s.z + Math.cos(a) * r }); };
     // posts come as: one by each house, then the stall, then the fields; Dov takes the stall, the others keep a house
     const stall = posts.length > doors.length ? doors.length : -1, order = posts.map((_, k) => k).filter(k => k !== stall); let used = 0;
@@ -482,6 +485,26 @@ export class Npcs implements NpcsApi {
     if (!g.save.seen.includes(s.id)) g.save.seen.push(s.id); if (first) { g.ui.toast('The villagers are coming home'); g.sfx('quest', 0.7); }
     if (this.flag('statue:' + s.id)) this.statue();
   }
+  /** Highmere: three with a story, a dozen with opinions, and the guard. */
+  private crown(s: Structure) {
+    const g = this.g, w = g.world, spots = s.spots ?? [], of = (t: string) => spots.filter(q => q.type === t), fit = (q: { x: number; y: number; z: number }): P3 => roomNear(w, q.x, q.y, q.z) ?? [q.x, q.y, q.z], seed = Math.floor(hash(Math.round(s.x), Math.round(s.z), 6) * 1e6);
+    const plaza = of('stall'), mid = plaza.length ? plaza.reduce((a, q) => [a[0] + q.x / plaza.length, a[1] + q.z / plaza.length], [0, 0]) : [s.x, s.z], v: Village = this.village = { s, r: 24, group: 9, people: [], hearth: [mid[0], s.y, mid[1]], statue: null }, homes = of('home'), posts = of('npc'); let i = 0;
+    const add = (a: Agent, spot: P3) => { const b = homes[i % Math.max(1, homes.length)]; a.spot = spot; a.home = b ? fit(i >= homes.length ? { x: b.x + 0.9, y: b.y, z: b.z } : b) : spot; a.seat = i++; a.size = 1; g.scene.add(a.rig.root, a.emote); v.people.push(a); a.put(spot); this.next(a, true); };
+    for (const id of ROYALS) { const q = of('royal:' + id)[0]; if (q) add(this.makeNamed(id), fit(q)); }
+    const order = posts.map((q, k) => [hash(seed, k, 3), q] as const).sort((a, b) => a[0] - b[0]).map(q => q[1]);
+    for (let k = 0; k < 11; k++) {
+      const q = folkLook(seed + k * 53), own = NAMES[q.race]; if (k % 4 === 1 && !q.hat && q.race !== 'cat') q.hat = 'wide'; if (k % 3 === 0) q.cape = pick(['#2f5cb0', '#8a3b4a', '#3d6f63']);
+      const a = new Agent(`folk${k}`, own[(seed + k * 3) % own.length], new Folk(q), 'folk', q.race, q.hold === 'broom' ? 'sweep' : q.hold === 'book' ? 'read' : 'stand', seed + k * 53, pick(['sun', 'bread', 'note', 'laugh'] as Emote[])); a.own = q; add(a, order.length ? fit(order[k % order.length]) : v.hearth);
+    }
+    const beat = of('beat').map(fit), stand = of('post').map(fit), who = ['Guard Tobin', 'Guard Wilf', 'Guard Asta', 'Guard Bram', 'Guard Ilse', 'Guard Otto', 'Guard Merrin', 'Guard Pim'];
+    for (let k = 0; k < stand.length + 2 && k < who.length; k++) {
+      const l = folkLook(seed + 900 + k * 7), man = l.race === 'human', q: Look = { race: 'human', skin: man ? l.skin : '#d6a07a', hair: man ? l.hair : '#4b2f25', style: 'short', top: '#b9c4d4', pants: '#23407e', accent: '#ffce5c', cape: '#2f5cb0', hold: 'staff', size: 1.02, headExtra: [[-0.29, 0.26, -0.28, 0.58, 0.26, 0.56, '#b9c4d4'], [-0.31, 0.24, -0.3, 0.62, 0.07, 0.6, '#ffce5c'], [-0.05, 0.5, -0.22, 0.1, 0.16, 0.42, '#2f5cb0'], [-0.04, 0.1, 0.26, 0.08, 0.2, 0.05, '#dfe6ee']] };
+      const a = new Agent(`folk${20 + k}`, who[k], new Folk(q), 'folk', 'human', 'stand', seed + 900 + k, 'bang'), post = stand[k]; a.own = q; a.pace = 1.7; a.beat = post ? [post] : beat; if (!a.beat.length) continue; add(a, post ?? beat[k % beat.length]);
+    }
+    const cats: [string, string, string, P3 | undefined][] = [['Her Grace', '#f4f1ff', '#c9c2e8', of('throne').map(fit)[0]], ['Bailiff', '#3a3546', '#8f8a9c', plaza.map(fit)[0]]];
+    cats.forEach(([name, a1, a2, at], k) => { const a = new Agent(`cat${k}`, name, new Pet(false, a1, a2, '#ffce5c'), 'cat', null, 'stand', seed + k, 'heart'); a.pace = 1.3; add(a, at ?? v.hearth); });
+    if (!g.save.seen.includes(s.id)) g.save.seen.push(s.id);
+  }
   private dogRig() { return new Pet(true, '#c98f5a', '#7a4a2f', this.flag('q:dog') > 1 ? '#e2483d' : null); }
   /** Gifts the whole village wears once a side quest is done. */
   private dress(q: Look) { if (q.ghost) return; if (this.flag('q:bruna') > 1) q.scarf = '#d8473a'; if (this.flag('q:nessa') > 1 && !q.hat && q.race !== 'cat') q.hat = 'flowers'; }
@@ -497,7 +520,7 @@ export class Npcs implements NpcsApi {
     const v = this.village; if (!v) return;
     v.people.forEach((a, k) => {
       if (a.kind === 'cat') return; const old = a.rig, scene = this.g.scene;
-      if (a.kind === 'named') a.rig = this.makeNamed(a.id).rig; else if (a.kind === 'dog') a.rig = this.dogRig(); else { const q = folkLook(a.seed); this.dress(q); a.rig = new Folk(q); }
+      if (a.kind === 'named') a.rig = this.makeNamed(a.id).rig; else if (a.kind === 'dog') a.rig = this.dogRig(); else { const q = a.own ? { ...a.own } : folkLook(a.seed); if (!a.beat) this.dress(q); a.rig = new Folk(q); }
       a.rig.root.position.copy(old.root.position); a.rig.body.rotation.y = old.body.rotation.y; a.rig.root.visible = old.root.visible; scene.remove(old.root); old.dispose(); scene.add(a.rig.root);
       if (a.rig.root.visible && k < 9) this.g.bits.burst(a.pos.x, a.pos.y + 1, a.pos.z, ['#ffce5c', '#fff6e0', '#ff8fb0'], 5, 2);
     });
@@ -524,18 +547,21 @@ export class Npcs implements NpcsApi {
 
   /* ---------- daily life ---------- */
   private hour(a: Agent): 'work' | 'gather' | 'bed' {
+    if (a.beat || (a.id === 'king' && this.g.time > 0.24 && this.g.time < 0.95)) return 'work';
     const t = this.g.time, late = a.kind === 'named' ? 0.95 : 0.87;
     if ((t > late || t < 0.235) && !(a.kind === 'named' && this.g.save.quest <= 5) && !a.pet) return 'bed'; // someone always waits up for the first meeting
     return t > 0.7 || t < 0.235 ? 'gather' : 'work';
   }
   /** Choose what to do next. `now` places the villager there at once (used when the hero walks into view). */
   private next(a: Agent, now = false) {
-    const v = this.village, w = this.g.world; if (!v) return; let to: P3 | null = null, doing: Doing = 'wander', face: P3 | undefined; const h = this.hour(a), r = v.s.r;
-    if (h === 'bed') { to = a.home; doing = 'bed'; }
+    const v = this.village, w = this.g.world; if (!v) return; let to: P3 | null = null, doing: Doing = 'wander', face: P3 | undefined; const h = this.hour(a), r = v.r;
+    if (a.beat) { to = pick(a.beat); doing = 'work'; }
+    else if (ROYALS.includes(a.id) && h === 'work') { to = a.spot; doing = 'work'; }
+    else if (h === 'bed') { to = a.home; doing = 'bed'; }
     else if (h === 'gather') { const an = a.seat / 11 * Math.PI * 2 + 0.3, R = 3 + (a.seat * 2 % 3) * 0.6; to = roomNear(w, v.hearth[0] + Math.sin(an) * R, v.hearth[1], v.hearth[2] + Math.cos(an) * R, 2); doing = 'gather'; face = v.hearth; }
     else if (a.spot && Math.random() < (a.kind === 'named' ? 0.78 : a.pet ? 0.2 : 0.5)) { to = a.spot; doing = 'work'; }
     else if (!a.pet && Math.random() < 0.45) { const o = pick(v.people.filter(q => q !== a && !q.asleep && !q.delay && q.speed < 0.1)); if (o) { const an = Math.random() * 6.28; to = roomNear(w, o.pos.x + Math.sin(an) * 1.5, o.pos.y, o.pos.z + Math.cos(an) * 1.5, 2); doing = 'visit'; face = [o.pos.x, o.pos.y, o.pos.z]; } }
-    if (!to) { const an = Math.random() * 6.28, d = (0.25 + Math.random() * 0.6) * r; to = roomNear(w, v.s.x + Math.sin(an) * d, v.s.y, v.s.z + Math.cos(an) * d, 3); doing = 'wander'; }
+    if (!to) { const an = Math.random() * 6.28, d = (0.25 + Math.random() * 0.6) * r; to = roomNear(w, v.hearth[0] + Math.sin(an) * d, v.s.y, v.hearth[2] + Math.cos(an) * d, 3); doing = 'wander'; }
     if (!to) { a.wait = 4; return; }
     if (now) { a.put(to); this.arrive(a, doing, face ?? null); } else a.plan = { x: to[0], y: to[1], z: to[2], doing, face };
   }
@@ -632,7 +658,7 @@ export class Npcs implements NpcsApi {
     m.position.set(p.x, a.visY + a.rig.height + 0.24 - low + Math.sin(a.t * 3) * 0.05, p.z); m.rotation.set(-this.g.view.pitch, yaw, 0); m.scale.setScalar((ask ? 1.3 : Math.min(1, a.emoteT * 6 + 0.01)) * (a.pet ? 0.75 : 1));
   }
   private wants(a: Agent): boolean {
-    const g = this.g; if (a.kind === 'dog') return this.flag('q:dog') < 2 && this.can('bone', 1); if (a.kind !== 'named' && a.kind !== 'ghost') return false; if (!this.flag('met:' + a.id)) return a.id === 'brannoc' || a.kind === 'ghost' || g.save.quest > 5;
+    const g = this.g; if (a.kind === 'dog') return this.flag('q:dog') < 2 && this.can('bone', 1); if (a.kind !== 'named' && a.kind !== 'ghost') return false; if (a.id === 'king' && this.flag('met:king')) { const l = dutyLabel(g); if (l && (l.startsWith('Report') || !this.flag('royal:on'))) return true; } if (!this.flag('met:' + a.id)) return a.id === 'brannoc' || ROYALS.includes(a.id) || a.kind === 'ghost' || g.save.quest > 5;
     const s = this.flag('q:' + a.id); return s === 1 ? this.ready(PEOPLE.get(a.id)!.quest) : s === 0 && this.flag('noask:' + a.id) !== g.day + 1;
   }
   private can(id: ItemId, n: number) { return (this.g.count(id) ?? 0) >= n; }
@@ -686,8 +712,9 @@ export class Npcs implements NpcsApi {
   }
 
   private async folkTalk(a: Agent) {
-    const g = this.g, L = FOLK, small = (folkLook(a.seed).size ?? 1) < 0.8; let line: string | null = null;
-    if (small) line = this.deal('kid', L.kid);
+    const g = this.g, L = FOLK, small = ((a.own ?? folkLook(a.seed)).size ?? 1) < 0.8, city = this.village?.s.kind === 'kingdom'; let line: string | null = null;
+    if (city && (a.beat || Math.random() < 0.7)) line = a.beat ? this.deal('cguard', CITY.guard) : small ? this.deal('ckid', CITY.kid) : this.deal('cfolk', CITY.folk);
+    else if (small) line = this.deal('kid', L.kid);
     else if (g.save.flags.ended && this.today('f:after')) line = L.after[0];
     else if (g.rain > 0.4 && Math.random() < 0.6) line = this.deal('frain', L.rain); else if (g.night > 0.5 && Math.random() < 0.5) line = this.deal('fnight', L.night);
     else {
@@ -718,7 +745,9 @@ export class Npcs implements NpcsApi {
       if (id === 'nessa' && g.hp < g.maxHp) opts.push(['Patch me up', async () => { g.heal(g.maxHp); g.sfx('levelup', 0.5); await say([this.deal('patch', ['There. Good as old. New is not what we do here.', 'Done. You may cry now, or say thank you. Same price.'])]); return true; }]);
       if (id === 'idris') { const fee = this.bond(id) >= 3 || !this.flag('hint') ? 0 : 5; opts.push([`Where to go? (${fee ? fee + ' coins' : 'free'})`, async () => { if (fee && !g.take('coin', fee)) { await say(['Five coins. Pencils do not grow on trees. Well. They do. But it takes ages.']); return true; } const t = this.reveal(); if (t) this.setFlag('hint', this.flag('hint') + 1); else if (fee) g.give('coin', fee, true); await say([t ?? 'You know more than my map does. I am proud, and slightly out of work.']); return true; }]); }
       if (p.shop) opts.push(['Trade', async () => { const cut = this.bond(id) >= 3 ? 0.8 : 1; g.ui.trade(p.shopName ?? p.name, p.shop!(g, this.bond(id)).map(o => (o.give.coin ? { ...o, give: { ...o.give, coin: Math.max(1, Math.round(o.give.coin * cut)) } } : o))); return false; }]);
-      if (id === 'brannoc') opts.push(['Socket a core', async () => { g.ui.socket(); return false; }]);
+      if (id === 'king') { const l = dutyLabel(g); if (l) opts.push([l, async () => { await duty(g, say, i => this.pay(i)); return true; }]); }
+      if (id === 'captain') opts.push(['What do they call me here?', async () => { await say([`On the roll? You are "${titleOf(g)}". ${(g.save.flags.royal ?? 0) < 5 ? 'The king has more for you to do. He always does.' : 'There is nothing above that. I checked. I was jealous.'}`]); return true; }]);
+      if (id === 'brannoc' || id === 'captain') opts.push(['Socket a core', async () => { g.ui.socket(); return false; }]);
       if (qs < 2) opts.push([qs ? q.label : 'Need any help?', async () => {
         if (!qs) { const c0 = await say(q.ask, ['I will do it', 'Not today']); if (c0 === 0) { this.setFlag('q:' + id); await say([q.yes]); } else this.setFlag('noask:' + id, g.day + 1); return true; }
         if (!this.ready(q) || (q.need && !g.take(q.need, q.n ?? 1))) { await say([q.wait]); return true; }
@@ -744,7 +773,7 @@ export class Npcs implements NpcsApi {
     for (const r of [150, 320, 640]) { for (const q of this.places(h.x, h.z, r)) { const d = Math.hypot(q.x - h.x, q.z - h.z); if (d < bd && d > 24 && !seen.includes(q.id)) { bd = d; s = q; } } if (s) break; }
     if (!s) return null; const dx = s.x - h.x, dz = s.z - h.z; seen.push(s.id); g.ui.toast(`On your map: ${s.name}`); if (quiet) return s.name;
     const way = (Math.abs(dz) > Math.abs(dx) * 0.45 ? (dz < 0 ? 'north' : 'south') : '') + (Math.abs(dx) > Math.abs(dz) * 0.45 ? (dx < 0 ? 'west' : 'east') : ''), far = Math.max(10, Math.round(bd / 10) * 10);
-    const tip: Partial<Record<Structure['kind'], string>> = { beacon: 'A dead beacon. Take light shards.', keep: 'Bring a friend. Or two swords.', nest: 'It is warm there. Too warm.', galleon: 'A ship, on dry land. I checked twice.', greattree: 'A tree so big I drew it on two pages.', cavemouth: 'A hole. A good one.', ruin: 'Lovely by day. Talkative by night.', camp: 'Bandits. They steal pencils.', village: 'Empty houses. For now.' };
+    const tip: Partial<Record<Structure['kind'], string>> = { beacon: 'A dead beacon. Take light shards.', kingdom: 'A whole CITY. With a king in it. Comb your hair.', keep: 'Bring a friend. Or two swords.', nest: 'It is warm there. Too warm.', galleon: 'A ship, on dry land. I checked twice.', greattree: 'A tree so big I drew it on two pages.', cavemouth: 'A hole. A good one.', ruin: 'Lovely by day. Talkative by night.', camp: 'Bandits. They steal pencils.', village: 'Empty houses. For now.' };
     return `${s.name}, ${far} steps ${way || 'that way'}. ${tip[s.kind] ?? ''}`.trim();
   }
 }

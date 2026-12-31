@@ -1,7 +1,7 @@
 // Weather and small life around the hero. Every speck is a coloured box in one of seven instanced meshes, so all of this costs seven draw calls at most.
 import * as THREE from 'three';
 import type { Game, Sfx, WeatherId } from './api';
-import { B, Biome, CS, H, WATER_Y, clamp, smooth } from './world';
+import { B, Biome, CS, H, WATER_Y, clamp, inAbyss, smooth } from './world';
 import { SKY_N, uniforms } from './pixel';
 import { SeasonId, blend, seasonAt } from './seasons';
 import { localWeather, pickWeather, WEATHERS } from './weather';
@@ -124,7 +124,7 @@ class SkyMap {
 }
 
 /** The colour of the air in each weather: thickness, clear radius, streaks. */
-const HAZE: [WeatherId, number, number, number, string][] = [['fog', 0.9, 5, 0, '#a9b6c4'], ['blizzard', 0.84, 5, 1, '#9db0ce'], ['sandstorm', 0.84, 4.5, 0.9, '#cf9a56'], ['snowfall', 0.3, 8, 0.1, '#b4c2d8'], ['ashfall', 0.62, 5, 0.1, '#6e5450'], ['storm', 0.42, 7, 0.25, '#56667e'], ['rain', 0.2, 9, 0, '#8296ab'], ['hail', 0.25, 8, 0.1, '#93a6bc'], ['spores', 0.5, 5, 0, '#4a9c92'], ['heat', 0.16, 9, 0, '#f0c890']];
+const HAZE: [WeatherId, number, number, number, string][] = [['fog', 0.8, 8, 0, '#a9b6c4'], ['blizzard', 0.74, 7, 1, '#9db0ce'], ['sandstorm', 0.72, 7, 0.9, '#cf9a56'], ['snowfall', 0.3, 8, 0.1, '#b4c2d8'], ['ashfall', 0.62, 5, 0.1, '#6e5450'], ['storm', 0.42, 7, 0.25, '#56667e'], ['rain', 0.2, 9, 0, '#8296ab'], ['hail', 0.25, 8, 0.1, '#93a6bc'], ['spores', 0.5, 5, 0, '#4a9c92'], ['heat', 0.16, 9, 0, '#f0c890']];
 const HAZE_C = HAZE.map(h => new THREE.Color(h[4])), AIR: [Biome, number, THREE.Color][] = [['jungle', 0.26, new THREE.Color('#9cc4a4')], ['marsh', 0.36, new THREE.Color('#93a48f')], ['glowwood', 0.22, new THREE.Color('#5d8fae')], ['ash', 0.2, new THREE.Color('#7a5a58')]];
 /** What the light does: [red, green, blue] on the whole picture, and how much sun is left. */
 const GRADE: Partial<Record<WeatherId, [number, number, number, number]>> = { rain: [0.93, 0.98, 1.04, 0.85], storm: [0.8, 0.88, 1, 0.6], fog: [0.98, 1, 1.02, 0.5], snowfall: [0.84, 0.9, 1.02, 0.7], blizzard: [0.72, 0.8, 0.95, 0.45], hail: [0.9, 0.96, 1.05, 0.65], sandstorm: [1.12, 0.96, 0.72, 0.6], heat: [1.16, 1.03, 0.8, 1.1], petals: [1.07, 0.97, 1.03, 1], spores: [0.78, 0.98, 0.98, 0.75], ashfall: [0.98, 0.76, 0.7, 0.55], rainbow: [1.03, 1.02, 1, 1.05], starshower: [0.98, 1, 1.1, 1], aurora: [0.95, 1.02, 1.05, 1] };
@@ -153,8 +153,9 @@ export class Ambience {
   private speck(x: number, y: number, z: number, vx: number, vy: number, vz: number, d: number, s: number, c: THREE.Color, g = 9, f = y - 0.1) { if (this.specks.length < 130) this.specks.push({ x, y, z, vx, vy, vz, t: 0, d, s, c, g, f }); }
   private ring(x: number, y: number, z: number, r: number, d: number, k = 1) { if (this.rings.length < 60) this.rings.push({ x, y, z, t: 0, d, r, k }); }
 
+  /** 0..1: inside a lair the weather holds its breath */ hush = 0;
   update(dt: number) {
-    const g = this.g, h = g.hero.pos; if (!(dt >= 0)) return; this.t += dt; const dream = !!g.dreaming;
+    const g = this.g, h = g.hero.pos; if (!(dt >= 0)) return; this.t += dt; const dream = !!g.dreaming || inAbyss(h.x, h.z);
     const first = this.first, ease = first ? 1 : Math.min(1, dt * 0.7); this.first = false;
     let b: Biome = 'meadow'; try { b = g.world.biome(Math.floor(h.x), Math.floor(h.z)); } catch { /* world not ready */ } this.land = b;
     for (const k of BIOMES) this.w[k] += ((k === b ? 1 : 0) - this.w[k]) * ease; const W = this.w, Y = this.year = g.seasons ?? blend(1, 0.4);
@@ -162,8 +163,8 @@ export class Ambience {
     const c = g.world.ceilingAt(h.x, h.y, h.z), inside = c !== null && c !== undefined && c < H; this.roof += ((inside ? 1 : 0) - this.roof) * Math.min(1, dt * 4); this.lid = inside ? h.y + 2.4 : 1e9;
     this.sky(dt, first); if (!dream) this.sky2.update(); this.paint(dt, first, dream);
     for (const c of this.clouds) c.begin(); if (dream) { this.doFeet(); this.doSpecks(dt); for (const c of this.clouds) c.end(); return; }
-    const open = 1 - this.under, live = (1 - this.dark) * open, day = 1 - g.night, on = this.on, calm = 1 - this.harsh, mild = W.meadow + W.forest + W.blossom, green = mild + W.marsh + W.jungle * 0.8, warm = 1 - Y.winter * (1 - W.jungle);
-    this.doRain(dt, (g.rain / (1 - this.roof * 0.6)) * open); this.doHail(dt, on.hail * open); this.doSnow(dt, Math.max(W.snow * 0.2, Y.winter * mild * 0.1, on.snowfall * 0.75, on.blizzard) * open);
+    const open = 1 - this.under, still = open * (1 - Math.min(1, this.hush * 1.6)), live = (1 - this.dark) * still, day = 1 - g.night, on = this.on, calm = 1 - this.harsh, mild = W.meadow + W.forest + W.blossom, green = mild + W.marsh + W.jungle * 0.8, warm = 1 - Y.winter * (1 - W.jungle);
+    this.doRain(dt, (g.rain / (1 - this.roof * 0.6)) * open); this.doHail(dt, on.hail * still); this.doSnow(dt, Math.max(W.snow * 0.2, Y.winter * mild * 0.1, on.snowfall * 0.75, on.blizzard) * still);
     this.doGusts(dt, open, Math.max(on.sandstorm, W.desert * (0.05 + this.gust * 0.4)), on.blizzard, on.wind * 0.34 + (W.crystal + W.savanna) * this.gust * 0.12, on.ashfall * 0.12);
     this.doLeaves(dt, live, ((W.forest + W.jungle * 0.6) * (0.15 + Y.autumn * 0.42) + (W.meadow + W.blossom + W.marsh) * (0.02 + Y.autumn * 0.24) + on.wind * green * 0.16) * (1 - Y.winter * 0.8) + W.savanna * 0.06, on.petals + W.blossom * 0.2 * warm + Y.spring * mild * 0.07);
     // what floats about: pollen, dandelion seeds, cave dust, spores, glitter, gnats, Starveil light, embers
@@ -183,7 +184,7 @@ export class Ambience {
     if (!this.held && (this.fitT -= dt) < 0) { this.fitT = 1.5; if (this.w[this.land] > 0.55) { const w = localWeather(this.weather, this.land, g.season, g.night); if (w !== this.weather) this.weather = w; } if (g.season === 'starveil' && g.night > 0.6 && this.weather !== 'aurora' && this.weather !== 'starshower') this.setWeather(Math.random() < 0.5 ? 'starshower' : 'aurora'); }
     const v = first ? 1 : dt / (this.held ? 2.5 : 8); for (const k of WEATHERS) on[k] += clamp((k === this.weather ? 1 : 0) - on[k], -v, v);
     this.wet = Math.min(1, on.rain * 0.65 + on.storm); this.harsh = clamp(this.wet + on.blizzard + on.hail + on.sandstorm + on.snowfall * 0.6 + on.ashfall * 0.7 + on.fog * 0.35, 0, 1); g.weather = this.weather; g.gale = on[this.weather] * (1 - this.under);
-    const parched = this.held ? 0 : (this.w.desert + this.w.snow + this.w.ash) * 1.2 + this.w.savanna * 0.55; g.rain = clamp(this.wet * (1 - parched), 0, 1) * (1 - this.roof * 0.6) * (g.dreaming ? 0 : 1);
+    const parched = this.held ? 0 : (this.w.desert + this.w.snow + this.w.ash) * 1.2 + this.w.savanna * 0.55; g.rain = clamp(this.wet * (1 - parched), 0, 1) * (1 - this.roof * 0.6) * (g.dreaming || inAbyss(g.hero.pos.x, g.hero.pos.z) ? 0 : 1);
     const wild = Math.max(this.wet, on.wind, on.blizzard, on.sandstorm); if ((this.gustT -= dt) < 0) { this.blow = this.blow > 0.5 ? 0 : 1; this.gustT = this.blow ? rnd(2.5, 5) : rnd(4, 11) * (1 - wild * 0.7); } this.gust += (this.blow - this.gust) * Math.min(1, dt * 1.6);
     if (on.storm > 0.72 && this.under < 0.5 && (this.strikeT -= dt) < 0) { // most lightning is only light and a late rumble, sometimes you see it land
       this.strikeT = rnd(11, 30); if (Math.random() < 0.4) { const a = Math.random() * TAU, r = rnd(8, 12); this.bolt(g.hero.pos.x + Math.sin(a) * r, g.hero.pos.z + Math.cos(a) * r); } else { this.flashT = 0.5; this.boomT = rnd(0.5, 1.8); this.boomV = 0.55; }

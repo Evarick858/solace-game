@@ -76,6 +76,8 @@ const PAL: Record<number, [RGB, RGB]> = {
   // 4.0
   [B.lush_turf]: two('#47b455', '#1a8262'), [B.mud]: two('#8a6a5c', '#6a5058'), [B.gold_turf]: two('#e8c47a', '#d49a5c'), [B.myco_turf]: two('#5b4aa2', '#33588e'), [B.prism_rock]: two('#b69cf0', '#7f9ae2'), [B.ash_sand]: two('#8d8290', '#6d6270'), [B.ice]: two('#c4ebf6', '#9ccbea'),
   [B.bamboo_wall]: two('#d8cc74', '#b4bc62'), [B.crystal_block]: [glow('#8050ff', 1.55), glow('#3c94ff', 1.55)], [B.shroom_block]: two('#cf5f94', '#8f55b4'), [B.shroom_stem]: two('#f3e8da', '#dccdd6'), [B.palm_log]: two('#c69a72', '#ab7f60'),
+  // 4.2: the Hollow Keep, drab on purpose
+  [B.gloom_stone]: two('#3d3c40', '#2b2a2f'), [B.gloom_floor]: two('#4a4642', '#37342f'), [B.rust_iron]: two('#4b362d', '#33251f'), [B.old_bone]: two('#aba088', '#877c66'), [B.blood_cloth]: two('#571c1a', '#3b1212'), [B.ember_vein]: two('#2f2928', '#211c1d'),
 };
 const NB = 64, PA = new Float32Array(NB * 6); for (const k in PAL) PAL[k].forEach((c, i) => PA.set([c.r, c.g, c.b], +k * 6 + i * 3));
 const flatC = (h: string, k = 1) => { const c = glow(h, k); return [c.r, c.g, c.b]; };
@@ -260,17 +262,29 @@ case B.roof_red: case B.roof_blue: case B.roof_teal: case B.roof_plum: case B.ro
     case B.shroom_stem: if (side === 1) { bar(0.14, 0.14, 0.86, 0.86, GILLS); bar(0.24, 0.24, 0.76, 0.76, 1.04, 0.018); bar(0.4, 0.4, 0.6, 0.6, GILLS, 0.022); return; } if (side === 0) { for (let k = 0; k < 3; k++) { const a = 0.1 + k * 0.3 + roll() * 0.08; patch(a, 0, a + 0.06, 0, a + 0.1, 1, a + 0.04, 1, k & 1 ? 1.06 : 0.86); } if (above === B.shroom_block || (r < 0.12 && above !== 0)) { bar(0, 0.72, 1, 0.84, 1.08, 0.02); bar(0, 0.66, 1, 0.72, 0.72, 0.02); } } return;
     case B.palm_log: if (side === 1) { bar(0.12, 0.12, 0.88, 0.88, CUTP); for (let k = 0; k < 6; k++) bar(0.22 + (k % 3) * 0.24, 0.26 + (k > 2 ? 0.34 : 0), 0.3 + (k % 3) * 0.24, 0.34 + (k > 2 ? 0.34 : 0), 0.82, 0.018); return; } // no rings, only dots: a palm is really a very tall grass
       if (side === 0) for (let k = 0; k < 3; k++) { const e = k / 3, o = ((k + y) & 1) * 0.5; bar(0, e, 1, e + 0.07, 0.62); patch(Math.max(0, o - 0.25), e + 0.07, o + 0.25, e + 0.07, o + 0.2, e + 0.22, Math.max(0, o - 0.2), e + 0.22, 1.18, 0.02); if (o === 0) patch(0.75, e + 0.07, 1, e + 0.07, 1, e + 0.22, 0.8, e + 0.22, 1.18, 0.02); } return;
+    /* ----- 4.2: the Hollow Keep ----- */
+    case B.gloom_stone: { if (side === 2) return; const w = 0.06, o = 0.2 + roll() * 0.5; // big ashlar, split by age
+      if (side === 0) { bar(0, 0, 1, w, 0.55); bar(o, w, o + w, 1, 0.6); if (r < 0.3) patch(0.1, 0.9, 0.16, 0.9, 0.5, 0.35, 0.46, 0.33, 0.5, 0.016); else if (r < 0.55) patch(0.55, 0.55, 0.9, 0.5, 0.94, 0.82, 0.6, 0.9, 1.18); }
+      else if (r < 0.4) patch(0.1, 0.2, 0.7, 0.14, 0.82, 0.6, 0.2, 0.72, r < 0.2 ? 1.14 : 0.82); return; }
+    case B.gloom_floor: { if (side !== 1) { bar(0, 0, 1, 0.07, 0.6); return; } bar(0, 0, 1, 0.045, 0.62); bar(0, 0, 0.045, 1, 0.62); // worn flagstones
+      if (r < 0.22) { patch(0.2, 0.05, 0.25, 0.05, 0.62, 0.55, 0.56, 0.57, 0.55, 0.016); patch(0.56, 0.55, 0.62, 0.55, 0.5, 0.96, 0.46, 0.94, 0.55, 0.016); } else if (r < 0.34) patch(0.3, 0.3, 0.8, 0.36, 0.72, 0.8, 0.24, 0.66, 0.84); return; }
+    case B.rust_iron: if (side === 2) return; bar(0, 0, 1, 0.08, 0.6); bar(0, 0.92, 1, 1, 1.25); for (const a of [0.12, 0.8]) for (const e of [0.18, 0.74]) bar(a, e, a + 0.08, e + 0.08, 1.45, 0.018); if (r < 0.4) patch(0.3, 0.08, 0.52, 0.08, 0.46, 0.7, 0.4, 0.66, RUST); return;
+    case B.old_bone: if (side === 2) return; if (r < 0.45) patch(0.18, 0.2, 0.22, 0.2, 0.7, 0.8, 0.66, 0.82, 0.62); if (side === 0) bar(0, 0, 1, 0.06, 0.66); return;
+    case B.blood_cloth: if (side === 1) return; bar(0.18, 0, 0.3, 1, 0.68); bar(0.68, 0, 0.76, 1, 1.22); return;
+    case B.ember_vein: { if (side === 2) return; const a = 0.25 + roll() * 0.4; // a crack with fire behind it
+      patch(a, 0, a + 0.1, 0, a + 0.22, 0.5, a + 0.14, 0.52, FIRE_IN, 0.016); patch(a + 0.14, 0.5, a + 0.22, 0.5, a, 1, a - 0.07, 1, FIRE_IN, 0.016); if (r < 0.5) patch(a + 0.18, 0.46, a + 0.18, 0.55, 0.96, 0.7, 0.96, 0.66, EMBER_DIM, 0.017); return; }
     case B.amber_lamp: if (side === 2) return; if (side === 0) { bar(0, 0, 1, 0.12, IRONW); bar(0, 0.88, 1, 1, IRONW); bar(0, 0, 0.09, 1, IRONW); bar(0.91, 0, 1, 1, IRONW); rhomb(0.5, 0.5, 0.26, 0.34, CORE, 0.016); } else rhomb(0.5, 0.5, 0.4, 0.4, IRONW); return;
   }
 }
 const CORE_ICE = flatC('#d0b4ff', 2);
+const FIRE_IN = flatC('#ff4a1c', 1.9), EMBER_DIM = flatC('#b8260f', 1.4), RUST = flatC('#7a4426');
 const PAVE = [flatC('#e6d6c2'), flatC('#d3bfb4'), flatC('#c4b3b6')], TEAL = flatC('#3f9c94'), IRONW = flatC('#4a4460'), STENCIL = [flatC('#d9785c'), flatC('#a84f6c'), flatC('#4f8f7c'), flatC('#4f6fae')];
 
 // the chunk plus a one block border, copied into one flat array: neighbours are plain index steps
 const PW = CS + 2, PL = PW * PW, VOL = new Uint8Array(PL * (H + 2)), TONE = new Float32Array((CS + 1) * (CS + 1));
 const step = (d: number[]) => d[0] + d[2] * PW + d[1] * PL;
 const FS = FACES.map(f => ({ ...f, dn: step(f.n), du: step(f.u), dv: step(f.v) }));
-const mixAt = (w: World, x: number, z: number) => Math.min(1, Math.max(0, 0.5 + w.noise(x * 0.09, z * 0.09, 60) * 1.1 + w.noise(x * 0.31, z * 0.31, 61) * 0.5));
+/** where between its two shades the ground is */ export const mixAt = (w: World, x: number, z: number) => Math.min(1, Math.max(0, 0.5 + w.noise(x * 0.09, z * 0.09, 60) * 1.1 + w.noise(x * 0.31, z * 0.31, 61) * 0.5));
 // the four corners of a top in the order of FACES[2]: which way they lie
 const KX = [0, 1, 1, 0], KZ = [1, 1, 0, 0];
 
@@ -454,4 +468,27 @@ export function meshProps(props: Prop[]): THREE.BufferGeometry {
     }
   }
   return s.geometry();
+}
+
+/* ---------- the distance ---------- */
+/** two shades of a block, six numbers from k * 6 */ export const SHADES = PA;
+/** the average colour of cut earth, sand and rock */ export const CUT: Record<number, number[]> = { [B.dirt]: flatC('#96584f'), [B.sand]: flatC('#eabf93') };
+/** does a wall of this block show the earth under its skin? */ export const skinned = (id: number) => CAP[id] === 1;
+export interface Far { h: number; boxes: [number, number, number, number, number, number, number, number, number, number][] }
+const FARS = new Map<string, Far | null>();
+/** A prop from far away: at most three boxes, cut from the real model. null = too small to bother. */
+export function farModel(p: Prop): Far | null {
+  const v = p.type === 'oak' ? (p.tint > 0.93 ? 2 : p.tint > 0.3 ? 1 : 0) : Math.floor(p.tint * 40) % looks(p.type), key = p.type + v; let f = FARS.get(key); if (f !== undefined) return f;
+  const o = model(p.type, v); let H1 = 0; for (let k = 1; k < o.pos.length; k += 3) H1 = Math.max(H1, o.pos[k]);
+  if (H1 < 1.7) f = null; else {
+    // slices of a sixth, then neighbours of about the same width become one box
+    const N = 6, sl = Array.from({ length: N }, () => ({ x: 0, X: 0, z: 0, Z: 0, r: 0, g: 0, b: 0, n: 0 }));
+    for (let q = 0; q < o.pos.length; q += 12) { let y0 = 1e9, y1 = -1e9; for (let k = 0; k < 4; k++) { y0 = Math.min(y0, o.pos[q + k * 3 + 1]); y1 = Math.max(y1, o.pos[q + k * 3 + 1]); } const a = Math.max(0, Math.min(N - 1, Math.floor(y0 / H1 * N + 0.01))), e = Math.max(a, Math.min(N - 1, Math.ceil(y1 / H1 * N - 0.01) - 1));
+      for (let s = a; s <= e; s++) { const S = sl[s]; for (let k = 0; k < 4; k++) { const x = o.pos[q + k * 3], z = o.pos[q + k * 3 + 2]; S.x += Math.max(0, -x); S.X += Math.max(0, x); S.z += Math.max(0, -z); S.Z += Math.max(0, z); S.r += o.col[q + k * 3]; S.g += o.col[q + k * 3 + 1]; S.b += o.col[q + k * 3 + 2]; S.n++; } } }
+    const out: Far['boxes'] = []; let from = 0; const at = sl.map(S => S.n ? { x: S.x / S.n * 2.35, X: S.X / S.n * 2.35, z: S.z / S.n * 2.35, Z: S.Z / S.n * 2.35, r: S.r / S.n, g: S.g / S.n, b: S.b / S.n } : null);
+    const wide = (k: number) => at[k] ? at[k]!.x + at[k]!.X + at[k]!.z + at[k]!.Z : 0;
+    for (let k = 1; k <= N; k++) if (k === N || Math.abs(wide(k) - wide(from)) > 0.35 * Math.max(wide(k), wide(from))) { let n = 0; const a = [0, 0, 0, 0, 0, 0, 0]; for (let s = from; s < k; s++) { const q = at[s]; if (!q) continue; n++; [q.x, q.X, q.z, q.Z, q.r, q.g, q.b].forEach((t, i) => (a[i] += t)); } if (n) out.push([-a[0] / n, H1 / N * from, -a[2] / n, Math.max(0.3, (a[0] + a[1]) / n), H1 / N * (k - from), Math.max(0.3, (a[2] + a[3]) / n), a[4] / n, a[5] / n, a[6] / n, 0]); from = k; }
+    f = { h: H1, boxes: out };
+  }
+  FARS.set(key, f); return f;
 }

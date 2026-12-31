@@ -26,7 +26,7 @@ const TABS: [string, string, (id: ItemId) => boolean][] = [
   ['Wear', 'shield', id => ITEMS[id].kind === 'armor' || id === 'glider'], ['Build', 'hammer', id => ITEMS[id].kind === 'block'], ['Food', 'apple', id => ITEMS[id].kind === 'food'], ['Light', 'core_ember', id => ITEMS[id].kind === 'core' || id === 'light_shard'],
 ];
 const BRUSH: [Brush, string, string][] = [['single', 'One block', 'g_single'], ['paint', 'Paint: hold and drag', 'g_paint'], ['line', 'Line', 'g_line'], ['box', 'Box', 'g_box'], ['pick', 'Pick a block from the world', 'g_pick']];
-const LEGEND: [string, string][] = [['beacon_lit', 'Lit beacon'], ['beacon', 'Dark beacon'], ['village', 'Village'], ['camp', 'Camp'], ['ruin', 'Ruin'], ['cavemouth', 'Cave'], ['greattree', 'Great tree'], ['keep', 'Keep'], ['hotspring', 'Hot spring'], ['oasis', 'Oasis'], ['moonshrine', 'Moon shrine'], ['jungletemple', 'Temple'], ['stilts', 'Stilt post'], ['observatory', 'Observatory'], ['fairyring', 'Fairy ring'], ['crystalspire', 'Crystal spire'], ['caravan', 'Caravan'], ['treehouse', 'Treehouse'], ['wreck', 'Wreck'], ['giantbones', 'Old bones'], ['quest', 'Your quest'], ['point', 'You']];
+const LEGEND: [string, string][] = [['beacon_lit', 'Lit beacon'], ['beacon', 'Dark beacon'], ['village', 'Village'], ['kingdom', 'Kingdom'], ['camp', 'Camp'], ['ruin', 'Ruin'], ['cavemouth', 'Cave'], ['greattree', 'Great tree'], ['keep', 'Keep'], ['hotspring', 'Hot spring'], ['oasis', 'Oasis'], ['moonshrine', 'Moon shrine'], ['jungletemple', 'Temple'], ['stilts', 'Stilt post'], ['observatory', 'Observatory'], ['fairyring', 'Fairy ring'], ['crystalspire', 'Crystal spire'], ['caravan', 'Caravan'], ['treehouse', 'Treehouse'], ['wreck', 'Wreck'], ['giantbones', 'Old bones'], ['quest', 'Your quest'], ['point', 'You']];
 const PLACE = BIOME_NAME;
 
 interface Place { arr: (Stack | null)[]; i: number; slot: Slot }
@@ -44,8 +44,9 @@ export class UI implements UIApi {
   onPhoto: ((k: 'shoot' | 'zoom' | 'close', v?: number) => void) | null = null;
   onCheat: ((k: CheatKey, v: number | string | boolean) => void) | null = null;
   /** creative: go to any known place. Without it only beacons work, through onTravel. */ onTeleport: ((s: Structure) => void) | null = null;
+  /** creative: jump to the nearest place of a kind, seen or not; wake = its lord rises too */ onWarp: ((kind: Structure['kind'], wake: boolean) => void) | null = null;
   cheats: Cheats = { time: 0.4, freeze: false, weather: 'clear', monsters: false, elite: false };
-  options = { shake: true, glow: true, rows: 270, zoom: 0.85, /** camera drag: speed, and the other way round */ turn: 1, flip: false, /** how far the land is drawn, in chunks */ range: ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) < 4 ? 2 : 3 };
+  options = { shake: true, glow: true, rows: 270, zoom: 0.85, /** camera drag: speed, and the other way round */ turn: 1, flip: false, /** see less far when the device cannot keep up */ steady: true, /** how far the land is drawn */ range: ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) < 4 ? 2 : 4 };
 
   private root = h('div'); private win: Win | null = null; private layer: HTMLElement | null = null; private talking: { key: (code: string) => void; stop: () => void } | null = null; private showing: { next: () => void } | null = null; private titleEl: (HTMLElement & { back?: () => void }) | null = null; private photoEl: HTMLElement | null = null;
   // HUD pieces
@@ -70,7 +71,7 @@ export class UI implements UIApi {
     this.lvl.type = this.pow.type = 'button'; this.lvl.ariaLabel = 'Open your sky'; this.pow.ariaLabel = "Lumi's power"; this.lvl.hidden = this.pow.hidden = this.edge.hidden = true; this.lvl.onclick = () => { if (!this.open) this.onSky?.(); this.lvl.blur(); };
     let held = 0; const next = () => { held = 0; this.onPowerNext?.(); };
     this.pow.onpointerdown = e => { e.preventDefault(); if (this.open) return; if (e.button) { this.onPowerNext?.(); return; } clearTimeout(held); held = window.setTimeout(next, 420); }; this.pow.onpointerup = () => { if (!held) return; clearTimeout(held); held = 0; if (!this.open) this.onPower?.(); }; this.pow.onpointercancel = () => { clearTimeout(held); held = 0; }; this.pow.oncontextmenu = e => e.preventDefault();
-    for (const e of [this.pow, this.edge, this.hot, this.boss]) e.classList.add('hud-a'); const o = recall<Partial<UI['options']>>('solace.options'); if (o && typeof o === 'object') Object.assign(this.options, o);
+    for (const e of [this.pow, this.edge, this.hot, this.boss]) e.classList.add('hud-a'); const o = recall<Partial<UI['options']>>('solace.options'); if (o && typeof o === 'object') { Object.assign(this.options, o); if (o.steady === undefined && this.options.range === 3) this.options.range = 4; } // the view got longer in 4.3
     this.makeBar(); document.body.append(this.root); this.layout = new PadLayout(this.root, this.pow); this.layout.apply();
     for (const [id, ic, k] of [['bAct', 'g_fist', 2.5], ['bUse', 'hand', 2], ['bJump', 'jump', 2], ['bDash', 'dodge', 2], ['bBag', 'bag', 1.75], ['bMap', 'map', 1.75], ['bPause', 'g_more', 1.75], ['bBuildUp', 'g_up', 2], ['bBuildDown', 'g_down', 2]] as const) document.getElementById(id)?.replaceChildren(icon(ic, k));
     const pause = document.getElementById('bPause'); if (pause) pause.onclick = () => { if (!this.open) this.pauseMenu(); };
@@ -202,7 +203,7 @@ export class UI implements UIApi {
   }
   catalog() {
     openCatalog({ g: this.g, cheats: this.cheats, picture: this.picture, touchInv: () => this.touchInv(), say: t => this.toast(t), places: () => this.wmap.known().filter(s => !!this.onTeleport || this.wmap.isLit(s)),
-      cheat: (k, v) => { if (k !== 'spawn' && k !== 'animal') (this.cheats as unknown as Record<string, unknown>)[k] = v; this.onCheat?.(k, v); }, travel: s => { this.shut(); if (this.onTeleport) this.onTeleport(s); else this.onTravel?.(s.id); },
+      cheat: (k, v) => { if (k !== 'spawn' && k !== 'animal' && k !== 'boss' && k !== 'banish') (this.cheats as unknown as Record<string, unknown>)[k] = v; this.onCheat?.(k, v); }, warp: (k, wake) => { this.shut(); this.onWarp?.(k, wake); }, travel: s => { this.shut(); if (this.onTeleport) this.onTeleport(s); else this.onTravel?.(s.id); },
       open: (title, cls, body, key, refresh) => { const w = this.show('catalog', title, cls, ['KeyC'], ...body); w.key = key; w.refresh = refresh; } });
   }
 
@@ -231,10 +232,11 @@ export class UI implements UIApi {
   private endSlots() { this.carry = null; this.onPick = this.quick = null; this.grids = []; document.querySelectorAll('.ghost').forEach(e => e.remove()); }
   private place(arr: (Stack | null)[], i: number, hot = false): HTMLElement {
     const slot = new Slot(() => arr[i], 'Empty slot'), p: Place = { arr, i, slot }, el = slot.el; el.dataset.quiet = '1'; if (hot) el.classList.add('hotrow'); this.places.set(el, p); this.grids.push(p);
-    let ghost: HTMLElement | null = null, sx = 0, sy = 0, id = -1, dragged = false;
-    el.onpointerdown = e => { if (e.button !== 0) return; id = e.pointerId; sx = e.clientX; sy = e.clientY; dragged = false; el.setPointerCapture(id); };
-    el.onpointermove = e => { if (e.pointerId !== id) return; if (!ghost && arr[i] && Math.hypot(e.clientX - sx, e.clientY - sy) > 7) { dragged = true; ghost = icon(arr[i]!.id, 3); ghost.classList.add('ghost'); this.root.append(ghost); el.classList.add('from'); this.pick(null); } if (ghost) { ghost.style.left = e.clientX + 'px'; ghost.style.top = e.clientY + 'px'; } };
-    const end = (e: PointerEvent, drop: boolean) => { if (e.pointerId !== id) return; id = -1; if (!ghost) return; ghost.remove(); ghost = null; el.classList.remove('from'); const t = drop ? document.elementFromPoint(e.clientX, e.clientY)?.closest('.slot,.wear') : null; if (!t || t === el) return; const to = this.places.get(t); if (to) this.move(p, to); else if (t.classList.contains('wear') || t.classList.contains('armor')) this.wear(p); };
+    let ghost: HTMLElement | null = null, sx = 0, sy = 0, id = -1, dragged = false, held = true, wait = 0;
+    el.addEventListener('touchmove', e => { if (held && arr[i]) e.preventDefault(); }, { passive: false }); // only a held slot drags; a swipe scrolls
+    el.onpointerdown = e => { if (e.button !== 0) return; id = e.pointerId; sx = e.clientX; sy = e.clientY; dragged = false; held = e.pointerType !== 'touch'; clearTimeout(wait); if (!held) wait = window.setTimeout(() => (held = true), 250); el.setPointerCapture(id); };
+    el.onpointermove = e => { if (e.pointerId !== id) return; if (!held) { if (Math.hypot(e.clientX - sx, e.clientY - sy) > 7) clearTimeout(wait); return; } if (!ghost && arr[i] && Math.hypot(e.clientX - sx, e.clientY - sy) > 7) { dragged = true; ghost = icon(arr[i]!.id, 3); ghost.classList.add('ghost'); this.root.append(ghost); el.classList.add('from'); this.pick(null); } if (ghost) { ghost.style.left = e.clientX + 'px'; ghost.style.top = e.clientY + 'px'; } };
+    const end = (e: PointerEvent, drop: boolean) => { if (e.pointerId !== id) return; id = -1; clearTimeout(wait); if (!ghost) return; ghost.remove(); ghost = null; el.classList.remove('from'); const t = drop ? document.elementFromPoint(e.clientX, e.clientY)?.closest('.slot,.wear') : null; if (!t || t === el) return; const to = this.places.get(t); if (to) this.move(p, to); else if (t.classList.contains('wear') || t.classList.contains('armor')) this.wear(p); };
     el.onpointerup = e => end(e, true); el.onpointercancel = e => end(e, false);
     el.onclick = e => { if (dragged) { dragged = false; return; } if (e.shiftKey) this.quick?.(p); else this.tap(p); };
     el.oncontextmenu = () => this.split(p); el.onfocus = () => { if (!this.carry?.from) this.onPick?.(p); };
@@ -254,7 +256,7 @@ export class UI implements UIApi {
   private send(p: Place, to: (Stack | null)[], from = 0): boolean { const s = p.arr[p.i]; if (!s) return false; const left = addToSlots(to, s.id, s.n, s.core ?? null, from), moved = left < s.n; if (left > 0) s.n = left; else p.arr[p.i] = null; return moved; }
   /** The parchment tag that describes one thing. */
   private card(p: Place | null, into: HTMLElement, acts: (s: Stack, p: Place) => Kid[]) {
-    const s = p?.arr[p.i]; into.classList.toggle('empty', !s); if (!s || !p) { into.replaceChildren(h('p', '', isTouch() ? 'Tap an item, then tap where it should go. Dragging works too.' : 'Click or drag to move things. Right click splits a stack, Shift+click sends it across.')); return; }
+    const s = p?.arr[p.i]; into.classList.toggle('empty', !s); if (!s || !p) { into.replaceChildren(h('p', '', isTouch() ? 'Tap an item, then tap where it should go. Or hold, then drag.' : 'Click or drag to move things. Right click splits a stack, Shift+click sends it across.')); return; }
     into.replaceChildren(this.head(s.id, s.core), this.facts(s.id), h('p', 'desc', ITEMS[s.id].desc), h('div', 'acts', ...acts(s, p)));
   }
   private head(id: ItemId, core?: CoreId | null) { const d = ITEMS[id], kind = d.weapon ? WCLASS[d.weapon] : KIND[d.kind]; return h('div', 'top', h('div', 'mount', icon(id, 3)), h('div', '', h('h4', '', d.name), h('small', '', kind + (d.tier ? `, ${TIER[d.tier].toLowerCase()} tier` : '')), core ? h('small', 'corename', ITEMS[`core_${core}`].name) : null)); }
@@ -302,7 +304,7 @@ export class UI implements UIApi {
 
   chest(id: string) {
     const box = (this.g.save.chests[id] ??= Array.from({ length: 16 }, () => null)), inv = this.inv, a = h('div', 'pane'), b = h('div', 'pane mine');
-    const w = this.show('chest', 'Chest', 'chestwin', ['KeyF', 'KeyB', 'Tab'], h('div', 'two', a, b), h('p', 'note hide-s', isTouch() ? 'Tap to send a stack across. Drag to choose the pocket.' : 'Click to send a stack across. Drag to choose the pocket.'));
+    const w = this.show('chest', 'Chest', 'chestwin', ['KeyF', 'KeyB', 'Tab'], h('div', 'two', a, b), h('p', 'note hide-s', isTouch() ? 'Tap to send a stack across. Hold and drag to choose the pocket.' : 'Click to send a stack across. Drag to choose the pocket.'));
     const cross = (p: Place) => { if (!p.arr[p.i]) return; if (p.arr === box ? this.send(p, inv.slots, HOTBAR) : this.send(p, box)) this.g.sfx('equip', 0.4); else if (p.arr === box) this.full(); else { this.g.sfx('deny'); this.whisper('The chest is full'); } this.touchInv(); };
     this.startSlots(() => {}, cross); const all = (from: (Stack | null)[], to: (Stack | null)[], only: boolean) => { let moved = false, left = false; for (const p of this.grids) if (p.arr === from && p.arr[p.i] && !(from === inv.slots && p.i < HOTBAR) && (!only || to.some(q => q?.id === p.arr[p.i]!.id))) { if (this.send(p, to, to === inv.slots ? HOTBAR : 0)) moved = true; if (p.arr[p.i]) left = true; } if (left && to === inv.slots) this.full(); else this.g.sfx(moved ? 'pickup' : 'deny', 0.7); this.touchInv(); };
     a.append(h('div', 'cap', h('h3', '', 'Inside'), button('btn small', 'Take all', () => all(box, inv.slots, false), 'hand', 1)), this.grid(box, 0, box.length));
@@ -394,7 +396,7 @@ export class UI implements UIApi {
     const o = this.options, save = () => { keep('solace.options', o); this.onOptions?.(); }, s = this.g.sound, line = (ic: string, t: string, e: HTMLElement) => h('div', 'set', icon(ic, 1.25), h('span', '', t), e);
     const vol = (name: string, ic: string, key: 'music' | 'effects') => line(ic, name, range(name, 0, 100, 5, Math.round((s?.[key] ?? 0.7) * 100), v => String(v), v => { if (s) { s[key] = v / 100; keep('solace.volume', { music: s.music, effects: s.effects }); } }, () => { if (key === 'effects') this.g.sfx('coin'); }));
     return [h('section', 'cheat', h('h3', '', 'Sound'), vol('Music', 'music', 'music'), vol('Effects', 'speaker', 'effects')),
-      h('section', 'cheat', h('h3', '', 'Picture'), line('g_search', 'Zoom', range('Zoom', 0, 1.7, 0.05, clamp(+o.zoom, 0, 1.7), v => (v < 0.2 ? 'Own eyes' : v.toFixed(2)), v => { o.zoom = v < 0.2 ? 0 : v; save(); })), line('turn', 'Camera speed', range('Camera speed', 0.4, 2, 0.1, o.turn, v => v.toFixed(1), v => { o.turn = v; save(); })), check('Flip camera drag', o.flip, v => { o.flip = v; save(); }, 'g_mirror'), line('map', 'View distance', seg('View distance', [['Near', 2], ['Far', 3]], o.range, v => { o.range = v; save(); })), line('g_paint', 'Pixels', seg('Pixels', [['Fine', 360], ['Normal', 270], ['Chunky', 200]], o.rows, v => { o.rows = v; save(); })), check('Glow', o.glow, v => { o.glow = v; save(); }, 'sun'), check('Screen shake', o.shake, v => { o.shake = v; save(); }, 'hammer'))];
+      h('section', 'cheat', h('h3', '', 'Picture'), line('g_search', 'Zoom', range('Zoom', 0, 1.7, 0.05, clamp(+o.zoom, 0, 1.7), v => (v < 0.2 ? 'Own eyes' : v.toFixed(2)), v => { o.zoom = v < 0.2 ? 0 : v; save(); })), line('turn', 'Camera speed', range('Camera speed', 0.4, 2, 0.1, o.turn, v => v.toFixed(1), v => { o.turn = v; save(); })), check('Flip camera drag', o.flip, v => { o.flip = v; save(); }, 'g_mirror'), line('map', 'View distance', seg('View distance', [['Near', 2], ['Far', 3], ['Very far', 4], ['Horizon', 5]], o.range, v => { o.range = v; save(); })), check('Less far when it stutters', o.steady, v => { o.steady = v; save(); }, 'map'), line('g_paint', 'Pixels', seg('Pixels', [['Fine', 360], ['Normal', 270], ['Chunky', 200]], o.rows, v => { o.rows = v; save(); })), check('Glow', o.glow, v => { o.glow = v; save(); }, 'sun'), check('Screen shake', o.shake, v => { o.shake = v; save(); }, 'hammer'))];
   }
   /** Move a game to another device by hand. */
   private saves(w: Win, col: HTMLElement, back: () => void) {

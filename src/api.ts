@@ -28,7 +28,7 @@ export type BlockItemId = 'plank' | 'stone_brick' | 'thatch' | 'glass' | 'lanter
   | 'lush_turf' | 'mud' | 'gold_turf' | 'myco_turf' | 'prism_rock' | 'ash_sand' | 'ice' | 'bamboo_wall' | 'crystal_block' | 'shroom_block' | 'shroom_stem' | 'palm_log'
   | 'beehive' | 'trough' | 'hide_rug' | 'crystal_lamp' | 'silk_net' | 'skull_post'
   | 'chair' | 'stool' | 'roundtable' | 'shelf' | 'rug' | 'flowerpot' | 'planter' | 'banner' | 'lamppost' | 'stringpost' | 'bench' | 'easel' | 'statue' | 'haystack' | 'potrack' | 'windchime';
-export type ArmorId = 'armor_leather' | 'armor_copper' | 'armor_iron' | 'armor_obsidian' | 'armor_dragon' | 'armor_fur' | 'armor_crystal';
+export type ArmorId = 'armor_leather' | 'armor_copper' | 'armor_iron' | 'armor_obsidian' | 'armor_dragon' | 'armor_fur' | 'armor_crystal' | 'armor_royal';
 export type ItemId = MaterialId | FoodId | BlockItemId | ArmorId | `core_${CoreId}` | `${WeaponClass}_${'stone' | 'copper' | 'iron' | 'obsidian' | 'diamond'}` | 'shadowbane' | 'widow_cutlass' | 'glider' | 'arrow' | 'rod' | 'whistle' | FishId | 'grilled_fish' | 'star_soup';
 export interface ItemDef { id: ItemId; name: string; desc: string; kind: 'material' | 'food' | 'block' | 'armor' | 'core' | 'weapon' | 'gear'; stack: number; tier?: Tier; weapon?: WeaponClass; dmg?: number; heal?: number; def?: number; block?: number; prop?: string; core?: CoreId }
 export interface Stack { id: ItemId; n: number; core?: CoreId | null }
@@ -38,7 +38,7 @@ export interface Inventory { slots: (Stack | null)[]; sel: number; armor: ArmorI
 
 /* ---------- places ---------- */
 export type StructureKind = 'beacon' | 'village' | 'camp' | 'ruin' | 'keep' | 'nest' | 'galleon' | 'greattree' | 'cavemouth'
-  /* 4.0 */ | 'hotspring' | 'oasis' | 'moonshrine' | 'jungletemple' | 'stilts' | 'observatory' | 'fairyring' | 'crystalspire' | 'caravan' | 'treehouse' | 'wreck' | 'giantbones';
+  /* 4.0 */ | 'hotspring' | 'oasis' | 'moonshrine' | 'jungletemple' | 'stilts' | 'observatory' | 'fairyring' | 'crystalspire' | 'caravan' | 'treehouse' | 'wreck' | 'giantbones' /* 5.0 */ | 'kingdom' | 'abyss';
 /** x,y,z = the centre at floor level; r = radius of the footprint. */
 export interface Structure { id: string; kind: StructureKind; name: string; x: number; y: number; z: number; r: number; biome: Biome; tier: number; spots: { type: string; x: number; y: number; z: number }[] }
 /** Props the hero can use. */
@@ -46,11 +46,11 @@ export type UsePropType = 'beacon' | 'chest' | 'table' | 'forge' | 'campfire' | 
 
 /* ---------- fighting ---------- */
 export interface Hit { x: number; y: number; z: number; dirX: number; dirZ: number; reach: number; /** cos of half angle: 1 = needle, 0 = half circle, -1 = all round */ arc: number; dmg: number; kb: number; core?: CoreId | null; stun?: number }
-export type EnemyId = 'slime' | 'shade' | 'skeleton' | 'spider' | 'bandit' | 'golem' | 'wisp' | 'orc' | 'scorpion' | 'frostling' | 'bat' | 'mimic' | 'husk' | 'seer';
+export type EnemyId = 'slime' | 'shade' | 'skeleton' | 'spider' | 'bandit' | 'golem' | 'wisp' | 'orc' | 'scorpion' | 'frostling' | 'bat' | 'mimic' | 'husk' | 'seer' | 'bellback';
 export type BossId = 'warden' | 'widow' | 'dragon' | 'dark';
 
 /* ---------- sound ---------- */
-export type Sfx = 'swing' | 'heavy' | 'hit' | 'crit' | 'hurt' | 'die' | 'chop' | 'fell' | 'mine' | 'break' | 'place' | 'pickup' | 'eat' | 'jump' | 'land' | 'dash' | 'splash' | 'step_grass' | 'step_stone' | 'step_sand' | 'step_snow' | 'step_wood' | 'open' | 'close' | 'click' | 'craft' | 'equip' | 'deny' | 'bow' | 'arrow' | 'fire' | 'ice' | 'zap' | 'soul' | 'chest' | 'talk' | 'lumi' | 'beacon_charge' | 'beacon_lit' | 'levelup' | 'quest' | 'boss_roar' | 'boss_slam' | 'boss_die' | 'thunder' | 'enemy_growl' | 'enemy_die' | 'sheep' | 'bird' | 'coin' | 'parry' | 'star' | 'power' | 'meteor' | 'cast' | 'bite' | 'reel' | 'gallop' | 'whistle' | 'horn';
+export type Sfx = `fx:${string}` /* made in voices.ts: bosses and weapons */ | 'swing' | 'heavy' | 'hit' | 'crit' | 'hurt' | 'die' | 'chop' | 'fell' | 'mine' | 'break' | 'place' | 'pickup' | 'eat' | 'jump' | 'land' | 'dash' | 'splash' | 'step_grass' | 'step_stone' | 'step_sand' | 'step_snow' | 'step_wood' | 'open' | 'close' | 'click' | 'craft' | 'equip' | 'deny' | 'bow' | 'arrow' | 'fire' | 'ice' | 'zap' | 'soul' | 'chest' | 'talk' | 'lumi' | 'beacon_charge' | 'beacon_lit' | 'levelup' | 'quest' | 'boss_roar' | 'boss_slam' | 'boss_die' | 'thunder' | 'enemy_growl' | 'enemy_die' | 'sheep' | 'bird' | 'coin' | 'parry' | 'star' | 'power' | 'meteor' | 'cast' | 'bite' | 'reel' | 'gallop' | 'whistle' | 'horn';
 
 /* ---------- the hero's looks (looks.ts owns the lists of allowed values) ---------- */
 export interface Look {

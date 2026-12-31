@@ -252,7 +252,7 @@ export class Slime {
 export class Bits {
   /** lit cubes; the glowing sparks travel along as its child */
   mesh: THREE.InstancedMesh; private glow: THREE.InstancedMesh; private p: Bit[] = []; private q: Bit[] = []; private n = 0; private k = 0; private m = new THREE.Matrix4(); private cols = new Map<string, THREE.Color>();
-  constructor(private max = 220, private sparks = 160) {
+  constructor(private max = 220, private sparks = 420) {
     const make = (mat: THREE.Material, n: number, list: Bit[]) => { const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, n); m.frustumCulled = false; for (let i = 0; i < n; i++) { list.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, s: 0, floor: 0, g: 14 }); m.setColorAt(i, c('#fff')); m.setMatrixAt(i, this.m.makeScale(0, 0, 0)); } return m; };
     this.mesh = make(new THREE.MeshLambertMaterial(), max, this.p); this.mesh.castShadow = true; this.glow = make(new THREE.MeshBasicMaterial(), sparks, this.q); this.mesh.add(this.glow);
   }
