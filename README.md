@@ -1,4 +1,4 @@
-# Solace 4.3: The Long Light
+# Solace 4.4: The Long Light
 
 Satu cahaya kecil melawan kegelapan yang sangat besar. Dunia balok 3D yang terlihat seperti pixel art, dilihat dari atas.
 
@@ -32,6 +32,11 @@ Pindah save ke HP atau laptop lain: Menu, Settings, Copy or load a save.
 Di HP, tombol sentuh muncul sendiri. Kiri bawah untuk jalan, geser bagian layar lain untuk memutar kamera, cubit untuk zoom (cubit terus sampai first person). Ketuk angka level untuk skill, ketuk gambar Lumi untuk kekuatannya (tahan untuk ganti).
 
 Gali dan pasang di HP: tahan tombol aksi, muncul tanda "+", geser jari yang sama untuk memindahkannya. Posisi dan ukuran tombol bisa diatur: Menu, Settings, Move the buttons.
+
+## Yang baru di 4.4
+- **Dunia lebih lega** (hanya dunia baru): luas wilayah 4 kali lipat, dan tempat-tempat jauh lebih jarang dengan jarak minimum di antaranya. Dunia lama tidak berubah.
+- Nama wilayah baru muncul setelah beberapa detik di sana, bukan saat sekadar melewati ujungnya.
+- Damage senjata pemain turun 10%.
 
 ## Yang baru di 4.3
 - **Tiap bos punya 3 fase** menurut nyawanya (66% dan 33%): 4 jenis serangan di awal, lalu 6, lalu 8. Total nyawa tidak bertambah.

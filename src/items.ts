@@ -166,10 +166,10 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 for (const w of CLASSES) for (let t = 1; t <= 5; t++) {
   const k = TIER_KEY[t] as 'stone'; // any of the five keys has the same shape
   const name = w === 'bow' && t === 1 ? 'Twig bow' : `${cap(k)} ${CLASS_NAME[w]}`;
-  def(`${w}_${k}`, name, 'weapon', gearText[w][t - 1], { stack: 1, tier: t as Tier, weapon: w, dmg: Math.round(3 * 1.45 ** (t - 2) * CLASS_MULT[w] * 10) / 10 });
+  def(`${w}_${k}`, name, 'weapon', gearText[w][t - 1], { stack: 1, tier: t as Tier, weapon: w, dmg: Math.round(2.7 * 1.45 ** (t - 2) * CLASS_MULT[w] * 10) / 10 });
 }
-def('shadowbane', 'Shadowbane', 'weapon', 'The first dawn, hammered flat.', { stack: 1, tier: 5, weapon: 'sword', dmg: 8.6 });
-def('widow_cutlass', 'Widow\'s cutlass', 'weapon', 'Salt never dries on this blade.', { stack: 1, tier: 5, weapon: 'sword', dmg: 10.2 });
+def('shadowbane', 'Shadowbane', 'weapon', 'The first dawn, hammered flat.', { stack: 1, tier: 5, weapon: 'sword', dmg: 7.7 });
+def('widow_cutlass', 'Widow\'s cutlass', 'weapon', 'Salt never dries on this blade.', { stack: 1, tier: 5, weapon: 'sword', dmg: 9.2 });
 def('arrow', 'Arrow', 'gear', 'Goes away. Sometimes comes back.');
 def('glider', 'Glider', 'gear', 'Jump, hold on, think happy thoughts.', { stack: 1 });
 def('rod', 'Fishing rod', 'gear', 'A stick with patience tied to the end.', { stack: 1 });

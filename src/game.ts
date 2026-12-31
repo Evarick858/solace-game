@@ -59,7 +59,7 @@ function grown(s: SaveState | null): SaveState | null {
 }
 interface Fresh { name: string; mode: Mode; look: Look; seed: string; flat: boolean; id: string }
 function freshSave(seed: number, o?: Fresh): SaveState {
-  return { v: 1, seed, time: 0.3, day: 1, hero: { x: 0, y: 0, z: 0, hp: 10 }, inv: newInventory(), lit: [], bosses: [], quest: 0, flags: {}, edits: [], props: [], gone: [], opened: [], chests: {}, seen: [], bonds: {}, xp: 0, stars: [], log: {}, power: 'flare', mode: o?.mode ?? 'story', name: o?.name || 'First light', look: fixLook(o?.look ?? DEFAULT_LOOK), flat: !!o?.flat, crops: [], gen: 3, herd: [] };
+  return { v: 1, seed, time: 0.3, day: 1, hero: { x: 0, y: 0, z: 0, hp: 10 }, inv: newInventory(), lit: [], bosses: [], quest: 0, flags: {}, edits: [], props: [], gone: [], opened: [], chests: {}, seen: [], bonds: {}, xp: 0, stars: [], log: {}, power: 'flare', mode: o?.mode ?? 'story', name: o?.name || 'First light', look: fixLook(o?.look ?? DEFAULT_LOOK), flat: !!o?.flat, crops: [], gen: (import.meta.env.DEV && Number(url.get('gen'))) || 4, herd: [] };
 }
 type Go = { play: string } | { fresh: Fresh }; let go: Go | null = null; try { go = JSON.parse(sessionStorage.getItem('solace-go') || 'null'); sessionStorage.removeItem('solace-go'); } catch { /* no session storage */ }
 const url = new URLSearchParams(location.search), urlSeed = Number(url.get('seed')); if (import.meta.env.DEV && url.get('go')) go ??= { fresh: { name: 'Test', mode: url.get('go') as Mode, look: DEFAULT_LOOK, seed: String(urlSeed), flat: !!url.get('flat'), id: 'test' } };
@@ -151,17 +151,18 @@ function stream(budget: number) {
 }
 
 /* ---------- light against the Dark ---------- */
+/** how far one beacon reaches: the wide worlds of 4.4 have fewer of them */ const healR = () => (save.gen < 4 ? HEAL_R : 215);
 const LAMP = PROP_LIGHT as Record<string, [number, number]>;
 let lamps: { x: number; y: number; z: number; r: number; k: number }[] = [], waving: { s: Structure; r: number } | null = null;
 const structAt = new Map<string, Structure>();
 function beaconById(id: string): Structure | null {
   let s = structAt.get(id); if (s) return s;
-  const [rx, rz] = id.split(':')[1].split(',').map(Number); s = world.structures(rx * 88 + 44, rz * 88 + 44, 90).find(q => q.id === id) || world.structures(rx * 88, rz * 88, 240).find(q => q.id === id);
+  const [rx, rz] = id.split(':')[1].split(',').map(Number); s = world.structures((rx + 0.5) * world.plan.side, (rz + 0.5) * world.plan.side, world.plan.side).find(q => q.id === id) || world.structures(rx * world.plan.side, rz * world.plan.side, 240 + world.plan.side).find(q => q.id === id);
   if (s) structAt.set(id, s); return s || null;
 }
 function lightMap() {
   const p = hero.pos, L = save.lit.map(beaconById).filter((s): s is Structure => !!s && s !== waving?.s).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)).slice(0, LIT_MAX - 2);
-  uniforms.uLit.value.forEach((v, i) => { const s = L[i]; if ((g.ended || dream.active || creative || abyss.on) && i === 0) v.set(0, 0, 1e6, 0); else if (s) v.set(s.x, s.z, HEAL_R, 0); else v.set(0, 0, -99, 0); });
+  uniforms.uLit.value.forEach((v, i) => { const s = L[i]; if ((g.ended || dream.active || creative || abyss.on) && i === 0) v.set(0, 0, 1e6, 0); else if (s) v.set(s.x, s.z, healR(), 0); else v.set(0, 0, -99, 0); });
   if (!dream.active && !g.ended && !creative) { const c = world.structures(p.x, p.z, 70).find(s => s.kind === 'kingdom'); if (c) uniforms.uLit.value[LIT_MAX - 2].set(c.x, c.z, 66, 0); } // the one city whose light never went out
   if (waving) uniforms.uLit.value[LIT_MAX - 1].set(waving.s.x, waving.s.z, waving.r, 0);
   lamps = [];
@@ -205,7 +206,7 @@ async function kindle(s: Structure) {
   view.setZoom(1.35);
   try { await beacons.ignite(s); } finally { g.sfx = real; }
   if (!lit) waving = { s, r: 0.1 };
-  while (waving && waving.r < HEAL_R) await new Promise(r => setTimeout(r, 60));
+  while (waving && waving.r < healR()) await new Promise(r => setTimeout(r, 60));
   waving = null; uniforms.uWave.value.w = 0; const first = save.lit.includes(s.id); if (!first) save.lit.push(s.id);
   beacons.setLit(s, true); hearts(); g.hp = g.maxHp; lightMap(); changed();
   hero.cheer(1.6); g.sfx('levelup'); ui.banner(s.name, 'The light holds. +1 heart'); if (!first) g.xp(60); g.emit({ k: 'beacon', s }); store(); if (!creative) await story.onBeacon(s); store();
@@ -546,7 +547,7 @@ function roofs(dt: number) {
 }
 
 /* ---------- main loop ---------- */
-let last = performance.now(), slow = 0, saveIn = 20, regen = 0, place0 = '', bossNear = 0;
+let last = performance.now(), slow = 0, saveIn = 20, regen = 0, place0 = '', placeT = 0, bossNear = 0;
 function step(dt: number) {
   const before = g.time; if (!dream.active && !abyss.on && !cheat.freeze) g.time = (g.time + dt / DAY * (events.hurry ? 45 : 1)) % 1; if (g.time < before) nextDay();
   move(dt); rites.shroud.hold(hero.pos, hero.push); if (mouse.down && !combat.busy && !fishing.active) facePointer(); combat.update(dt); farm.update(dt); wishes.update(dt); if (creative) { g.stamina = 1; powers.light = 1; } g.stamina = Math.min(1, g.stamina + dt * 0.38 * g.stats.breath);
@@ -583,7 +584,7 @@ function slowly() { // a few times per second
     if (s.kind === 'beacon') beacons.setLit(s, save.lit.includes(s.id));
     if (!save.seen.includes(s.id) && Math.hypot(s.x - p.x, s.z - p.z) < s.r + 7) { save.seen.push(s.id); if (s.kind !== 'beacon') { ui.banner(s.name, g.dark(s.x, s.z) > 0.5 ? 'Swallowed by the Dark' : ''); g.sfx('quest', 0.6); visits.arrive(s); } }
   }
-  const b = NAMES[world.biome(Math.floor(p.x), Math.floor(p.z))]; if (!dream.active && b !== place0) { const k = 'land:' + world.biome(Math.floor(p.x), Math.floor(p.z)); if (!save.log[k]) g.log(k); } if (!save.log['season:' + g.season]) g.log('season:' + g.season); if (place0 && b !== place0 && !enemies.boss && g.underground < 0.5) ui.banner(b); place0 = b;
+  const b = NAMES[world.biome(Math.floor(p.x), Math.floor(p.z))]; if (!dream.active && b !== place0 && placeT > 2) { const k = 'land:' + world.biome(Math.floor(p.x), Math.floor(p.z)); if (!save.log[k]) g.log(k); } if (!save.log['season:' + g.season]) g.log('season:' + g.season); if (!place0) place0 = b; else if (b === place0) placeT = 0; else if ((placeT += 0.25) >= 3) { if (!enemies.boss && g.underground < 0.5) ui.banner(b); place0 = b; placeT = 0; } // a sliver of another land is not worth a name
 }
 /** What the weather does to people: a little slower in a gale, and cold in a blizzard unless there is fur or a fire. */
 let airs = { sight: 1, speed: 1, cold: 0, crops: 1 }, chill = 0, bite = 0, scald = 0.5;
@@ -624,7 +625,7 @@ function tick(real: number) {
   g.t += dt; uniforms.uTime.value = g.t; if (!live) hero.speed = 0; hero.animate(dt, g.t); mount.update(dt); fishing.update(dt); roofs(real); light();
   lumi.update(hero, view.yaw, live ? dt : Math.min(dt, 0.03), g.t, dream.active ? 0.12 : Math.max(g.night, g.underground, heroDark * 0.55)); if (live) powers.update(dt); uniforms.uLumi.value.copy(lumi.root.position); uniforms.uPlayer.value.copy(hero.root.position);
   if (dream.active || abyss.on) (ambience as unknown as { wet: number }).wet = 0; rites.shroud.update(real); ambience.hush = dream.active ? 0 : rites.dread; ambience.update(dt); beacons.update(dt); bits.update(dt);
-  if (waving) { waving.r = Math.min(HEAL_R, waving.r + real * lerp(9, 20, Math.min(1, waving.r / 30))); uniforms.uWave.value.set(waving.s.x, waving.s.z, waving.r, smooth(HEAL_R, HEAL_R - 14, waving.r)); lightMap(); }
+  if (waving) { waving.r = Math.min(healR(), waving.r + real * lerp(9, 20, Math.min(1, waving.r / 30)) * healR() / HEAL_R); uniforms.uWave.value.set(waving.s.x, waving.s.z, waving.r, smooth(healR(), healR() - 14, waving.r)); lightMap(); }
   heroDark += (g.dark(hero.pos.x, hero.pos.z) - heroDark) * Math.min(1, real * 2.5); if ((slow -= real) <= 0) { slow = 0.25; slowly(); } flicker();
   build.update(dt, live && !waving && !seat && g.hp > 0 && !mount.riding && !fishing.active);
   if (!igniting) { const z = photoZoom || (playing ? ui.options.zoom * (1 - 0.13 * build.close * (ui.options.zoom > 0.5 ? 1 : 0)) * (enemies.boss?.id === 'dark' ? 1.4 : enemies.boss?.id === 'warden' ? 1.5 : enemies.boss ? 1.45 : rites.at && !dream.active ? 1.22 : court && !covered ? 1.18 : 1) : 1); view.setZoom(lerp(view.zoom, z, Math.min(1, real * 5))); }
