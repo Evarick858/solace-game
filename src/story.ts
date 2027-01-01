@@ -1,6 +1,7 @@
 // The main quest, Lumi's voice, and the ending. g.save.quest is the step; everything else is remembered in g.save.flags.
 import * as THREE from 'three';
 import { FRIENDS } from './npcs';
+import { clearSide } from './prologue';
 import type { Rites } from './rites';
 import { CS, H, inAbyss } from './world';
 import type { BossId, Game, GameEvent, Line, Structure, StructureKind } from './api';
@@ -80,7 +81,7 @@ export class Story {
     const touch = () => document.body.classList.contains('touch'), tip = (keys: string, tap: string, ok: () => boolean): Tip => ({ text: () => (touch() ? tap : keys), ok });
     this.steps = [
       { title: 'A small light', text: 'Reach the light.', tips: [tip('Walk with W A S D', 'Walk with the stick on the left', () => !!f('did:walk')), tip('Turn the view with , and . or the right mouse button', 'Drag to turn the view', () => !!f('did:turn'))], where: () => this.lumiAt && { x: this.lumiAt.x, z: this.lumiAt.z }, done: () => !!f('lumi') },
-      { title: 'Something to burn', text: 'Gather 5 wood.', tips: [tip('In a hurry: press W twice and hold it to sprint', 'In a hurry: tap the stick once, then press again and push to sprint', () => !!f('did:sprint') || f('wood') > 0), tip('Hold the axe: number keys or the wheel', 'Tap the axe in the bar below', () => this.holds(/^axe_/) || f('wood') > 0), tip('Strike a tree until it falls', 'Strike a tree until it falls', () => f('wood') >= 5), tip('Axe for wood, pickaxe for stone. The wrong tool takes far longer', 'Axe for wood, pickaxe for stone. The wrong tool takes far longer', () => f('wood') >= 5)], where: () => this.tree(), done: () => f('wood') >= 5 },
+      { title: 'Something to burn', text: 'Gather 5 wood.', tips: [tip('Hold the axe: number keys or the wheel', 'Tap the axe in the bar below', () => this.holds(/^axe_/) || f('wood') > 0), tip('Strike a tree until it falls', 'Strike a tree until it falls', () => f('wood') >= 5), tip('Axe for wood, pickaxe for stone. The wrong tool takes far longer', 'Axe for wood, pickaxe for stone. The wrong tool takes far longer', () => f('wood') >= 5)], where: () => this.tree(), done: () => f('wood') >= 5 },
       { title: 'Work with your hands', text: 'Craft a workbench or a torch.', tips: [tip('Press E to open your bag', 'Tap the bag', () => !!f('did:bag')), tip('Choose a recipe and craft it', 'Choose a recipe and craft it', () => f('crafted') > 0)], done: () => f('crafted') > 0 },
       { title: 'Not alone', text: 'Kill what is coming.', tips: [tip('Hold the sword and strike', 'Hold the sword and strike', () => f('kills') > 0), tip('Shift to dodge. One dodge, then it has to recover', 'Dodge with the roll button. One dodge, then it has to recover', () => !!f('did:roll'))], done: () => f('kills') > 0, enter: async () => { this.slime(); await this.lumi(['Quiet. Something is moving in the grass.', 'Sword out. Strike, give ground, strike again. You only get one dodge before you need your breath back, so do not waste it.']); } },
       { title: 'Firstlight', text: 'Light the dead beacon.', tips: [tip('Carry 5 wood', 'Carry 5 wood', () => this.g.count('wood') >= 5), tip('Press F at the beacon', 'Tap the button at the beacon', () => this.g.save.lit.length > 0), tip('Hitting enemies fills my light. Q lets it go', 'Hitting enemies fills my light. Tap me to let it go', () => !!f('did:power'))], where: () => this.homeBeacon(), done: () => this.g.save.lit.length > 0, enter: () => this.lumi(['Good. You have done that before, even if you do not remember.', 'There is a beacon near here. It has been cold for a long time. Five wood would be enough to wake it.']) },
@@ -138,7 +139,8 @@ export class Story {
     for (let k = 0; k < 16 && !this.lumiAt; k++) { const a = a0 + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 0.35, x = p.x + Math.sin(a) * 6.5, z = p.z + Math.cos(a) * 6.5, y = w.floorAt(x, p.y + 3, z); if (!w.isWater(Math.floor(x), Math.floor(z)) && Math.abs(y - p.y) <= 1) this.lumiAt = new THREE.Vector3(x, y + 1.1, z); }
     this.lumiAt ??= new THREE.Vector3(p.x + 4, p.y + 1.1, p.z); g.lumi.root.position.copy(this.lumiAt);
     g.hero.lie?.(true); g.give('axe_stone', 1, true); g.give('sword_stone', 1, true); g.give('berries', 3, true);
-    await g.ui.cards(['The sea came up one night, and took the islands.', 'Then something came up after the sea. It had no name, so people called it the Dark.', 'It put out every fire in the world.', 'One small light refused. It was busy looking for you.']);
+    { const L = this.lumiAt, tall: [number, number, number][] = []; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) for (const q of w.chunk(Math.floor(L.x / CS) + i, Math.floor(L.z / CS) + j).props) if (/oak|birch|pine|autumn|tree|palm|willow|cherry|blossom/.test(q.type)) tall.push([q.x + 0.5, q.y, q.z + 0.5]);
+      await g.ui.prologue(L, clearSide(L, (x, y, z) => w.floorAt(x, y + 6, z) > y - 0.1 || tall.some(q => { const d = Math.hypot(q[0] - x, q[2] - z), h = y - q[1]; return h < 7.5 && d < (h < 2 ? 0.8 : 2.3); }))); }
     g.hero.lie?.(false); this.ready = true; this.show();
   }
 

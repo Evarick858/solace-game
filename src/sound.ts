@@ -1,6 +1,6 @@
 // Everything you hear. All of it is recorded: clips come from pack.ts, cues.ts says which belong to what, nature.ts breathes, score.ts plays.
 import { intro } from './intro';
-import type { Sfx, SoundApi, WeatherId } from './api'; import type { Biome } from './world'; import type { SeasonId } from './seasons';
+import type { Reel, Sfx, SoundApi, WeatherId } from './api'; import type { Biome } from './world'; import type { SeasonId } from './seasons';
 import { Pack } from './pack'; import { cueOf, type Cue } from './cues'; import { Nature } from './nature'; import { Music } from './score';
 export interface SoundState { night: number; dark: number; biome: Biome; danger: number; boss: boolean; underground: number; rain: number; title: boolean; dream?: boolean; siege?: boolean; season?: SeasonId; weather?: WeatherId; gale?: number; /** the lord in the fight, if the game knows */ foe?: string; /** the hero has fallen */ down?: boolean }
 const db = (v: number) => 10 ** (v / 20), LORDS = /^(warden|widow|dragon|dark)_/, MOST = 26;
@@ -23,6 +23,13 @@ export class Sound implements SoundApi {
       const c = this.ctx as AudioContext; if (c.state !== 'running' && c.resume) c.resume().catch(() => {});
     } catch { this.ctx = null; }
   }
+  async reel(name: string): Promise<Reel | null> {
+    if (this.vm <= 0) return null; try { if (!this.ctx) { if (typeof AudioContext === 'undefined') return null; this.build(new AudioContext({ latencyHint: 'interactive', sampleRate: 48000 })); } } catch { this.ctx = null; return null; }
+    const c = this.ctx as AudioContext; c.resume?.().catch(() => {}); await this.pack.loaded; const b = await this.pack.loan(name); if (!b) return null; const out = c.createGain(); out.gain.value = db(-2); out.connect(this.mus); let src: AudioBufferSourceNode | null = null, at = 0;
+    const drop = () => { const q = src; src = null; if (q) { q.onended = null; try { q.stop(); } catch { /* over already */ } q.disconnect(); } };
+    return { get awake() { return c.state === 'running'; }, play(from) { drop(); if (from >= b.duration) return; const q = src = c.createBufferSource(); q.buffer = b; q.connect(out); q.onended = () => { if (src === q) { src = null; out.disconnect(); } }; at = c.currentTime + 0.03 - from; q.start(c.currentTime + 0.03, from); }, pause: drop, time: () => (src && c.state === 'running' ? c.currentTime - at - (c.outputLatency || c.baseLatency || 0) : null), stop(secs) { const q = src; if (!q) return; out.gain.setTargetAtTime(0, c.currentTime, secs / 4); q.stop(c.currentTime + secs * 1.3); } };
+  }
+  hush(secs: number) { if (this.ctx) this.score.hush(secs); }
   /** hidden tab: let the whole thing sleep */ sleep(on: boolean) { const c = this.ctx as AudioContext | null; if (!c) return; if (on) c.suspend?.().catch(() => {}); else this.resume(); }
 
   private build(ctx: BaseAudioContext) {

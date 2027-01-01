@@ -107,6 +107,7 @@ export class Music {
     }
     if (want === 'title' && this.last !== 'title') this.rest = Math.min(this.rest, t); if (want !== 'title') this.rest = Math.max(this.rest, (this.heard.get(want) ?? -999) + 125); /* a fight in between is no reason to begin again at the first bar */ if (t < this.rest - 2) return; this.need(want); if (t >= this.rest) this.start(want, t + 0.02, 0.05);
   }
+  hush(secs: number) { this.rest = Math.max(this.rest, this.now() + secs); }
   /** a piece has ended by itself: now listen to the land */
   private over(t: number) { const n = this.last; this.now_ = null; this.odd = n === 'night'; this.rest = t + (n === 'title' ? rnd(6, 9) : n === 'dark' || n === 'cave' ? rnd(45, 90) : rnd(35, 80)); }
 

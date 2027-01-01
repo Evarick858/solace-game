@@ -1,4 +1,4 @@
-# Solace 5.7: The Black Cat
+# Solace 5.9: The Part She Left Out
 
 Satu cahaya kecil melawan kegelapan yang sangat besar. Dunia balok 3D yang terlihat seperti pixel art, dilihat dari atas.
 
@@ -35,9 +35,22 @@ Pindah save ke HP atau laptop lain: Menu, Settings, Copy or load a save.
 
 Di HP, tombol sentuh muncul sendiri. Kiri bawah untuk jalan (ketuk sekali, lalu tekan lagi dan dorong untuk lari cepat), geser bagian layar lain untuk memutar kamera, cubit untuk zoom (cubit terus sampai first person). Ketuk angka level untuk skill, ketuk gambar Lumi untuk kekuatannya (tahan untuk ganti).
 
-Gali tanpa tombol: diamkan jari di balok atau pohon selama 2 detik; alat yang cocok dipilih sendiri. Serangan mengikuti arah stik.
+Gali tanpa tombol: diamkan jari di balok atau pohon selama 1 detik; alat yang cocok dipilih sendiri. Ketuk layar untuk menyerang ke arah itu; tombol besar menyerang ke arah stik.
 
 Gali dan pasang di HP: tahan tombol aksi, muncul tanda "+", geser jari yang sama untuk memindahkannya. Posisi dan ukuran tombol bisa diatur: Menu, Settings, Move the buttons.
+
+## Yang baru di 5.9
+- **Intro cerita baru:** film 3D 30 detik dari mesin game sendiri. Planet voxel penuh cahaya, yang paling terang mati, kegelapan merambat, lalu kamera turun ke Lumi di padang tempat kamu mulai. Menggantikan intro malam badai. Kodenya: `src/planet.ts` (planet) dan `src/prologue.ts` (kamera, waktu, teks).
+- **Lumi yang bercerita:** tiga kalimat sebelum film dan tiga sesudahnya, di `BEFORE` dan `AFTER` dalam `src/prologue.ts`. Ketuk atau tekan Spasi untuk lanjut, Skip untuk melewati semuanya.
+- Musiknya ditulis khusus. Tiga versinya ada di `docs/musik-intro`; yang terpasang `tembang`. Menggantinya: `node scripts/add-clip.mjs music/intro docs/musik-intro/waltz.ogg 33`, lalu `npm run single`.
+
+## Yang baru di 5.8.1
+- **Ketuk untuk menyerang (sentuh):** dengan senjata di tangan, serangan mengarah ke titik yang diketuk. Di area stik, ketukan di tanah kosong menunggu 0,2 detik, karena bisa jadi itu awal dari lari.
+- **Gali dengan menahan jari** sekarang 1 detik, dulu 2.
+- Petunjuk lari di awal cerita dihapus. Cara lari tetap ada di Settings, Controls.
+
+## Yang baru di 5.8
+- Intro cerita pertama (malam badai), sejak 5.9 diganti film baru.
 
 ## Yang baru di 5.7
 - **Kucing hitam** berjalan di layar setiap kali game memuat: saat dibuka, setelah intro, masuk dunia, pindah lewat beacon, bangun setelah mati, dan masuk mimpi. Ia pergi setelah dunianya siap dilihat. Gambarnya ada di awal `index.html`.

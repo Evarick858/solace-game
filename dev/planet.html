@@ -1,0 +1,6 @@
+<!doctype html><html><body style="margin:0;background:#000"><canvas id="c"></canvas><script type="module">
+import * as THREE from 'three';import {prepare,paint} from '/src/prologue.ts';
+const q=new URLSearchParams(location.search),W=+q.get('w')||720,H=+q.get('h')||405;const r=new THREE.WebGLRenderer({canvas:document.getElementById('c'),antialias:false,preserveDrawingBuffer:true});r.setPixelRatio(1);r.setSize(W,H,false);
+r.debug.onShaderError=(g,p,v,f)=>{console.error('SHADER',g.getShaderInfoLog(v),g.getShaderInfoLog(f),g.getProgramInfoLog(p))};
+const t0=performance.now();await prepare();window.ms=performance.now()-t0;window.R=r;window.at=(t,w=W,h=H)=>{r.setSize(w,h,false);const s=performance.now();paint(r,t,w/h);r.getContext().finish();return [performance.now()-s|0,r.info.render.triangles]};window.grab=(t,w,h)=>{const m=at(t,w,h);return [document.getElementById('c').toDataURL(),...m]};import('/src/prologue.ts').then(m=>window.P=m);window.ok=true;
+</script></body></html>
