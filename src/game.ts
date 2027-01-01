@@ -242,7 +242,9 @@ function moveLoot(dt: number) {
 }
 
 /* ---------- input ---------- */
-const keys = new Set<string>(), stick = { id: -1, x: 0, y: 0, ox: 0, oy: 0 }, mouse = { x: 0, y: 0, down: false }; let jump = false, glide = false, attackDown = false;
+const keys = new Set<string>(), stick = { id: -1, x: 0, y: 0, ox: 0, oy: 0, far: false }, mouse = { x: 0, y: 0, down: false }; let jump = false, glide = false, attackDown = false;
+/** sprinting: W twice, or the stick pushed well past its ring. Burns energy until it is let go or runs out. */ const sprint = { on: false, tap: 0, dust: 0 }; const SPRINT = 1.45, BURN = 0.15, REFILL = 0.28;
+function startSprint() { if (!playing || g.stamina < 0.15 || flying || hero.swimming || hero.riding > 0.05) return; sprint.on = true; save.flags['did:sprint'] = 1; }
 function attack(down: boolean) { if (down === attackDown) return; attackDown = down; if (!playing) return; if (!down) { build.release(); fishing.release(); combat.release(); return; } if (ui.open || (hero.swimming && !creative)) return;
   stand(); const id = g.held()?.id; if (!dream.active && build.tool && (!mount.riding || (mount.dismount(), true)) && build.press(byMouse)) return; if (id === 'whistle') { whistle(); return; } if (id === 'watering_can' && !dream.active) { if (home.swing()) hero.gesture('pour', 0.9); return; } if (mount.riding && id && ITEMS[id].kind !== 'food') mount.dismount(); if (id === 'rod' && !dream.active && fishing.press()) return; combat.press(); }
 function whistle() { if (ui.open || !playing || g.hp <= 0 || dream.active) return; if (abyss.on) { g.say('Lumi: No. You would not do that to a friend.', 3); return; } stand(); if (g.count('whistle')) { fishing.cancel(); mount.toggle(); } }
@@ -257,6 +259,7 @@ function dash() { if (ui.open || !playing) return; stand(); fishing.cancel(); mo
 addEventListener('keydown', e => {
   sound.resume(); if (!playing || ui.open || e.repeat || e.ctrlKey || e.metaKey) return; keys.add(e.code);
   if (e.code === 'Space' || e.code === 'Tab') e.preventDefault(); if (e.code === 'Space') { jump = true; tapJump(); }
+  if (e.code === 'KeyW' || e.code === 'ArrowUp') { const now = performance.now(); if (now - sprint.tap < 320) { startSprint(); sprint.tap = 0; } else sprint.tap = now; }
   const n = Number(e.key); if (n >= 1 && n <= 8) select(n - 1);
   const f: Record<string, () => void> = { KeyF: use, KeyE: () => ui.bag(), Tab: () => ui.bag(), KeyC: () => ui.craft('hand'), KeyM: () => showMap(), KeyQ: () => powers.cast(), KeyT: () => powers.next(), KeyV: whistle, KeyG: () => brush(BRUSHES[(BRUSHES.indexOf(build.brush) + 1) % 5]), KeyZ: () => { if (creative) build.undo(); }, KeyY: () => { if (creative) build.redo(); }, Equal: () => zoomBy(-0.08), Minus: () => zoomBy(0.08), KeyX: () => { if (creative) ui.catalog(); else quickTorch(); }, KeyN: () => stars.show(), KeyL: () => journal.show(), Escape: () => { store(); ui.pauseMenu(); }, ShiftLeft: () => { if (!flying) dash(); }, KeyK: dash, KeyJ: () => attack(true) }; f[e.code]?.();
 });
@@ -267,13 +270,13 @@ $('game').addEventListener('pointerdown', e => {
   sound.resume(); if (!playing || ui.open) return;
   if (e.pointerType === 'mouse') { mouse.x = e.clientX; mouse.y = e.clientY; build.cx = e.clientX; build.cy = e.clientY; if (e.button === 2) { orbit = { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0 }; return; } if (e.button === 1) { e.preventDefault(); const b = build.brush; build.brush = 'pick'; build.press(true); build.release(); build.brush = b; return; } mouse.down = true; facePointer(); byMouse = true; attack(true); return; }
   document.body.classList.add('touch'); if (!fingers.size) stickAt = performance.now(); fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 2 && performance.now() - stickAt < 260) { dropStick(); orbit = null; pinch = span(); return; } if (pinch) return;
-  if (stick.id < 0 && (document.body.classList.contains('mirror') ? e.clientX > innerWidth * 0.55 : e.clientX < innerWidth * 0.45) && e.clientY > innerHeight * 0.3) { stick.id = e.pointerId; stickAt = performance.now(); stick.ox = e.clientX; stick.oy = e.clientY; stick.x = stick.y = 0; const s = $('stick'); s.style.display = 'block'; s.style.left = e.clientX - 60 + 'px'; s.style.top = e.clientY - 60 + 'px'; } else if (!orbit) orbit = { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0 }; else if (fingers.size >= 2 && e.pointerId !== stick.id) pinch = span();
+  if (stick.id < 0 && (document.body.classList.contains('mirror') ? e.clientX > innerWidth * 0.55 : e.clientX < innerWidth * 0.45) && e.clientY > innerHeight * 0.3) { stick.id = e.pointerId; stickAt = performance.now(); stick.ox = e.clientX; stick.oy = e.clientY; stick.x = stick.y = 0; stick.far = false; const s = $('stick'); s.style.display = 'block'; s.style.left = e.clientX - 60 + 'px'; s.style.top = e.clientY - 60 + 'px'; } else if (!orbit) orbit = { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0 }; else if (fingers.size >= 2 && e.pointerId !== stick.id) pinch = span();
 });
 addEventListener('pointerdown', () => sound.resume());
 addEventListener('pointermove', e => {
   if (orbit && e.pointerId === orbit.id && !pinch) { const dx = e.clientX - orbit.x, dy = e.clientY - orbit.y; orbit.x = e.clientX; orbit.y = e.clientY; orbit.far += Math.hypot(dx, dy); if (playing && !ui.open && (e.pointerType !== 'mouse' || orbit.far > 4)) look(dx, dy); if (e.pointerType !== 'mouse') { fingers.set(e.pointerId, [e.clientX, e.clientY]); return; } }
   if (e.pointerType === 'mouse') { mouse.x = e.clientX; mouse.y = e.clientY; build.cx = e.clientX; build.cy = e.clientY; build.mouse = true; byMouse = true; } if (fingers.has(e.pointerId)) { fingers.set(e.pointerId, [e.clientX, e.clientY]); if (pinch && fingers.size >= 2) { const s = span(); setZoom(zoomNow() * (pinch / s)); pinch = s; return; } } if (e.pointerId !== stick.id) return;
-  const dx = e.clientX - stick.ox, dy = e.clientY - stick.oy, l = Math.max(48, Math.hypot(dx, dy)); stick.x = dx / l; stick.y = dy / l; ($('stick').firstElementChild as HTMLElement).style.transform = `translate(${stick.x * 40}px,${stick.y * 40}px)`;
+  const dx = e.clientX - stick.ox, dy = e.clientY - stick.oy, far = Math.hypot(dx, dy), l = Math.max(48, far); if (far > 84 && !stick.far) { stick.far = true; startSprint(); } else if (far < 62) stick.far = false; stick.x = dx / l; stick.y = dy / l; ($('stick').firstElementChild as HTMLElement).style.transform = `translate(${stick.x * 40}px,${stick.y * 40}px)`;
 });
 const lift = (e: PointerEvent) => { fingers.delete(e.pointerId); if (fingers.size < 2) pinch = 0; if (orbit && (e.pointerId === orbit.id || (!fingers.size && e.pointerType !== 'mouse'))) { const tap = e.pointerType === 'mouse' && e.button === 2 && orbit.far <= 4; if (e.pointerType !== 'mouse' || e.button === 2 || e.type === 'pointercancel') orbit = null; if (tap && playing && !ui.open) use(); } if (e.pointerType === 'mouse' && mouse.down) { mouse.down = false; attack(false); } if (e.pointerId === stick.id) { stick.id = -1; stick.x = stick.y = 0; $('stick').style.display = 'none'; } };
 addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
@@ -315,7 +318,10 @@ function floorUnder(x: number, y: number, z: number) { let f = 0; for (const a o
 let edge = 0, air = true;
 function move(dt: number) {
   if (seat) { const [a, b] = wish(); if (Math.hypot(a, b) > 0.2 || jump || hero.push.length() > 0.5 || g.hp <= 0 || Math.hypot(hero.pos.x - seat.x, hero.pos.z - seat.z) > 3.5) { if (Math.hypot(hero.pos.x - seat.x, hero.pos.z - seat.z) > 3.5) { seat = null; hero.seated = false; } else stand(); jump = false; } else { hero.speed = 0; hero.vy = 0; if ((seat.t += dt) > 3) { seat.t = 0; g.heal(1); } return; } }
-  const [dx, dz] = wish(), l = Math.hypot(dx, dz), p = hero.pos, sp = (flying ? 10 : hero.swimming ? 2.7 : 4.9 * g.stats.speed * mount.speed * airs.speed) * (combat.busy ? 0.5 : 1) * combat.slowMul * (enemies.slow > 0 ? 0.5 : 1);
+  const [dx, dz] = wish(), l = Math.hypot(dx, dz), p = hero.pos;
+  if (sprint.on && (g.stamina <= 0 || l < 0.5 || flying || hero.swimming || hero.riding > 0.05 || !(keys.has('KeyW') || keys.has('ArrowUp') || stick.far))) sprint.on = false;
+  const fast = hero.sprinting = sprint.on && !combat.busy && !hero.gliding; if (fast) { if (!creative) g.stamina = Math.max(0, g.stamina - dt * BURN / g.stats.breath); sprint.dust -= dt; if (hero.grounded && sprint.dust < 0) { sprint.dust = 0.17; bits.burst(p.x - dx * 0.3, p.y + 0.08, p.z - dz * 0.3, ['#c9bfa4', '#a89a7c'], 2, 1.1); } } $('stick').classList.toggle('run', fast);
+  const sp = (flying ? 10 : hero.swimming ? 2.7 : 4.9 * (fast ? SPRINT : 1) * g.stats.speed * mount.speed * airs.speed) * (combat.busy ? 0.5 : 1) * combat.slowMul * (enemies.slow > 0 ? 0.5 : 1);
   hero.speed = l * sp; if (l > 0.15 && !combat.busy) hero.yaw = Math.atan2(dx, dz); hero.push.multiplyScalar(Math.exp(-dt * 7));
   const mx = (dx * sp + hero.push.x) * dt, mz = (dz * sp + hero.push.z) * dt, can = hero.grounded || hero.swimming, up = Math.floor(p.y + 0.05) + 1;
   for (const [ax, az] of [[mx, 0], [0, mz]]) {
@@ -588,7 +594,7 @@ function roofs(dt: number) {
 let last = performance.now(), slow = 0, saveIn = 20, regen = 0, place0 = '', placeT = 0, bossNear = 0;
 function step(dt: number) {
   const before = g.time; if (!dream.active && !abyss.on && !cheat.freeze) g.time = (g.time + dt / DAY * (events.hurry ? 45 : 1)) % 1; if (g.time < before) nextDay();
-  move(dt); rites.shroud.hold(hero.pos, hero.push); if (mouse.down && !combat.busy && !fishing.active) facePointer(); combat.update(dt); farm.update(dt); home.update(dt); ui.belly(creative || dream.active ? null : home.full); wishes.update(dt); if (creative) { g.stamina = 1; powers.light = 1; } g.stamina = Math.min(1, g.stamina + dt * 0.4 * g.stats.breath / Math.max(0.35, g.stats.rollCost));
+  move(dt); rites.shroud.hold(hero.pos, hero.push); if (mouse.down && !combat.busy && !fishing.active) facePointer(); combat.update(dt); farm.update(dt); home.update(dt); ui.belly(creative || dream.active ? null : home.full); wishes.update(dt); if (creative) { g.stamina = 1; powers.light = 1; } if (!hero.sprinting) g.stamina = Math.min(1, g.stamina + dt * REFILL * g.stats.breath / Math.max(0.35, g.stats.rollCost)); if (g.stamina > 0.999) combat.spent = false;
   turnYear(); weather(dt);
   abyss.update(dt); enemies.update(dt); if (!dream.active) { rites.update(dt); npcs.update(dt); if (!abyss.on) wildlife.update(dt); if (!creative) { story.update(dt); bosses(); relics(dt); } keepVigil(dt); } owed(dt); moveLoot(dt); stars.update(dt); events.update(dt); dream.update(dt); journal.update(dt);
   if (Math.hypot(hero.pos.x, hero.pos.z) < 4000) { if (world.chunks.size > 420) world.trim(Math.floor(hero.pos.x / CS), Math.floor(hero.pos.z / CS)); }

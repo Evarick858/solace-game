@@ -1,4 +1,4 @@
-# Solace 5.1: The Long Light
+# Solace 5.2: The Long Light
 
 Satu cahaya kecil melawan kegelapan yang sangat besar. Dunia balok 3D yang terlihat seperti pixel art, dilihat dari atas.
 
@@ -12,8 +12,9 @@ Pindah save ke HP atau laptop lain: Menu, Settings, Copy or load a save.
 | Tombol | Fungsi |
 |---|---|
 | WASD / panah | jalan |
+| W dua kali, lalu tahan | lari cepat (energi berkurang perlahan) |
 | Klik kiri / J | serang, tebang, gali, pasang, lempar kail (tahan untuk serangan kuat) |
-| Shift / K | menghindar (sekali, lalu tunggu sekitar 2 detik) |
+| Shift / K | menghindar (sekali, lalu tunggu sekitar 4 detik) |
 | F / klik kanan sekali | bicara, buka, nyalakan, baca papan, elus |
 | Spasi | lompat |
 | Arahkan mouse | pilih balok yang digali atau dipasang |
@@ -30,9 +31,14 @@ Pindah save ke HP atau laptop lain: Menu, Settings, Copy or load a save.
 | + / - | zoom |
 | X, Z, Y, spasi 2x, klik tengah | khusus creative: katalog, undo, redo, terbang, salin balok |
 
-Di HP, tombol sentuh muncul sendiri. Kiri bawah untuk jalan, geser bagian layar lain untuk memutar kamera, cubit untuk zoom (cubit terus sampai first person). Ketuk angka level untuk skill, ketuk gambar Lumi untuk kekuatannya (tahan untuk ganti).
+Di HP, tombol sentuh muncul sendiri. Kiri bawah untuk jalan (dorong jauh melewati lingkarannya untuk lari cepat), geser bagian layar lain untuk memutar kamera, cubit untuk zoom (cubit terus sampai first person). Ketuk angka level untuk skill, ketuk gambar Lumi untuk kekuatannya (tahan untuk ganti).
 
 Gali dan pasang di HP: tahan tombol aksi, muncul tanda "+", geser jari yang sama untuk memindahkannya. Posisi dan ukuran tombol bisa diatur: Menu, Settings, Move the buttons.
+
+## Yang baru di 5.2: lari dan cara memegang senjata
+- **Lari cepat**: 45% lebih cepat dari jalan biasa. Energi penuh cukup untuk sekitar 7 detik.
+- **Energi** terisi 30% lebih lambat. Setelah lari, masih bisa menghindar sekali selama energi tersisa minimal sepertiga.
+- **Pedang dan belati** dibawa dengan sisi tajam ke bawah. **Ashura** punya cara berdiri dan berlari sendiri, satu bilah di tiap sisi.
 
 ## Yang baru di 5.1: gerakan, gua, dan hidup dari tanah
 - **Gerakan baru untuk semuanya**: tiap jenis senjata punya rangkaian jurus sendiri, tiap alat punya ayunan sendiri, siku dan lutut menekuk, plus gerakan berenang, meluncur, menanam, menyiram, memberi makan, dan lainnya.

@@ -89,12 +89,14 @@ export const WINDUP: Record<WeaponClass, number[]> = (() => {
 WINDUP.sword[9] = WINDUP.pick[9] = 0;
 
 /** How a class is carried. Same order as a pose; m = how fast the hero moves (0 stands, 1 runs), s, c = the stride, t = seconds. */
-export function carry(T: Float32Array | number[], cls: WeaponClass | null, holds: boolean, m: number, s: number, c: number, t: number) {
+export function carry(T: Float32Array | number[], cls: WeaponClass | 'twin' | null, holds: boolean, m: number, s: number, c: number, t: number) {
   const far = Math.max(0, Math.min(1, (m - 0.5) * 4)), mix = (a: number, b: number) => a + (b - a) * m, set = (x: number, y: number, z: number, w: number, er: number, lx: number, lz: number, el: number, tw: number, ln: number) => { T[0] = x; T[1] = y; T[2] = z; T[3] = w - x + er; T[14] = er; T[6] = lx; T[7] = lz; T[15] = el; T[4] = tw; T[5] = ln; }, br = Math.sin(t * 2.2) * 0.025; void c;
   const swing = -s * 0.95 * m, bend = mix(0.3, 1.25);
   switch (cls) {
-    // the point rests low; running, the blade trails behind
-    case 'sword': set(-0.28 + (0.63 + s * 0.3) * far, mix(-0.15, -0.35), 0, 0.3 + 2.25 * far + br, mix(0.65, 0.35), mix(-0.1, 0) + swing, 0.12, bend, mix(-0.15, -0.12) - s * 0.12 * m, mix(0.02, 0.2)); break;
+    // held low beside the leg, edge down, point just off the ground (actors.ts turns the blade); running, it trails behind
+    case 'sword': set(0.02 + (0.33 + s * 0.3) * far, mix(0.06, -0.2), mix(-0.14, -0.1), 0.5 + 2.1 * far + br, mix(0.75, 0.4), mix(-0.1, 0) + swing, 0.12, bend, mix(-0.08, -0.12) - s * 0.12 * m, mix(0.02, 0.2)); break;
+    // Ashura, a blade in each hand: both hang wide and low; running, both stream back along the hips, one a little before the other
+    case 'twin': set(0.05 + (0.5 + s * 0.2) * far, 0, mix(-0.26, -0.3), 0.55 + 2.1 * far + br, mix(0.75, 0.35), 0.05 + (0.5 - s * 0.2) * far, mix(0.26, 0.3), mix(0.75, 0.35), -s * 0.1 * m, mix(0.06, 0.32)); break;
     // crouched, hands up; running, both arms stream behind
     case 'dagger': set(mix(-0.85, 0.75 + s * 0.12), mix(0.15, -0.25), 0, -0.15 + 2.35 * far + br, mix(1.15, 0.15), mix(-0.95, 0.75 - s * 0.12), mix(0.1, 0.25), mix(1.45, 0.15), mix(-0.25, 0) - s * 0.1 * m, mix(0.14, 0.42)); break;
     // over the shoulder
@@ -105,7 +107,7 @@ export function carry(T: Float32Array | number[], cls: WeaponClass | null, holds
     default: if (holds) set(-0.55 + s * 0.15 * m, 0.1, 0, br, 0.95, mix(0, 0) + swing, 0.1, bend, -s * 0.12 * m, mix(0, 0.15)); else set(s * 0.95 * m, 0, -0.08, 0, bend, swing, 0.08, bend, -s * 0.16 * m, mix(0, 0.17));
   }
   // legs: standing, one foot a little ahead
-  const low = cls === 'dagger' ? 0.28 : cls === 'sword' || cls === 'spear' ? 0.1 : 0.03, still = 1 - m; T[10] = (-0.06 - low) * still; T[11] = (0.1 - low * 0.4) * still; T[12] = (0.08 + low * 1.6) * still; T[13] = (0.06 + low * 1.5) * still; T[8] = T[9] = T[16] = 0;
+  const low = cls === 'dagger' ? 0.28 : cls === 'twin' ? 0.16 : cls === 'sword' || cls === 'spear' ? 0.1 : 0.03, still = 1 - m; T[10] = (-0.06 - low) * still; T[11] = (0.1 - low * 0.4) * still; T[12] = (0.08 + low * 1.6) * still; T[13] = (0.06 + low * 1.5) * still; T[8] = T[9] = T[16] = 0;
 }
 
 /** A kite of cloth on a wooden frame, held by its bar. The hands are at 0,0,0. */

@@ -144,10 +144,11 @@ export class HeroCombat {
   press() { if (isExtreme(this.g.held()?.id)) { this.extreme.press(); return; } this.down = true; this.queued = true; this.hold = 0; if (this.cls === 'bow') { this.fire = false; } }
   release() { this.extreme.release(); this.down = false; if (this.cls === 'bow' && this.g.hero.charge > 0) this.fire = true; }
 
+  /** a dash was used and the energy has not filled up again since. Energy burnt by sprinting alone leaves one dash while a third is left. */ spent = false;
   dash(dirX: number, dirZ: number): boolean {
     const g = this.g, h = g.hero, l = Math.hypot(dirX, dirZ); if (h.rolling > 0 || this.cool > 0 || h.swimming || l < 0.01) return false;
-    if (g.stamina < 0.999) { g.sfx('deny', 0.5); return false; }
-    g.stamina = 0; /* one dash, then wait: cheaper rolls come back sooner (game.ts) */ this.dx = dirX / l; this.dz = dirZ / l; h.yaw = Math.atan2(this.dx, this.dz); h.roll(0.3); this.veil = 3; this.step = null; this.landed = true; this.fire = false; this.hold = 0; this.cool = 0.42; g.sfx('dash');
+    if (this.spent ? g.stamina < 0.999 : g.stamina < 0.35) { g.sfx('deny', 0.5); return false; }
+    this.spent = true; g.stamina = 0; /* one dash, then wait: cheaper rolls come back sooner (game.ts) */ this.dx = dirX / l; this.dz = dirZ / l; h.yaw = Math.atan2(this.dx, this.dz); h.roll(0.3); this.veil = 3; this.step = null; this.landed = true; this.fire = false; this.hold = 0; this.cool = 0.42; g.sfx('dash');
     g.bits.burst(h.pos.x, h.pos.y + 0.1, h.pos.z, ['#e8dfc6', '#c9bfa4'], 7, 2); this.fx.v.lance(h.pos.x, h.pos.y + 0.45, h.pos.z, h.yaw, -0.3, 3.2, 0.7, 0.3, PALS.steel); this.fx.v.smoke(h.pos.x, h.pos.y, h.pos.z, 3, 0.35, 0.34, 0.45, ['#6f6250', '#8d7d66', '#b5a486', '#d3c4a4', '#eee3c8'], 0.6); return true;
   }
 
