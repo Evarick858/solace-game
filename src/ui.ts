@@ -151,7 +151,8 @@ export class UI implements UIApi {
       w.orb = k; const a = (g.time - 0.25) * Math.PI * 2, day = Math.sin(a) > -0.05, b = day ? a : a - Math.PI, kind = day ? 'sun' : 'moon'; if (kind !== this.orbKind) { this.orbKind = kind; this.orb.replaceChildren(icon(kind, 1.5)); } this.orb.style.setProperty('--x', (50 - Math.cos(b) * 50).toFixed(1) + '%'); this.orb.style.setProperty('--y', (50 - Math.sin(b) * 50).toFixed(1) + '%');
     }
   }
-  private where() { const g = this.g, p = g.hero.pos; return this.wmap.near(g.world.structures?.(p.x, p.z, 40) ?? []) ?? (g.underground > 0.5 ? 'The Underways' : PLACE[g.world.biome(Math.floor(p.x), Math.floor(p.z))]); }
+  /** where the hero fell with everything (remains.ts) */ bodies: () => { x: number; z: number }[] = () => []; /** boats left on the water */ boats: () => { x: number; z: number; icon?: string }[] = () => [];
+  private where() { const g = this.g, p = g.hero.pos; return this.wmap.near(g.world.structures?.(p.x, p.z, 40) ?? []) ?? (g.underground > 0.5 ? 'The Underways' : g.world.sea(p.x, p.z) > 0.3 && g.world.genHeight(Math.floor(p.x), Math.floor(p.z)) < 13 ? 'The Long Water' : PLACE[g.world.biome(Math.floor(p.x), Math.floor(p.z))]); }
   private drawWay() {
     const g = this.g, t = this.target!, dx = t.x - g.hero.pos.x, dz = t.z - g.hero.pos.z, d = Math.hypot(dx, dz), y = g.view.yaw, sx = dx * Math.cos(y) - dz * Math.sin(y), sy = dx * Math.sin(y) + dz * Math.cos(y);
     const deg = Math.round((Math.atan2(sy, sx) * 180) / Math.PI / 5) * 5, txt = d < 4 ? 'here' : Math.round(d) + ' m';

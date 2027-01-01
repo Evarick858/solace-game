@@ -108,13 +108,15 @@ export class WorldMap {
     const g = this.g, p = g.hero.pos, x = cv.getContext('2d')!, S = cv.width, Z = 2, yaw = g.view.yaw, c = Math.cos(yaw), s = Math.sin(yaw), R = S / 2; x.imageSmoothingEnabled = false;
     this.compose(p.x, p.z, 96, false, 3, 4, null); x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#0b1216'; x.fillRect(0, 0, S, S);
     const x0 = Math.floor(p.x - 48), z0 = Math.floor(p.z - 48); x.setTransform(c * Z, s * Z, -s * Z, c * Z, R, R); if (cave && cave.on > 0.5) { // below ground: the tunnels you know, not the meadow above them
-      const X = Math.floor(p.x), Zz = Math.floor(p.z); x.fillStyle = '#15121f'; x.fillRect(-S, -S, S * 2, S * 2); for (let j = -31; j <= 31; j++) for (let i = -31; i <= 31; i++) { const v = cave.knows(X + i, Zz + j); if (v < 0.25) continue; x.fillStyle = v > 0.6 ? '#8f86b4' : '#4d4768'; x.fillRect(X + i - p.x - 0.03, Zz + j - p.z - 0.03, 1.06, 1.06); }
+      const X = Math.floor(p.x), Zz = Math.floor(p.z); x.fillStyle = '#15121f'; x.fillRect(-S, -S, S * 2, S * 2); for (let j = -46; j <= 46; j++) for (let i = -46; i <= 46; i++) { const v = cave.knows(X + i, Zz + j); if (v < 0.25) continue; x.fillStyle = v > 0.6 ? '#8f86b4' : '#4d4768'; x.fillRect(X + i - p.x - 0.03, Zz + j - p.z - 0.03, 1.06, 1.06); }
     } else x.drawImage(this.buf, x0 - p.x, z0 - p.z); x.setTransform(1, 0, 0, 1, 0, 0);
     const at = (wx: number, wz: number, rim = false): [number, number, boolean] => { const dx = (wx - p.x) * Z, dz = (wz - p.z) * Z; let a = dx * c - dz * s, b = dx * s + dz * c; const m = Math.hypot(a, b), lim = R - 12, out = m > lim; if (out && rim) { a *= lim / m; b *= lim / m; } return [R + a, R + b, out]; };
     for (const q of this.found.values()) { const [a, b, out] = at(q.x, q.z); if (!out) this.mark(x, this.isLit(q) ? 'beacon_lit' : q.kind, a, b); }
     for (const n of g.npcs?.list?.() ?? []) { const [a, b, out] = at(n.x, n.z); if (!out) this.dot(x, a, b, '#8fbf6a'); }
     const e0 = g.enemies?.nearest?.(p.x, p.z, 30), e = e0 && cave && cave.at(e0.x, e0.z) < 0.45 ? null : e0, bs = g.enemies?.boss; if (e) { const [a, b, out] = at(e.x, e.z); if (!out) this.dot(x, a, b, '#ef6f5e'); } if (bs) { const [a, b] = at(bs.x, bs.z, true); this.mark(x, 'skull', a, b); }
     if (cave && cave.on > 0.5 && cave.exit) { const [a, b] = at(cave.exit.x, cave.exit.z, true); this.mark(x, 'cavemouth', a, b); }
+    for (const q of g.ui.boats()) { const [a, b, out] = at(q.x, q.z); if (!out) this.mark(x, q.icon ?? 'sailboat', a, b); }
+    for (const q of g.ui.bodies()) { const [a, b] = at(q.x, q.z, true); this.mark(x, 'skull', a, b); }
     if (target) { const [a, b] = at(target.x, target.z, true); this.mark(x, 'quest', a, b); } if (ping) { const [a, b] = at(ping.x, ping.z, true); this.mark(x, ping.icon ?? 'star', a, b); } this.arrow(x, R, R, yaw, 1);
   }
   private dot(x: CanvasRenderingContext2D, a: number, b: number, c: string) { x.fillStyle = '#0b1216'; x.fillRect(Math.round(a) - 3, Math.round(b) - 3, 7, 7); x.fillStyle = c; x.fillRect(Math.round(a) - 2, Math.round(b) - 2, 5, 5); }
@@ -148,6 +150,8 @@ export class WorldMap {
     x.setTransform(c * k, s * k, -s * k, c * k, W / 2, H / 2); x.drawImage(this.buf, Math.floor(m.x - size / 2) - m.x, Math.floor(m.z - size / 2) - m.z); x.setTransform(1, 0, 0, 1, 0, 0);
     m.marks = []; const big = k > 1 ? 2 : 1; for (const q of this.found.values()) { const [a, b] = this.screen(q.x, q.z); if (a < -20 || b < -20 || a > W + 20 || b > H + 20) continue; const lit = this.isLit(q); if (lit) { x.fillStyle = '#ffb45455'; x.beginPath(); x.arc(a, b, 14 * big, 0, 7); x.fill(); } this.mark(x, lit ? 'beacon_lit' : q.kind, a, b, big); m.marks.push([q, a, b]); }
     for (const n of this.g.npcs?.list?.() ?? []) if (this.seen(Math.floor(n.x / CS), Math.floor(n.z / CS))) { const [a, b] = this.screen(n.x, n.z); this.dot(x, a, b, '#8fbf6a'); }
+    for (const q of this.g.ui.boats()) { const [a, b] = this.screen(q.x, q.z); this.mark(x, q.icon ?? 'sailboat', a, b, 2); }
+    for (const q of this.g.ui.bodies()) { const [a, b] = this.screen(q.x, q.z); this.mark(x, 'skull', a, b, 2); }
     if (target) { const [a, b] = this.screen(target.x, target.z), q = 18; this.mark(x, 'quest', Math.max(q, Math.min(W - q, a)), Math.max(q, Math.min(H - q, b)) - (a === Math.max(q, Math.min(W - q, a)) ? 14 : 0), 2); }
     const [a, b] = this.screen(this.g.hero.pos.x, this.g.hero.pos.z); this.arrow(x, a, b, m.yaw, 2);
   }

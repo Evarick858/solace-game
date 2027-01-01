@@ -34,7 +34,7 @@ export class Dream {
       if (e.k === 'hit' && !this.echo) {
         const h = g.hero, twin = this.n('twin'), sp = this.n('spark'); if (twin) this.strike(h.pos.x + Math.sin(h.yaw), h.pos.y, h.pos.z + Math.cos(h.yaw), 1.9, e.dmg * 0.35, 1);
         if (sp && ++this.hits % 5 === 0) { const q = E.nearest(h.pos.x, h.pos.z, 9); if (q) { E.bolt(q.x, q.y + 9, q.z, q.x, q.y + 0.4, q.z); g.sfx('zap', 0.7); this.strike(q.x, q.y, q.z, 1.6, 6 * sp * g.stats.dmg + e.dmg * 0.5 * sp, 4); } }
-      } else if (e.k === 'kill') { this.put('coin', 1 + (e.elite ? 4 : 0)); if (this.n('burst')) { E.fx.ring(e.x, G0 + 0.3, e.z, 0.3, 3, 0.9, 0.4, ['#ffffff', '#ffb04a', '#e2483d']); this.strike(e.x, G0, e.z, 2.8, 7 * this.n('burst') * g.stats.dmg, 7); } }
+      } else if (e.k === 'kill') { if (this.n('burst')) { E.fx.ring(e.x, G0 + 0.3, e.z, 0.3, 3, 0.9, 0.4, ['#ffffff', '#ffb04a', '#e2483d']); this.strike(e.x, G0, e.z, 2.8, 7 * this.n('burst') * g.stats.dmg, 7); } }
     });
   }
   /** between floors everything on the ground comes to the hero */ get sweeping() { return this.active && this.state === 'rest'; }
@@ -80,17 +80,20 @@ export class Dream {
     g.sfx('soul', 0.7);
   }
   private async cleared() {
-    const g = this.g, f = this.floor, p = g.hero.pos; this.state = 'rest'; this.busy = true; g.xp(12 + f * 6); this.put('coin', 3 + f * 2); if (f % 2 === 0) this.put('light_shard', 1 + Math.floor(f / 4)); if (f % 3 === 0) this.put((['copper', 'iron', 'obsidian', 'diamond'] as const)[Math.min(3, Math.floor(f / 4))], 3); if (f % 5 === 0) { this.put((['core_ember', 'core_frost', 'core_storm', 'core_soul'] as const)[Math.floor(Math.random() * 4)], 1); this.put('light_shard', 4); if (f >= 15) this.put('dragon_scale', 2); }
+    const g = this.g, f = this.floor, p = g.hero.pos; this.state = 'rest'; this.busy = true; g.xp(6 + f * 3);
     g.sfx('quest'); g.hero.cheer(1.2); g.bits.sparkle(p.x, p.y + 1, p.z, ['#d9b0ff', '#ffce5c', '#8fe3ff'], 40, 6); await new Promise(r => setTimeout(r, 1300)); if (!this.active) { this.busy = false; return; }
     const have = BOONS.filter(b => this.n(b.id) < (b.max ?? 9)), picks: Boon[] = []; while (picks.length < 3 && have.length) { const w = have.map(b => (b.tone === 'gold' ? (f % 5 === 0 ? 5 : 0.5) : b.tone === 'rare' ? 1.6 + f * 0.08 : 3) * (this.n(b.id) ? 1.2 : 1)); let k = Math.random() * w.reduce((a, b) => a + b, 0), i = 0; while (i < w.length - 1 && (k -= w[i]) > 0) i++; picks.push(have.splice(i, 1)[0]); }
-    const pot = [...this.pot].reduce((a, [, n]) => a + n, 0), k = await g.ui.choose(`Floor ${f} is quiet`, 'Take one thing deeper with you, or wake up and keep everything.', picks.map(b => ({ icon: b.icon, name: b.name + (this.n(b.id) ? ` ${this.n(b.id) + 1}` : ''), text: b.text, tone: b.tone })), `Wake up with ${pot} treasures`);
+    const k = await g.ui.choose(`Floor ${f} is quiet`, 'Take one thing deeper with you, or wake up. The deeper the dream, the longer you stay well rested.', picks.map(b => ({ icon: b.icon, name: b.name + (this.n(b.id) ? ` ${this.n(b.id) + 1}` : ''), text: b.text, tone: b.tone })), 'Wake up well rested');
     if (!this.active) { this.busy = false; return; } if (k < 0 || k >= picks.length) { this.busy = false; await this.wake(true); return; } const b = picks[k]; this.boons.set(b.id, this.n(b.id) + 1); this.stars.apply(); b.now?.(this); g.hp = Math.min(g.maxHp, g.hp + 4); g.sfx('star'); await this.next(); this.busy = false;
   }
   /** Down to nothing: stand up again, or wake with half. Called by game.ts instead of dying. */
   async fallen() { const g = this.g; if (this.n('again')) { this.boons.delete('again'); g.hp = Math.ceil(g.maxHp / 2); g.hero.inv = 2.5; g.flash(0.8); g.sfx('beacon_lit', 0.6); this.strike(g.hero.pos.x, G0, g.hero.pos.z, 7, 12, 16); g.ui.refresh(); g.say('Lumi: Five more minutes!', 3); return; } await this.wake(false); }
   async wake(won: boolean) {
     if (!this.active) return; const g = this.g, f = this.floor; this.state = 'idle'; g.hero.inv = 3; await g.ui.fade(1, won ? 0.8 : 1.3, won ? '#fff6e0' : '#05040b'); this.active = g.dreaming = false; g.ui.dreamAt = null; this.E.quiet = false; this.E.siege = 0; g.hp = 0; this.E.clear(); this.stars.extra = null; this.stars.apply(); this.boons.clear(); this.hearts = 0; this.onMove(this.back.x, this.back.y, this.back.z); g.time = this.back.time; g.hp = g.maxHp; g.hero.inv = 2; g.ui.bossBar(null); g.ui.refresh();
-    const got = [...this.pot].map(([id, n]) => [id, won ? n : Math.floor(n / 2)] as [ItemId, number]).filter(q => q[1] > 0); this.pot.clear(); for (const [id, n] of got) g.give(id, n); g.log('dreams'); await g.ui.fade(0, 1, won ? '#fff6e0' : '#05040b'); g.ui.banner(won ? 'Awake' : 'You fell out of the dream', `Floor ${f}${got.length ? '. You kept what you were holding' : ''}`); g.say(won ? 'Lumi: You were smiling. And swinging your arms. Mostly swinging.' : 'Lumi: You kicked me. It is fine. What was it about?', 5);
+    // a dream gives no goods, only rest: it makes the work of the day lighter. Every fifth floor leaves one gift, once.
+    const deep = won ? f : f - 1, rest = Math.min(900, deep * 90) * (won ? 1 : 0.5), gifts: string[] = []; if (rest > 0) this.stars.boost('dreamt', rest); g.log('dreams');
+    for (let q = 5; q <= deep; q += 5) if (!g.save.flags['dreamgift:' + q]) { g.save.flags['dreamgift:' + q] = 1; g.give((['core_ember', 'core_frost', 'core_storm', 'core_soul'] as const)[(q / 5 - 1) % 4], 1); g.give('light_shard', 3); gifts.push(String(q)); }
+    await g.ui.fade(0, 1, won ? '#fff6e0' : '#05040b'); g.ui.banner(won ? 'Awake' : 'You fell out of the dream', rest > 0 ? `Well rested for ${Math.max(1, Math.round(rest / 60))} min${gifts.length ? '. The dream left you a gift' : ''}` : `Floor ${f}`); g.say(won ? 'Lumi: You were smiling. And swinging your arms. Mostly swinging.' : 'Lumi: You kicked me. It is fine. What was it about?', 5);
   }
 
   update(dt: number) {

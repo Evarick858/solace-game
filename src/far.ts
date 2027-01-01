@@ -61,7 +61,7 @@ export class FarLand {
     for (const s of sites) if (!s.done && (!horizon || s.pad.r > 25) && !this.known.has(s.x + ',' + s.z)) { this.known.add(s.x + ',' + s.z); this.wait.push(s); }
     /* what buildings and the player's own hands put here: a small stack of blocks per chunk */
     const stack = (cx: number, cz: number) => { const k = (cz - t.tz * TC + 1) * 16 + cx - t.tx * TC + 1; let v = seen.get(k); if (v) return v; v = NONE; const key = cx + ',' + cz, ed = w.editsIn(cx, cz); for (const s of sites) { const p = s.done?.parts.get(key); if (!p || !p.cells.length) continue; if (v === NONE) v = new Uint8Array(CS * CS * H).fill(255); for (let q = 0; q < p.cells.length; q += 2) v[p.cells[q]] = p.cells[q + 1]; } if (ed) { if (v === NONE) v = new Uint8Array(CS * CS * H).fill(255); for (const e of ed) v[(e[1] * CS + e[2] - cz * CS) * CS + e[0] - cx * CS] = e[3]; } seen.set(k, v); return v; };
-    const trees: number[] = [];
+    const trees: number[] = [], giants = w.elders(X0, Z0, X0 + n * c, Z0 + n * c);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const x = X0 + (i - 1) * c, z = Z0 + (j - 1) * c, at = j * N + i, xm = x + mid, zm = z + mid, h = w.landHeight(xm, zm, sites), b: Biome = w.biome(xm, zm), k = w.skin(xm, zm, h, b, sites), rim = !i || !j || i > n || j > n; hs[at] = h; bed[at] = h; ids[at] = k.top; und[at] = k.under; tone[at] = mixAt(w, xm, zm);
       if (!rim && horizon) { let k3 = 0, r = 0, g = 0, l = 0, hi = 0; for (let q = 0; q < c; q++) for (let p = 0; p < c; p++) { const o = w.growth(x + p, z + q, h, b, k), f = o && farModel(o); if (!f || f.h < 2.6) continue; const e = f.boxes[f.boxes.length - 1]; k3++; r += e[6]; g += e[7]; l += e[8]; hi = Math.max(hi, f.h); } if (k3) { trees.push(1); const wd = Math.min(c, 2.2 + k3 * 1.5), o = (c - wd) / 2; S.box(x + o, h + (k3 > 2 ? 0 : hi * 0.3), z + o, wd, hi * (k3 > 2 ? 0.92 : 0.6), wd, r / k3, g / k3, l / k3); } } // a wood is one crown per cell
@@ -70,6 +70,10 @@ export class FarLand {
         let top = -1, id = 0, deep = 0; const lx = x - Math.floor(x / CS) * CS, lz = z - Math.floor(z / CS) * CS; for (let q = 0; q < c; q++) for (let p = 0; p < c; p++) { const a = (lz + q) * CS + lx + p; let y = H - 1, on = 0; for (; y >= 0; y--) { const e = v[y * 256 + a]; if (e === 255 ? y < h : e) { on = e === 255 ? k.top : e; break; } } deep += y + 1; if (y + 1 > top) { top = y + 1; id = on; } }
         if (top > h || deep < (h - 1) * c * c) { hs[at] = Math.max(top, 1); ids[at] = id; und[at] = B.stone; built[at] = 1; if (hs[at] >= SEA) bed[at] = hs[at]; }
       }
+    }
+    for (const e of giants) { // an elder from afar: its trunk, and every parasol as one slab. Each tile draws what stands over its own ground.
+      const own = (x: number, z: number) => x >= X0 && z >= Z0 && x < X0 + n * c && z < Z0 + n * c; if (own(e.x, e.z)) { trees.push(1); S.box(e.x - 1, e.y, e.z - 1, 3, e.top - e.y, 3, 0.2, 0.13, 0.11); }
+      for (const [t, x, y, z] of e.crowns) { if (!own(x, z)) continue; const f = farModel({ type: t, x, y, z, rot: 0, tint: 0.5, hp: 1, shake: 0 } as never); trees.push(1); const q = f?.boxes[f.boxes.length - 1]; S.box(x - 2.4, y, z - 2.4, 5.8, 0.5, 5.8, q ? q[6] : 0.1, q ? q[7] : 0.3, q ? q[8] : 0.2); }
     }
     const props = trees.length ? S.geometry() : null; S.reset();
     if (props) this.put(t, props, this.grown);

@@ -185,6 +185,26 @@ def('arrow', 'Arrow', 'gear', 'Goes away. Sometimes comes back.');
 def('glider', 'Glider', 'gear', 'Jump, hold on, think happy thoughts.', { stack: 1 });
 def('rod', 'Fishing rod', 'gear', 'A stick with patience tied to the end.', { stack: 1 });
 def('whistle', 'Stag whistle', 'gear', 'Silent to you. Not to someone with antlers.', { stack: 1 });
+def('houseboat', 'Ship\'s keel', 'gear', 'A whole deck to build a home on. Use it at the edge of deep, open water.', { stack: 1 });
+def('lightcart', 'Light cart', 'gear', 'Lumi sits in the lamp and thinks of going forward. Use it beside rails.', { stack: 1 });
+def('wagon_seat', 'Passenger wagon', 'gear', 'A roof, two benches, a view. Use it near a light cart.', { stack: 1 });
+def('wagon_chest', 'Cargo wagon', 'gear', 'A chest that goes places. Use it near a light cart.', { stack: 1 });
+def('wagon_pen', 'Animal wagon', 'gear', 'Straw, rails and one passenger with a name. Use it near a light cart.', { stack: 1 });
+def('bottle_map', 'Map in a bottle', 'gear', 'The sea kept it dry. Use it to read where the X is.', { stack: 10 });
+def('rail', 'Crystal rail', 'block', 'Joins its neighbours by itself: corners, and one step up or down.', { prop: 'rail' });
+def('pulley', 'Pulley', 'block', 'Put it at an edge. It carries you up and down.', { prop: 'pulley', stack: 20 });
+def('sealamp', 'Little lighthouse', 'block', 'You can see it from far out, and on the map.', { prop: 'sealamp', stack: 20 });
+def('fish_tide', 'Tidefin', 'food', 'Fast, blue, and very sure of itself.', { heal: 2, stack: 30 });
+def('fish_lamp', 'Lampfish', 'food', 'Carries its own light. Lumi waves at it.', { heal: 2, stack: 30 });
+def('fish_king', 'King of the Long Water', 'food', 'Older than the boats. It let you win.', { heal: 6, stack: 30 });
+def('raft', 'Raft', 'gear', 'Five logs that agreed on a direction. Use it at the edge of water.', { stack: 1 });
+def('sailboat', 'Sailing boat', 'gear', 'Fast with the wind, patient against it. Use it at the edge of water.', { stack: 1 });
+def('ladder', 'Ladder', 'block', 'Hold it against a wall and it climbs. Use it again to make it longer.', { prop: 'ladder' });
+def('rope_ladder', 'Rope ladder', 'block', 'Stand at an edge and let it roll all the way down.', { prop: 'rope_ladder', stack: 20 });
+def('rope_bridge', 'Rope bridge', 'block', 'Built one step ahead of your feet. Do not look down. I looked.', { block: B.rope_bridge });
+def('elder_wood', 'Elder wood', 'block', 'Warm to the touch, and older than the village.', { block: B.elder_wood });
+def('sapling', 'Sapling', 'block', 'Plant it in soil. Two nights, and it is a tree.', { prop: 'sapling' });
+def('elder_seed', 'Elder seed', 'block', 'Plant it with room all around. Four nights, and you can live in it.', { prop: 'elder_sapling', stack: 20 });
 def('watering_can', 'Watering can', 'gear', 'Fill it at any water. Wet soil grows twice as fast until morning.', { stack: 1 });
 
 for (const [id, t] of [['puffwheat', 'Bloomtide and High Sun'], ['sunroot', 'Bloomtide'], ['emberpepper', 'High Sun'], ['moonmelon', 'High Sun'], ['pumpkin', 'Amberfall'], ['frostberry', 'the Long White'], ['frostkale', 'Amberfall and the Long White']] as const) defs[`seed_${id}`].desc += ` Grows best in ${t}.`;
@@ -227,6 +247,8 @@ export const RECIPES: Recipe[] = [
   r('forge', 'core_ember', 1, { light_shard: 1, coal: 8, gel: 3 }), r('forge', 'core_frost', 1, { light_shard: 1, snow: 12, diamond: 1 }),
   r('forge', 'core_storm', 1, { light_shard: 1, copper: 8, iron: 4 }), r('forge', 'core_soul', 1, { light_shard: 2, bone: 6, shadow_dust: 6 }),
 
+  r('table', 'houseboat', 1, { plank: 60, elder_wood: 12, fiber: 20, wool: 10, iron: 6 }), r('table', 'rail', 12, { stone: 8, light_shard: 1, wood: 2 }), r('forge', 'lightcart', 1, { iron: 6, plank: 8, light_shard: 4 }), r('table', 'wagon_seat', 1, { plank: 12, wool: 4, iron: 3 }), r('table', 'wagon_chest', 1, { plank: 14, iron: 3 }), r('table', 'wagon_pen', 1, { wood: 14, fiber: 6, iron: 3 }), r('table', 'pulley', 1, { wood: 6, fiber: 8, iron: 2 }), r('table', 'sealamp', 1, { stone_brick: 8, glass: 4, light_shard: 2 }),
+  r('hand', 'raft', 1, { wood: 10, fiber: 6 }), r('table', 'sailboat', 1, { plank: 18, wool: 6, fiber: 8, copper: 3 }), r('hand', 'ladder', 4, { wood: 3 }), r('table', 'rope_ladder', 1, { fiber: 8, wood: 2 }), r('table', 'rope_bridge', 6, { fiber: 4, plank: 3 }), r('hand', 'plank', 3, { elder_wood: 1 }), r('hand', 'sapling', 1, { apple: 1, soil: 1 }), r('hand', 'elder_seed', 1, { sapling: 3, light_shard: 2 }),
   r('table', 'watering_can', 1, { copper: 3, wood: 1 }), r('table', 'gate', 1, { wood: 3, fiber: 1 }), r('table', 'nestbox', 1, { plank: 3, fiber: 4 }), r('table', 'larder', 1, { plank: 8, copper: 2 }), r('forge', 'stove', 1, { iron: 5, stone: 8 }), r('hand', 'seed_frostkale', 2, { frostkale: 1 }), r('hand', 'seed_frostkale', 2, { seed_puffwheat: 2, snow: 1 }),
   r('campfire', 'kale_soup', 1, { frostkale: 2, sunroot: 1 }), r('campfire', 'porridge', 1, { milk: 1, puffwheat: 2 }), r('campfire', 'miners_pie', 1, { meat: 1, pumpkin: 1, puffwheat: 2 }), r('campfire', 'fish_chowder', 1, { fish_perch: 1, milk: 1, sunroot: 1 }), r('campfire', 'fish_chowder', 1, { fish_minnow: 2, milk: 1, sunroot: 1 }), r('campfire', 'berry_jam', 2, { berries: 5, honey: 1 }), r('campfire', 'smoked_meat', 2, { meat: 2, wood: 2 }),
   r('campfire', 'steak', 1, { meat: 1 }), r('campfire', 'roast_poultry', 1, { poultry: 1 }), r('campfire', 'omelette', 1, { egg: 2 }), r('campfire', 'hunter_stew', 1, { meat: 2, sunroot: 1, mushroom: 2 }), r('campfire', 'cheese', 1, { milk: 2 }), r('campfire', 'honey_cake', 1, { honey: 2, puffwheat: 3, egg: 1 }), r('hand', 'fruit_bowl', 1, { mango: 1, coconut: 1, berries: 2 }), r('campfire', 'gel_jelly', 1, { gel: 2, berries: 2 }), r('campfire', 'truffle_roast', 1, { meat: 2, truffle: 1, honey: 1 }), r('campfire', 'glow_soup', 1, { glowcap: 3, milk: 1 }), r('campfire', 'pumpkin_pie', 1, { pumpkin: 1, puffwheat: 2, egg: 1 }), r('campfire', 'frost_sorbet', 1, { frostberry: 3, snow: 2, honey: 1 }),
@@ -237,21 +259,22 @@ export const RECIPES: Recipe[] = [
   r('campfire', 'cooked_mushroom', 1, { mushroom: 1 }), r('campfire', 'berry_pie', 1, { berries: 4, apple: 1 }), r('campfire', 'moon_stew', 1, { mushroom: 3, apple: 1, gel: 1 }),
   r('campfire', 'lumi_tea', 1, { light_shard: 1, berries: 3, fiber: 2 }),
   ...(['fish_minnow', 'fish_perch', 'fish_sandeel'] as const).map(f => r('campfire', 'grilled_fish', 1, { [f]: 1 })),
+  ...(['fish_lamp', 'fish_king'] as const).map(f => r('campfire', 'star_soup', f === 'fish_king' ? 4 : 1, { [f]: 1, mushroom: 1, berries: 2 })),
   ...(['fish_moon', 'fish_ghost'] as const).map(f => r('campfire', 'star_soup', 1, { [f]: 1, mushroom: 1, berries: 2 })),
 ];
 
 /* ---------- the catalogue ---------- */
 /** Every prop a person can put down and pick up again. */
-export const PLACEABLE_PROPS: Set<string> = new Set([...Object.values(ITEMS).filter(d => d.prop).map(d => d.prop!), 'gate_open', 'stove_lit']);
+export const PLACEABLE_PROPS: Set<string> = new Set([...Object.values(ITEMS).filter(d => d.prop).map(d => d.prop!), 'gate_open', 'stove_lit', 'rail_bend', 'rail_slope']);
 const gearOf = (cs: WeaponClass[]) => cs.flatMap(w => [1, 2, 3, 4, 5].map(t => `${w}_${TIER_KEY[t]}` as ItemId));
 /** Every item in the game, grouped for the creative catalogue. */
 export const CATEGORY: Record<string, ItemId[]> = {
-  Nature: ['lush_turf', 'mud', 'gold_turf', 'myco_turf', 'prism_rock', 'ash_sand', 'ice', 'shroom_block', 'shroom_stem', 'palm_log', 'turf', 'forest_turf', 'petal_turf', 'soil', 'sand', 'snow', 'rock_block', 'basalt', 'lava', 'log', 'leaves', 'hedge', 'path', 'farmland', 'coal_ore', 'copper_ore', 'iron_ore', 'obsidian_ore', 'diamond_ore'],
-  Building: ['bamboo_wall', 'crystal_block', 'plank', 'timber', 'stone_brick', 'mossy_brick', 'dark_brick', 'slate', 'marble', 'paver', 'plaster_cream', 'plaster_rose', 'plaster_sage', 'plaster_sky', 'wool_block', 'gold_block', 'fence', 'gate'],
+  Nature: ['sapling', 'elder_seed', 'lush_turf', 'mud', 'gold_turf', 'myco_turf', 'prism_rock', 'ash_sand', 'ice', 'shroom_block', 'shroom_stem', 'palm_log', 'turf', 'forest_turf', 'petal_turf', 'soil', 'sand', 'snow', 'rock_block', 'basalt', 'lava', 'log', 'leaves', 'hedge', 'path', 'farmland', 'coal_ore', 'copper_ore', 'iron_ore', 'obsidian_ore', 'diamond_ore'],
+  Building: ['bamboo_wall', 'crystal_block', 'plank', 'timber', 'stone_brick', 'mossy_brick', 'dark_brick', 'slate', 'marble', 'paver', 'plaster_cream', 'plaster_rose', 'plaster_sage', 'plaster_sky', 'wool_block', 'gold_block', 'elder_wood', 'ladder', 'rope_ladder', 'rope_bridge', 'rail', 'pulley', 'sealamp', 'fence', 'gate'],
   'Roofs and glass': ['thatch', 'roof_red', 'roof_amber', 'roof_teal', 'roof_blue', 'roof_plum', 'glass', 'stained_glass'],
   Light: ['crystal_lamp', 'torch', 'lantern', 'lamppost', 'stringpost', 'amber_lamp', 'campfire'],
   Furniture: ['stove', 'larder', 'nestbox', 'beehive', 'trough', 'hide_rug', 'silk_net', 'skull_post', 'table', 'forge', 'chest', 'bed', 'chair', 'stool', 'bench', 'roundtable', 'shelf', 'rug', 'potrack', 'easel', 'flowerpot', 'planter', 'banner', 'windchime', 'statue', 'haystack'],
-  Tools: [...gearOf(['pick', 'axe']), 'watering_can', 'rod', 'glider', 'whistle'],
+  Tools: [...gearOf(['pick', 'axe']), 'watering_can', 'rod', 'glider', 'whistle', 'raft', 'sailboat', 'houseboat', 'lightcart', 'wagon_seat', 'wagon_chest', 'wagon_pen', 'bottle_map'],
   Weapons: [...gearOf(['sword', 'dagger', 'spear', 'bow']), 'shadowbane', 'widow_cutlass', 'heatstrike', 'skyreach', 'ashura', 'dawnpiercer', 'arrow', 'core_ember', 'core_frost', 'core_storm', 'core_soul'],
   Armour: SET_IDS.flatMap(set => SLOTS4.map(slot => pieceId(set, slot))),
   Garden: ['seed_frostkale', 'frostkale', 'seed_pumpkin', 'seed_frostberry', 'seed_puffwheat', 'seed_sunroot', 'seed_emberpepper', 'seed_moonmelon', 'puffwheat', 'sunroot', 'emberpepper', 'moonmelon'],
@@ -263,7 +286,7 @@ export const CATEGORY: Record<string, ItemId[]> = {
 export const newInventory = (): Inventory => ({ slots: Array.from({ length: SLOTS }, () => null), sel: 0, worn: nothingOn() });
 
 /** Things you hold go to the hotbar first, raw materials to the bag first. */
-const prefersHotbar = (id: ItemId) => { const d = ITEMS[id]; return d.kind === 'weapon' || id === 'rod' || id === 'whistle' || (d.kind === 'food' && !id.startsWith('fish_')) || (d.kind === 'block' && id !== 'soil' && id !== 'sand' && id !== 'snow'); };
+const prefersHotbar = (id: ItemId) => { const d = ITEMS[id]; return d.kind === 'weapon' || id === 'rod' || id === 'whistle' || id === 'raft' || id === 'sailboat' || id === 'houseboat' || id === 'lightcart' || id.startsWith('wagon_') || (d.kind === 'food' && !id.startsWith('fish_')) || (d.kind === 'block' && id !== 'soil' && id !== 'sand' && id !== 'snow'); };
 
 /** Put n items into any row of slots. Returns what did not fit. */
 export function addToSlots(slots: (Stack | null)[], id: ItemId, n = 1, core: CoreId | null = null, from = 0): number {

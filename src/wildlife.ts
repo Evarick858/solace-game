@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import type { Game, ItemId } from './api';
 import { Cloud, rnd } from './ambience';
-import { SPECIES, bake, partsOf } from './fauna';
+import { faunaPicture, SPECIES, bake, partsOf } from './fauna';
 import type { AnimalId, Parts, Species } from './fauna';
 import { uniforms } from './pixel';
 import { H, SOLID_PROP, WATER_Y, clamp } from './world';
@@ -116,6 +116,15 @@ export class Wildlife {
 
   /* ---------- the herd: tame animals ---------- */
   private load() { for (const q of this.g.save.herd ?? []) { const s = SPECIES[q?.[0]]; if (!s || !q.slice(1, 6).every(n => typeof n === 'number' && isFinite(n))) continue; const born = Math.floor(q[1] / 100); this.herd.push({ id: s.id, v: q[1] % 50, follow: q[1] % 100 >= 50, born, x: q[2], y: q[3], z: q[4], day: q[5], name: String(q[6] || pick(NAMES)), a: null, fed: 0, bred: 0, hx: q[2], hz: q[4] }); } }
+  private row(r: Rec): Game['save']['herd'][number] { const a = r.a; if (a) { r.x = a.x; r.y = a.y; r.z = a.z; } return [r.id, r.v + (r.follow ? 50 : 0) + r.born * 100, r.x, r.y, r.z, r.day, r.name]; }
+  private part(r: Rec) { const q = this.row(r); if (r.a) { r.a.rec = null; r.a.gone = true; r.a = null; } this.herd.splice(this.herd.indexOf(r), 1); return q; }
+  /** Takes every tame animal standing in some place out of the world, for a ship or a wagon to carry. */
+  stow(f: (x: number, y: number, z: number) => boolean) { const l = this.herd.filter(r => { const a = r.a ?? r; return f(a.x, a.y, a.z); }).map(r => this.part(r)); this.save(); return l; }
+  land(l: Game['save']['herd']) { for (const q of l) this.herd.push({ id: q[0] as AnimalId, v: q[1] % 50, follow: q[1] % 100 >= 50, born: Math.floor(q[1] / 100), x: q[2], y: q[3], z: q[4], day: q[5], name: q[6], a: null, fed: 0, bred: 0, hx: q[2], hz: q[4] }); this.save(); this.slow = 0; }
+  private byMe(x: number, z: number, r: number): Rec | null { let b: Rec | null = null, d = r; for (const q of this.herd) if (q.a && !q.a.dead) { const e = Math.hypot(q.a.x - x, q.a.z - z); if (e < d) { d = e; b = q; } } return b; }
+  nearBy(x: number, z: number, r: number) { return this.byMe(x, z, r)?.name ?? null; }
+  pickUp(x: number, z: number, r: number) { const q = this.byMe(x, z, r); if (!q) return null; const o = this.part(q); this.save(); return o; }
+  show(q: Game['save']['herd'][number]): THREE.Object3D | null { const s = SPECIES[q[0]]; if (!s) return null; const m = new THREE.Mesh(faunaPicture(q[0] as AnimalId, q[1] % 50), fur); m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox!, l = Math.max((b.max.z - b.min.z) / 1.15, (b.max.x - b.min.x) / 0.85); m.scale.setScalar(Math.min(s.size * (q[1] >= 100 ? 0.56 : 1), 1 / l)); m.position.y = 0; m.castShadow = true; const o = new THREE.Group(); o.add(m); return o; }
   /** Writes the herd into the save. Called by itself whenever something changes. */
   save() { this.g.save.herd = this.herd.map(r => { const a = r.a, n = (q: number) => Math.round(q * 10) / 10; if (a) { r.x = a.x; r.y = a.air || a.k.lift ? this.under(a, a.x, a.y + 0.4, a.z) : a.y; r.z = a.z; } return [r.id, r.v + (r.follow ? 50 : 0) + r.born * 100, n(r.x), n(r.y), n(r.z), r.day, r.name]; }); }
   /** Tame ones appear when the hero is near, and followers catch up if they were left behind. */

@@ -2,6 +2,11 @@
 import type { ItemId } from './api';
 export interface Plant { /** needs an axe, falls with a crash */ tree?: boolean; /** needs a pick */ rock?: boolean; /** item, least, most, chance (1 when left out) */ gives: [ItemId, number, number, number?][]; /** F picks this without breaking it; grows back after so many days */ pick?: { label: string; gives: [ItemId, number, number]; days: number }; /** colours of the bits that fly off */ bits?: string[] }
 export const FLORA: Record<string, Plant> = {
+  /* ---------- 5.4 ---------- */
+  canopy: { gives: [['fiber', 2, 4], ['elder_seed', 1, 1, 0.14], ['apple', 1, 1, 0.3]], bits: ['#56a078', '#a3cf8c', '#2f7468'] },
+  parasol: { tree: true, gives: [['wood', 3, 5], ['sapling', 1, 1, 0.5]], bits: ['#56a078', '#a3cf8c', '#8d7468'] },
+  kelp: { gives: [['fiber', 2, 3]], bits: ['#6f9a52', '#3f6f4a'] },
+  coral: { gives: [['shell', 1, 1, 0.5], ['sand', 1, 2]], bits: ['#e2788a', '#ffd79a', '#d3bcf4'] },
   /* ---------- The Tanglewild ---------- */
   palm: { tree: true, gives: [['wood', 2, 3], ['palm_log', 1, 1], ['coconut', 1, 2]], pick: { label: 'Shake down a coconut', gives: ['coconut', 1, 1], days: 3 }, bits: ['#7ed070', '#3aa562', '#d3a87c'] },
   junglegiant: { tree: true, gives: [['wood', 9, 12], ['fiber', 3, 5], ['resin', 1, 2, 0.6]], bits: ['#57b95f', '#1f7a56', '#96d868', '#7d5f58'] },

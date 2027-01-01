@@ -69,7 +69,7 @@ const PAL: Record<number, [RGB, RGB]> = {
   [B.grass]: two('#94c06c', '#66a876'), [B.forest]: two('#5a9f7c', '#3d816f'), [B.petal_grass]: two('#9fcf9c', '#efc0cc'), [B.dirt]: two('#a96a55', '#8f5550'), [B.stone]: ROCK2, [B.sand]: two('#f0cf9c', '#e6b48f'), [B.snow]: two('#f1f3fd', '#d5def6'),
   [B.plank]: two('#c98f5f', '#b67a56'), [B.copper]: ROCK2, [B.iron]: ROCK2, [B.coal]: ROCK2, [B.diamond]: ROCK2, [B.bedrock]: two('#3b3a4c', '#2f2e40'), [B.obsidian]: two('#3a2a5c', '#291d47'),
   [B.stone_brick]: two('#a9a49d', '#918d89'), [B.mossy_brick]: two('#979a88', '#7f8878'), [B.dark_brick]: two('#54515c', '#434049'), [B.thatch]: two('#b99a66', '#a08152'), [B.glass]: two('#8fd0dc', '#7ab8dc'),
-  [B.log]: two('#8a5f58', '#744b4c'), [B.leaves]: two('#5fa866', '#3c8a68'), [B.path]: two('#b98f7c', '#a57a70'), [B.farmland]: two('#7d4a50', '#693c48'), [B.wet_soil]: two('#4f2f3c', '#402634'), [B.basalt]: two('#675b70', '#544c60'),
+  [B.log]: two('#8a5f58', '#744b4c'), [B.leaves]: two('#5fa866', '#3c8a68'), [B.path]: two('#b98f7c', '#a57a70'), [B.farmland]: two('#7d4a50', '#693c48'), [B.wet_soil]: two('#4f2f3c', '#402634'), [B.elder_wood]: two('#8d7468', '#6c5458'), [B.rope_bridge]: two('#b08a5c', '#8d6b48'), [B.basalt]: two('#675b70', '#544c60'),
   [B.lava]: [glow('#ff6a1c', 2.3), glow('#ff4412', 2)], [B.roof_red]: two('#94503f', '#7c4038'), [B.roof_blue]: two('#4a5876', '#3b4762'), [B.wool]: two('#d9cdb6', '#c9bba2'), [B.gold]: two('#c9a04c', '#ad8439'),
   [B.plaster_cream]: two('#d8c9ab', '#c8b694'), [B.plaster_rose]: two('#bf9a86', '#ab8677'), [B.plaster_sage]: two('#9ca588', '#88927a'), [B.plaster_sky]: two('#98a5ab', '#84929b'),
   [B.roof_teal]: two('#44665f', '#365350'), [B.roof_plum]: two('#5e4854', '#4b3a46'), [B.roof_amber]: two('#a8743f', '#8f5f36'), [B.slate]: two('#626a76', '#525a66'), [B.marble]: two('#cbc6c0', '#b6b1ad'),
@@ -80,7 +80,7 @@ const PAL: Record<number, [RGB, RGB]> = {
   // 4.2: the Hollow Keep, drab on purpose
   [B.gloom_stone]: two('#3d3c40', '#2b2a2f'), [B.gloom_floor]: two('#4a4642', '#37342f'), [B.rust_iron]: two('#4b362d', '#33251f'), [B.old_bone]: two('#aba088', '#877c66'), [B.blood_cloth]: two('#571c1a', '#3b1212'), [B.ember_vein]: two('#2f2928', '#211c1d'),
 };
-const NB = 64, PA = new Float32Array(NB * 6); for (const k in PAL) PAL[k].forEach((c, i) => PA.set([c.r, c.g, c.b], +k * 6 + i * 3));
+const NB = 80, PA = new Float32Array(NB * 6); for (const k in PAL) PAL[k].forEach((c, i) => PA.set([c.r, c.g, c.b], +k * 6 + i * 3));
 const flatC = (h: string, k = 1) => { const c = glow(h, k); return [c.r, c.g, c.b]; };
 // earth lies in layers: every block shows two of them, and the line between wanders on from block to block
 const STRATA = ['#6d4058', '#9c5a50', '#c58a55', '#a9644f', '#7d4a56', '#d3a063', '#94554f'].map(h => flatC(h)), DUNE = ['#e3a985', '#f2cfa0', '#eabd8e', '#f6dcb4', '#dd9f80'].map(h => flatC(h));
@@ -295,7 +295,7 @@ export function meshChunk(w: World, c: Chunk): THREE.BufferGeometry {
   VOL.fill(1, 0, PL); VOL.fill(0, PL * (H + 1));
   for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
     const b = (dx || dz ? w.chunk(c.cx + dx, c.cz + dz) : c).blocks, i0 = dx < 0 ? CS - 1 : 0, i1 = dx > 0 ? 1 : CS, j0 = dz < 0 ? CS - 1 : 0, j1 = dz > 0 ? 1 : CS, ti = 1 + dx * CS, tj = 1 + dz * CS;
-    for (let y = 0; y < H; y++) for (let j = j0; j < j1; j++) { const to = (y + 1) * PL + (j + tj) * PW + ti, from = (y * CS + j) * CS; for (let i = i0; i < i1; i++) VOL[to + i] = b[from + i]; }
+    for (let y = 0; y < H; y++) for (let j = j0; j < j1; j++) { const to = (y + 1) * PL + (j + tj) * PW + ti, from = (y * CS + j) * CS; for (let i = i0; i < i1; i++) VOL[to + i] = b[from + i] === B.rope_bridge ? 0 : b[from + i]; }
   }
   for (let j = 0; j <= CS; j++) for (let i = 0; i <= CS; i++) TONE[j * (CS + 1) + i] = mixAt(w, ox + i, oz + j);
   const ao = [0, 0, 0, 0], tn = [0, 0, 0, 0], aoT = [0, 0, 0, 0], tnT = [0, 0, 0, 0], ring = new Float32Array(16 * 2), rk = new Float32Array(16);
@@ -371,7 +371,19 @@ export function meshChunk(w: World, c: Chunk): THREE.BufferGeometry {
       }
     }
   }
+  for (let k = 0; k < c.blocks.length; k++) if (c.blocks[k] === B.rope_bridge) bridge(w, ox + (k & 15), k >> 8, oz + ((k >> 4) & 15));
   return s.geometry();
+}
+const PLANKS = [flatC('#b8905e'), flatC('#9c7449'), flatC('#c9a271')], TWINE = flatC("#d8c08c");
+/** One step of a rope bridge: three loose boards on two ropes, with a hand line on each open side. Solid as a block to everything that walks. */
+function bridge(w: World, x: number, y: number, z: number) {
+  const s = sheet, on = (i: number, j: number) => w.get(x + i, y, z + j) !== 0, span = (i: number, j: number) => w.get(x + i, y, z + j) === B.rope_bridge, e = +span(1, 0) + +span(-1, 0), n = +span(0, 1) + +span(0, -1), X = e !== n ? e > n : on(1, 0) || on(-1, 0) ? !(on(0, 1) && on(0, -1)) : false; s.room(400, 620);
+  const box = (a: number, b: number, c: number, A: number, B2: number, C: number, k: number[]) => { // along, up, across
+    const x0 = x + (X ? a : c), x1 = x + (X ? A : C), z0 = z + (X ? c : a), z1 = z + (X ? C : A), y0 = y + b, y1 = y + B2, q = (p: number[][], nx: number, ny: number, nz: number, m: number) => { const d = p.map(v => s.dot(v[0], v[1], v[2], nx, ny, nz, k[0] * m, k[1] * m, k[2] * m)); s.quad(d[0], d[1], d[2], d[3]); };
+    q([[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], 0, 1, 0, 1); q([[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], 1, 0, 0, 0.8); q([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], -1, 0, 0, 0.8); q([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], 0, 0, 1, 0.86); q([[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], 0, 0, -1, 0.86); q([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], 0, -1, 0, 0.6);
+  };
+  for (let k = 0; k < 3; k++) { const r = hash(x * 3 + k, z * 5 + y, 91), t = (r - 0.5) * 0.06; box(k / 3 + 0.03, 0.88 + t, 0.05 + r * 0.05, k / 3 + 0.3, 0.98 + t, 0.95 - r * 0.04, PLANKS[(x + z + k) % 3 & 3] ?? PLANKS[0]); }
+  for (const q of [0.06, 0.9]) { box(0, 0.8, q, 1, 0.86, q + 0.05, TWINE); const i = q < 0.5 ? -1 : 1; if (X ? on(0, i) : on(i, 0)) continue; box(0, 1.56, q, 1, 1.62, q + 0.05, TWINE); box(0.47, 0.86, q, 0.52, 1.58, q + 0.04, TWINE); }
 }
 
 export function meshWater(w: World, c: Chunk): THREE.BufferGeometry | null {
@@ -406,6 +418,9 @@ function model(type: PropType, v: number): Builder {
   b = shape(type, v); if (isTall(type)) for (let i = 1; i < b.pos.length; i += 3) b.pos[i] *= 1.2; // trees stand a fifth taller since 5.1
   MODELS.set(key, b); return b;
 }
+/** How high something stands, in blocks: trees and posts count as out of reach, the rest is measured from its model. */
+const HIGH = new Map<string, number>();
+export function propHigh(type: PropType): number { let h = HIGH.get(type); if (h === undefined) { h = 0; const b = model(type, 0); for (let i = 1; i < b.pos.length; i += 3) h = Math.max(h, b.pos[i]); h = isTall(type) || h > 1.4 ? Math.max(3, h) : Math.max(0.3, h); HIGH.set(type, h); } return h; }
 function shape(type: PropType, v: number): Builder {
   const b = new Builder();
   const bark = col('#6b4631'), barkD = col('#543526');

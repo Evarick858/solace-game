@@ -11,7 +11,7 @@ const ROWS = 270; // target vertical resolution
 /** width of the column map uSky, in blocks */ export const SKY_N = 112;
 export const LIT_MAX = 14, LAMP_MAX = 10;
 export const uniforms = {
-  /** what can be seen underground (cavesight.ts), and how much of it applies */ uSeen: { value: null as THREE.Texture | null }, uSeenOn: { value: 0 }, uTime: { value: 0 }, uPlayer: { value: new THREE.Vector3() }, uView: { value: new THREE.Vector3() }, uCut: { value: 1 }, uNight: { value: 0 }, uLumi: { value: new THREE.Vector3() },
+  /** what can be seen underground (cavesight.ts), and how much of it applies */ uSeen: { value: null as THREE.Texture | null }, uSeenOn: { value: 0 }, /** 1: also hide what lies below or above the air joined to the hero */ uBand: { value: 0 }, uTime: { value: 0 }, uPlayer: { value: new THREE.Vector3() }, uView: { value: new THREE.Vector3() }, uCut: { value: 1 }, uNight: { value: 0 }, uLumi: { value: new THREE.Vector3() },
   // the Dark: healed circles (x, z, radius), the travelling edge of a new one, and the height above which roofs are cut away
   uLit: { value: Array.from({ length: LIT_MAX }, (_, i) => new THREE.Vector4(0, 0, i ? -99 : 1e6, 0)) }, uLamp: { value: Array.from({ length: LAMP_MAX }, () => new THREE.Vector4(0, -99, 0, 0)) }, uWave: { value: new THREE.Vector4(0, 0, 0, 0) }, uRoof: { value: 999 }, uRoofR: { value: 999 }, uBlood: { value: 0 }, /** 0..1: the hero works in a hole, so cut the near rim away */ uPit: { value: 0 }, /** 1 inside a great fortress: walls between the camera and the hero open up */ uHall: { value: 0 }, /** 0..1: a place that swallows daylight, so its own fires count */ uDread: { value: 0 },
   // the year and the weather, set by ambience.ts. uSky: one texel per column around the hero: height of the highest block, warmth of lamps, how far the seasons colour it, how well snow lies
@@ -37,7 +37,7 @@ float bayer(vec2 p){ivec2 q=ivec2(p)&3;int i=q.x+q.y*4;float m[16]=float[16](0.,
 `;
 
 const DARK = `
-uniform vec4 uLit[${LIT_MAX}];uniform vec4 uWave;uniform vec4 uLamp[${LAMP_MAX}];uniform float uRoof,uRoofR,uPit,uHall,uDread,uSeenOn;uniform sampler2D uSeen;float seenAt(vec2 p,vec2 me){if(uSeenOn<.01)return 1.;float s=max(abs(p.x-me.x),abs(p.y-me.y))>31.?0.:texture2D(uSeen,(floor(p)+.5)/64.).r;return mix(1.,s,uSeenOn);}
+uniform vec4 uLit[${LIT_MAX}];uniform vec4 uWave;uniform vec4 uLamp[${LAMP_MAX}];uniform float uRoof,uRoofR,uPit,uHall,uDread,uSeenOn,uBand;uniform sampler2D uSeen;bool buried(vec2 p,float y,vec2 me){if(uBand<.5||max(abs(p.x-me.x),abs(p.y-me.y))>62.)return false;vec2 b=texture2D(uSeen,(floor(p)+.5)/128.).gb*255.;return y<b.x-.4||y>b.y+.2;}float seenAt(vec2 p,vec2 me){if(uSeenOn<.01)return 1.;float s=max(abs(p.x-me.x),abs(p.y-me.y))>62.?0.:texture2D(uSeen,(floor(p)+.5)/128.).r;return mix(1.,s,uSeenOn);}
 float darkAt(vec2 p){float w=(vn(p*.23)-.5)*7.,l=0.;for(int i=0;i<${LIT_MAX};i++){if(uLit[i].z<=0.)continue;l=max(l,smoothstep(0.,1.,(uLit[i].z-distance(p,uLit[i].xy)+w)/9.));}for(int i=0;i<${LAMP_MAX};i++)if(uLamp[i].w>0.)l=max(l,clamp((uLamp[i].w-distance(p,uLamp[i].xz))/3.,0.,1.));return 1.-l;}
 float lampAt(vec3 p){float a=0.;for(int i=0;i<${LAMP_MAX};i++)if(uLamp[i].w>0.){float d=distance(p,uLamp[i].xyz)/uLamp[i].w;a+=max(0.,1.-d)*max(0.,1.-d);}return min(a,1.3);}
 vec3 gloom(vec3 c,vec2 p,float t,float k){float y=dot(c,vec3(.3,.55,.15));float v=vn(p*.32+vec2(t*.05,-t*.04)),q=smoothstep(.52,.78,vn(p*.7+v*2.5+t*.06));
@@ -95,7 +95,7 @@ export function worldMaterial(ground: boolean, far = 0): THREE.MeshLambertMateri
       .replace('#include <color_fragment>', `#include <color_fragment>
         ${giveway(far, 'vN.xz')}
         if(vW.y>uRoof+.01&&(uRoofR>90.||smoothstep(uRoofR-2.,uRoofR,distance(vW.xz,uPlayer.xz))<bayer(gl_FragCoord.xy)))discard;
-        float sn=seenAt(vW.xz+(abs(vN.y)>.5?vec2(0.):vN.xz*${ground ? '.45' : '0.'}),uPlayer.xz);if(sn*1.15<bayer(gl_FragCoord.xy)*.3+.02)discard;
+        float sn=seenAt(vW.xz+(abs(vN.y)>.5?vec2(0.):vN.xz*${ground ? '.45' : '0.'}),uPlayer.xz);if(sn*1.15<bayer(gl_FragCoord.xy)*.3+.02)discard;if(buried(vW.xz+(abs(vN.y)>.5?vec2(0.):vN.xz*${ground ? '.45' : '0.'}),vW.y,uPlayer.xz))discard;
         ${ground ? `if(uHall>.5&&vW.y>uPlayer.y+1.6&&dot(vW.xz-uPlayer.xz,normalize(uView.xz))<-2.-3.*bayer(gl_FragCoord.xy))discard;
         if(uPit>.01&&vW.y>uPlayer.y+.06){vec2 pd=vW.xz-uPlayer.xz,vd=normalize(uView.xz);float nr=-dot(pd,vd);if(nr>.35&&nr<3.4*uPit&&abs(pd.x*vd.y-pd.y*vd.x)<2.1&&vW.y<uPlayer.y+6.)discard;}
         vec2 q=abs(vN.y)>.5?vW.xz:abs(vN.x)>.5?vW.zy:vW.xy;
@@ -238,6 +238,7 @@ export class PixelView {
   }
   /** how far the camera stands from the hero for this zoom; 0 = through the hero's own eyes */
   private wide() { const a = innerWidth / innerHeight; return a >= 1 ? 1 : Math.min(1.6, Math.max(0.92, 10.5 / (VIEW_H * a))); } // an upright phone steps back until about ten blocks fit across
+  /** how high above its target the camera wants to be */ get above() { return this.want() * Math.sin(this.pitch); }
   private want() { return this.zoom < 0.19 ? 0 : (VIEW_H * this.wide() * this.zoom) / 2 / LENS; }
   private frame() {
     const dpr = Math.min(devicePixelRatio || 1, 3), h = Math.max(1, Math.round(innerHeight * dpr)), rows = h / this.px, near = this.dist < 1.2; this.tall = (near ? 0.62 : LENS) * (this.low.y / rows);

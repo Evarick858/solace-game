@@ -1,4 +1,4 @@
-# Solace 5.2: The Long Light
+# Solace 5.5: The Long Way Home
 
 Satu cahaya kecil melawan kegelapan yang sangat besar. Dunia balok 3D yang terlihat seperti pixel art, dilihat dari atas.
 
@@ -19,6 +19,8 @@ Pindah save ke HP atau laptop lain: Menu, Settings, Copy or load a save.
 | Spasi | lompat |
 | Arahkan mouse | pilih balok yang digali atau dipasang |
 | Q | kekuatan Lumi (T untuk ganti kekuatan) |
+| F di dekat perahu | naik, turun ke darat; sambil pegang kapak: bongkar perahu |
+| Jalan ke arah tangga / menjauh | naik / turun tangga (Spasi: lepas) |
 | N | langit bintang (skill) |
 | L | jurnal |
 | V | panggil rusa (butuh Whistle) |
@@ -34,6 +36,36 @@ Pindah save ke HP atau laptop lain: Menu, Settings, Copy or load a save.
 Di HP, tombol sentuh muncul sendiri. Kiri bawah untuk jalan (dorong jauh melewati lingkarannya untuk lari cepat), geser bagian layar lain untuk memutar kamera, cubit untuk zoom (cubit terus sampai first person). Ketuk angka level untuk skill, ketuk gambar Lumi untuk kekuatannya (tahan untuk ganti).
 
 Gali dan pasang di HP: tahan tombol aksi, muncul tanda "+", geser jari yang sama untuk memindahkannya. Posisi dan ukuran tombol bisa diatur: Menu, Settings, Move the buttons.
+
+## Yang baru di 5.5
+
+- **Rumah perahu (Ship's keel):** pasang di air dalam yang luas. Geladaknya balok biasa: bangun kamar, dapur, kebun, dan kandang di atasnya. F di kemudi untuk angkat jangkar; semua isinya ikut berlayar. F lagi untuk turunkan jangkar. Geladak bisa diperlebar dua kali lewat kemudi.
+- **Rel kristal dan kereta:** rel menyambung sendiri, termasuk belokan dan naik/turun satu balok. Pasang Light cart di rel, lalu gerbong penumpang, barang, atau hewan di dekatnya. F untuk naik, W/S untuk maju/mundur. Kereta berhenti sendiri di beacon yang menyala; tekan lagi untuk lanjut. Kapak + F: lepas gerbong terakhir.
+- **Laut lebih hidup:** kabut, tiga ikan laut baru, dan peta harta di dalam botol. Bangkai kapal ada di dunia baru.
+- **Katrol** di tepi tempat tinggi, dan **mercusuar kecil** yang terlihat dari jauh dan di peta.
+
+## Yang baru di 5.4
+
+- **Laut (dunia baru):** laut seluas beberapa biome, dengan pulau kecil, pohon palem, karang, dan rumput laut. Berenang jauh menguras energi; kalau habis, kamu terluka pelan-pelan.
+- **Rakit dan perahu layar:** pegang, lalu serang ke arah air untuk memasangnya (bisa juga sambil berenang). F untuk naik. Perahu layar paling cepat searah angin; bendera kecil menunjukkan arahnya. Perahu yang ditinggal terlihat di peta.
+- **Tangga, tangga tali, jembatan tali:** tangga tersusun ke atas di dinding, tangga tali terulur ke bawah dari tepi, jembatan tali dipasang selangkah di depan kaki.
+- **Lantern elder (dunia baru):** pohon raksasa dengan dahan datar untuk rumah pohon. Satu selalu ada di sekitar rumah.
+- **Menanam pohon:** sapling jadi pohon dalam 2 hari, elder seed jadi pohon raksasa kecil dalam 4 hari (juga di dunia lama). Beri ruang di sekelilingnya.
+
+## Yang baru di 5.3
+- **Batu** dinaiki otomatis sambil jalan. Pohon tetap menghalangi.
+- **Gua**: pandangan sampai sekitar 46 balok, tapi hanya ruang yang tersambung denganmu.
+- **Monster malam**: daerah yang sudah diterangi beacon tetap didatangi monster saat malam (paling banyak 3, hilang pagi hari, tidak di desa atau kota). Daerah yang masih gelap didatangi siang dan malam, dan lebih ramai.
+- **Mati**: semua barang dan armor tertinggal di tubuhmu. Buka seperti peti dalam 20 menit waktu bermain. Letaknya ditandai tengkorak di peta.
+- **Deep Dream** (tidur di beacon) tidak lagi memberi koin, bijih, atau barang monster. Gantinya efek Well rested (menambang dan menebang 25% lebih cepat, lari lebih ringan) yang makin lama kalau mimpinya makin dalam, dan satu hadiah sekali saja tiap lima lantai.
+
+## Perbaikan di 5.2.2
+- Menabrak pohon atau batu: berhenti diam, tidak lagi melompat-lompat di tempat. Batu dan benda rendah bisa dilompati dan dinaiki.
+- Di gua, terowongan di bawah atau di atas yang tidak tersambung denganmu disembunyikan.
+- Zoom in sampai kamera di bawah langit-langit: langit-langitnya tetap utuh. Zoom out melewatinya: langit-langitnya dibuka.
+
+## Perbaikan di 5.2.1
+- Berdiri di bawah tebing, di mulut gua, atau di tangga rumah pohon tidak lagi dianggap masuk gua, jadi pandangan tidak mendadak gelap dan pendek.
 
 ## Yang baru di 5.2: lari dan cara memegang senjata
 - **Lari cepat**: 45% lebih cepat dari jalan biasa. Energi penuh cukup untuk sekitar 7 detik.

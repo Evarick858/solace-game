@@ -17,6 +17,9 @@ const FISH: Record<FishId, { wild: number; xp: number; rare?: boolean; line: str
   fish_icefin: { wild: 0.8, xp: 8, line: 'Cold! It is a fish AND a popsicle.' },
   fish_ghost: { wild: 1.02, xp: 14, rare: true, line: 'I can see you through it. Hello.' },
   fish_ember: { wild: 1.1, xp: 14, rare: true, line: 'It swims in the Dark and burns anyway. I like it a lot.' },
+  fish_tide: { wild: 0.95, xp: 12, line: 'So fast! It was halfway to somewhere.' },
+  fish_lamp: { wild: 1.08, xp: 16, rare: true, line: 'It has a LAMP. On its HEAD. We are related.' },
+  fish_king: { wild: 1.34, xp: 45, rare: true, line: 'That is the king. I think we should bow. You hold, I bow.' },
   fish_moon: { wild: 1.24, xp: 30, rare: true, line: 'You caught the moon! No, wait. A cousin.' },
 };
 const SOGGY: [ItemId, string][] = [['wool', 'Soggy wool. Somewhere a very wet sheep is judging us.'], ['bone', 'A bone. I asked around. Nobody is missing it.'], ['arrow', 'An arrow. Somebody tried fishing the fast way.'], ['torch', 'A drowned torch. It is a little offended.'], ['fiber', 'Seaweed. The river sends its regards.']];
@@ -82,12 +85,13 @@ export class Fishing {
   /** What lives here, right now. */
   private pick() {
     const g = this.g, a = this.at, L = g.stats?.luck ?? 1, b = g.world.biome(Math.floor(a.x), Math.floor(a.z)), night = g.night > 0.5, deep = g.underground > 0.5, dark = deep || (!g.ended && swallowed(a.x, a.z)), mild = b === 'meadow' || b === 'forest' || b === 'blossom', w: [FishId, number][] = [];
+    const sea = g.world.sea(a.x, a.z); if (sea > 0.3 && Math.random() < 0.07 + 0.04 * L) return { id: 'bottle_map' as ItemId, n: 1, fish: null, wild: 0.5, rare: true, line: 'A bottle! With a letter in it! No. With an X in it. Better.' };
     if (Math.random() < 0.12) {
       const r = Math.random(), s = SOGGY[Math.floor(Math.random() * SOGGY.length)], q: [ItemId, number, string] = r < 0.4 ? ['coin', 5 + Math.floor(Math.random() * 10 * L), 'Coins! The river was saving up.'] : r < 0.52 + 0.06 * L ? ['light_shard', 1, 'A light shard! Something down there was still glowing.'] : r < 0.76 ? ['copper', 2, 'Copper. Heavy fish. Poor swimmer.'] : [s[0], 1, s[1]];
       return { id: q[0], n: q[1], fish: null, wild: 0.42, rare: false, line: q[2] };
     }
     if (mild) w.push(['fish_minnow', 5], ['fish_perch', 4]); if (mild && !night && !dark) w.push(['fish_koi', 1.9 * L]); if (b === 'desert') w.push(['fish_sandeel', 6]); if (b === 'snow') w.push(['fish_icefin', 6]);
-    if (night && !deep) w.push(['fish_ghost', 2.4 * L]); if (dark) w.push(['fish_ember', 3 * L]); if (night && !dark) w.push(['fish_moon', 0.6 * L]);
+    if (night && !deep) w.push(['fish_ghost', 2.4 * L]); if (dark) w.push(['fish_ember', 3 * L]); if (night && !dark) w.push(['fish_moon', 0.6 * L]); if (sea > 0.3) { w.push(['fish_tide', 7]); if (night || dark) w.push(['fish_lamp', 2.6 * L]); } if (sea > 0.85) w.push(['fish_king', 0.5 * L]);
     let r = Math.random() * w.reduce((s, q) => s + q[1], 0), id = w[0][0]; for (const [k, n] of w) { if ((r -= n) <= 0) { id = k; break; } } const f = FISH[id]; return { id: id as ItemId, n: 1, fish: id, wild: f.wild, rare: !!f.rare, line: f.line };
   }
 
