@@ -91,6 +91,7 @@ const LEGACY: Record<Tool, Stack> = { sword: { id: 'sword_copper', n: 1 }, axe: 
 /** height of the hips and, from there, of the neck */
 const HIP = 0.6, NECK = 0.475, HEAD = [0.72, 0.755, 0.75] as const, LEG = HIP / 0.49, ARM = 1.13; // grown-up proportions: longer legs and arms under a smaller head, same height as before
 export class Hero {
+  /** touch: the way the thumb pushes, which is also the way blows go; null when it rests */ steer: number | null = null;
   root = new THREE.Group(); body = new THREE.Group(); private squash = new THREE.Group(); private pivot = new THREE.Group(); private rig = new THREE.Group(); private upper = new THREE.Group();
   private torso = new THREE.Group(); private head = new THREE.Group(); private armL = new THREE.Group(); private armR = new THREE.Group(); private legL = new THREE.Group(); private legR = new THREE.Group();
   private foreL = new THREE.Group(); private foreR = new THREE.Group(); private shinL = new THREE.Group(); private shinR = new THREE.Group(); private kite: THREE.Mesh | null = null;

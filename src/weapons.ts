@@ -159,7 +159,7 @@ export class HeroCombat {
   private damage() { const s = this.g.held(); if (!s) return 1; const d = this.g.def?.(s.id)?.dmg, k = statsOf(this.g); return (d || 2.7 * 1.45 ** (weaponTier(s.id) - 2) * BASE[weaponClass(s.id) || 'sword']) * k.dmg * (weaponClass(s.id) === 'bow' ? k.arrow : 1); }
 
   /** Turn towards a foe that is roughly in front, so thumbs do not need to be precise. */
-  private assist(r: number) { const h = this.g.hero, e = this.near(r); if (!e) return; const a = Math.atan2(e.x - h.pos.x, e.z - h.pos.z), d = Math.abs(Math.atan2(Math.sin(a - h.yaw), Math.cos(a - h.yaw))); if (d < 0.95 || Math.hypot(e.x - h.pos.x, e.z - h.pos.z) < 1.6) h.yaw = a; }
+  private assist(r: number) { const h = this.g.hero, own = h.steer !== null; if (own) h.yaw = h.steer!; const e = this.near(r); if (!e) return; const a = Math.atan2(e.x - h.pos.x, e.z - h.pos.z), d = Math.abs(Math.atan2(Math.sin(a - h.yaw), Math.cos(a - h.yaw))); if (d < (own ? 0.35 : 0.95) || (!own && Math.hypot(e.x - h.pos.x, e.z - h.pos.z) < 1.6)) h.yaw = a; }
 
   private begin(cls: WeaponClass | null, charged = false) {
     const g = this.g, h = g.hero, s = this.blade = g.held(); if (this.idle > 0.75) this.worked = false; this.queued = false; h.charge = 0; this.ready = false; this.hold = 0; this.ticks = 0; this.fell = false;

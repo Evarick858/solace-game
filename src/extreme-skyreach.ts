@@ -29,7 +29,7 @@ export class Skyreach extends Arm {
     if (m === 'thrust') { k.assist(9, 0.8); this.dur = 0.46; this.slowMul = 0.4; h.play('skThrust', this.dur / k.haste); g.sfx('fx:sky_thrust', 0.9); this.far = 8; const sx = Math.sin(h.yaw), sz = Math.cos(h.yaw); for (let d = 0.8; d < 8; d += 0.5) if (k.solid(p.x + sx * d, h.visY + 0.95, p.z + sz * d)) { this.far = Math.max(1.6, d); break; } }
     else if (m === 'whirl') { k.assist(5.5); this.dur = 0.74; this.slowMul = 0.9; h.play('skWhirl', this.dur / k.haste); g.sfx('fx:sky_whirl', 0.9); }
     else { // the nearest foe ahead, up to 7 blocks away
-      const e = g.enemies.nearest(p.x, p.z, 8.5); this.D = 5.5; if (e) { const a = Math.atan2(e.x - p.x, e.z - p.z), d = Math.hypot(e.x - p.x, e.z - p.z); if (Math.abs(wrap(a - h.yaw)) < 1.3 || d < 2) { h.yaw = a; this.D = clamp(d, 2.6, 7); } }
+      const e = g.enemies.nearest(p.x, p.z, 8.5); this.D = 5.5; const own = h.steer !== null; if (own) h.yaw = h.steer!; if (e) { const a = Math.atan2(e.x - p.x, e.z - p.z), d = Math.hypot(e.x - p.x, e.z - p.z); if (Math.abs(wrap(a - h.yaw)) < (own ? 0.35 : 1.3) || (!own && d < 2)) { h.yaw = a; this.D = clamp(d, 2.6, 7); } }
       this.dur = 1; this.slowMul = 0.25; this.aimX = p.x + Math.sin(h.yaw) * this.D; this.aimZ = p.z + Math.cos(h.yaw) * this.D; h.play('skCrush', this.dur / k.haste); g.sfx('fx:sky_thrust', 0.6);
     }
     h.hideHeld = true; this.pose();

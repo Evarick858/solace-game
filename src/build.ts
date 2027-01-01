@@ -31,7 +31,7 @@ export class Build {
     for (const id in ITEMS) { const d = ITEMS[id as ItemId]; if (d.block !== undefined && !this.items.has(d.block)) this.items.set(d.block, d.id); }
   }
   /** Does the thing in the hand work with a cursor? */
-  get tool(): 'dig' | 'put' | null { const s = this.g.held(); if (!s) return this.g.creative ? 'dig' : null; const d = ITEMS[s.id]; if (d.tier === 6) return null; return d.kind === 'block' ? 'put' : d.weapon === 'pick' || d.weapon === 'axe' ? 'dig' : null; }
+  get tool(): 'dig' | 'put' | null { if (this.finger) return 'dig'; const s = this.g.held(); if (!s) return this.g.creative ? 'dig' : null; const d = ITEMS[s.id]; if (d.tier === 6) return null; return d.kind === 'block' ? 'put' : d.weapon === 'pick' || d.weapon === 'axe' ? 'dig' : null; }
   get canUndo() { return this.g.creative && this.done.length > 0; } get canRedo() { return this.g.creative && this.undone.length > 0; }
   private get reach() { return this.g.creative ? FAR : REACH; }
 
@@ -65,19 +65,31 @@ export class Build {
     this.look(); if (this.brush === 'line' || this.brush === 'box') this.from = this.cellOf(this.target); else if (mouse && (m === 'put' || this.brush === 'pick')) this.act();
     return true;
   }
+  /** a finger rests on the world itself and digs there */ finger = false; private was: { sel: number; now: number; brush: Brush } | null = null;
+  /** What a finger at this place could dig: in reach, and not the bottom of the world. */
+  under(x: number, y: number): boolean { const t = this.ray(x, y, false); return !!t && !this.far(t) && (!!t.p || this.g.world.get(t.x, t.y, t.z) !== B.bedrock); }
+  /** The ring that fills while the finger waits. */
+  waiting(x: number, y: number, f: number) { this.plus.style.display = 'block'; this.plus.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px) scale(1.7)`; this.plus.style.color = '#fff6e0'; this.ring.setAttribute('stroke-dasharray', `${Math.min(1, f) * 126} 126`); this.plus.lastChild!.textContent = ''; }
+  grab(x: number, y: number) { this.cancel(); this.finger = true; this.was = { sel: this.g.save.inv.sel, now: this.g.save.inv.sel, brush: this.brush }; this.brush = 'single'; this.held = true; this.mouse = false; this.touchMoved = true; this.aimed = true; this.busy = 0.05; this.plane = null; this.from = null; this.now = { cells: [], props: [] }; this.cx = x; this.cy = y; this.look(); }
+  /** The best tool of the belt for what lies under the finger; the hand gets its own thing back afterwards. */
+  private arm() {
+    const g = this.g, t = this.target, w = this.was; if (!w || !t || g.creative) return; const wood = t.p ? /tree|oak|pine|birch|autumn|blossom|willow|palm|cactus|trunk/.test(t.p.type) : WOODY.has(g.world.get(t.x, t.y, t.z)), want = wood ? 'axe' : 'pick', inv = g.save.inv; let best = -1, tier = -1;
+    inv.slots.slice(0, 8).forEach((s, i) => { const d = s && ITEMS[s.id]; if (d && d.weapon === want && d.tier !== 6 && (d.tier || 1) > tier) { tier = d.tier || 1; best = i; } }); if (best >= 0 && best !== inv.sel) { inv.sel = w.now = best; this.h.changed(); }
+  }
+  private letGo() { const w = this.was, inv = this.g.save.inv; if (!this.finger) return; this.finger = false; this.was = null; if (w) { this.brush = w.brush; if (inv.sel === w.now && inv.sel !== w.sel) { inv.sel = w.sel; this.h.changed(); } } }
   /** The finger on the action button moved. */
   drag(dx: number, dy: number) { if (!this.held || this.mouse) return; this.touchMoved = true; const k = 1.25; this.cx = Math.min(innerWidth - 12, Math.max(12, this.cx + dx * k)); this.cy = Math.min(innerHeight - 12, Math.max(12, this.cy + dy * k)); }
   release() {
-    if (!this.held) return; const g = this.g; this.look();
+    if (!this.held) { this.letGo(); return; } const g = this.g; this.look();
     if (this.from) this.fill(); else if (!this.mouse && (this.tool === 'put' || this.brush === 'pick') && this.brush !== 'paint') this.act();
     this.held = false; this.from = null; if (this.now && (this.now.cells.length || this.now.props.length)) { this.done.push(this.now); if (this.done.length > 60) this.done.shift(); this.undone = []; } this.now = null; this.dig.key = '';
-    if (!this.mouse && this.touchMoved) { const s = this.screen(g.hero.pos.x, g.hero.pos.y + 0.6, g.hero.pos.z); this.keep = { dx: this.cx - s[0], dy: this.cy - s[1], t: this.t }; }
+    if (this.finger) { this.letGo(); return; } if (!this.mouse && this.touchMoved) { const s = this.screen(g.hero.pos.x, g.hero.pos.y + 0.6, g.hero.pos.z); this.keep = { dx: this.cx - s[0], dy: this.cy - s[1], t: this.t }; }
   }
-  cancel() { this.held = false; this.from = null; this.now = null; this.aimed = false; this.dig.key = ''; }
+  cancel() { this.letGo(); this.held = false; this.from = null; this.now = null; this.aimed = false; this.dig.key = ''; }
 
   private look() { const put = this.tool === 'put' && this.brush !== 'pick'; if (this.mouse || (this.held && this.touchMoved) || (this.held && this.g.creative)) { this.target = this.ray(this.cx, this.cy, put); if (this.mouse && (!this.target || this.far(this.target)) && !this.g.creative && !this.from) this.target = this.front(); } else if (this.g.view.first) { this.target = this.ray(innerWidth / 2, innerHeight / 2, put); if (this.target && this.far(this.target)) this.target = null; } else this.target = this.front(); }
   update(dt: number, live: boolean) {
-    const g = this.g, m = this.tool; this.t += dt; this.busy -= dt; this.hit = Math.max(0, this.hit - dt * 5); this.rest = this.held ? 0 : this.rest + dt; this.note = ''; if (!live || !m || g.dreaming || g.hero.swimming && !g.creative) { if (this.held) this.cancel(); this.edges.visible = this.ghost.visible = false; this.plus.style.display = 'none'; this.close += (0 - this.close) * Math.min(1, dt * 4); return; }
+    const g = this.g, m = this.tool; this.t += dt; this.busy -= dt; this.hit = Math.max(0, this.hit - dt * 5); this.rest = this.held && !this.finger ? 0 : this.rest + dt; /* no zoom under a finger: the block would slip away */ this.note = ''; if (!live || !m || g.dreaming || g.hero.swimming && !g.creative) { if (this.held) this.cancel(); this.edges.visible = this.ghost.visible = false; this.plus.style.display = 'none'; this.close += (0 - this.close) * Math.min(1, dt * 4); return; }
     this.close += ((this.rest < 2.5 ? 1 : 0) - this.close) * Math.min(1, dt * 4); this.look(); const t = this.target, c = this.cellOf(t), out = !!c && this.far({ x: c[0], y: c[1], z: c[2] });
     if (this.held && t && c && !out) { g.hero.yaw = Math.atan2(c[0] + 0.5 - g.hero.pos.x, c[2] + 0.5 - g.hero.pos.z); if (!this.from) { if (m === 'dig' && this.brush !== 'pick') this.work(dt); else if (this.brush === 'paint' || (this.mouse && this.brush === 'single' && this.busy < -0.12)) this.paint(c); } }
     if (this.held && out) this.note = 'Out of reach';
@@ -125,7 +137,7 @@ export class Build {
 
   /* ---------- digging ---------- */
   private work(dt: number) {
-    const g = this.g, t = this.target!, s = g.held(), d = s ? ITEMS[s.id] : null; void dt; if (this.busy > 0) return;
+    const g = this.g, t = this.target!; void dt; if (this.busy > 0) return; if (this.finger) this.arm();
     if (g.creative) { this.busy = 0.13; if (t.p ? this.erase([t.p.x, t.p.y, t.p.z]) : this.erase([t.x, t.y, t.z])) { g.sfx('break', 0.5); g.hero.play('jab', 0.16); this.h.changed(); } return; }
     this.busy = 0.36 / g.stats.haste; const wood = t.p ? /tree|oak|pine|birch|autumn|blossom|willow|palm|cactus|trunk/.test(t.p.type) : WOODY.has(g.world.get(t.x, t.y, t.z)), n = ++this.blows & 1, y = t.y - Math.floor(g.hero.pos.y + 0.05); g.hero.play(wood ? (n ? 'fell1' : 'fell0') : y < 0 ? 'mineLow' : y > 1 ? 'mineHigh' : n ? 'mine1' : 'mine0', this.busy * 0.95); const q = t.p, key = [t.x, t.y, t.z].join();
     setTimeout(() => { if (!this.held) return; this.hit = 1; if (q) this.h.hitProp(q); else if ([this.target?.x, this.target?.y, this.target?.z].join() === key) this.strike(t.x, t.y, t.z); }, this.busy * 480);
@@ -160,6 +172,6 @@ export class Build {
       const k = 1.03 - this.hit * 0.1; this.edges.position.set(lo[0] + size[0] / 2, lo[1] + size[1] / 2, lo[2] + size[2] / 2); this.edges.scale.set(size[0] - 1 + k, size[1] - 1 + k, size[2] - 1 + k); this.ghost.position.copy(this.edges.position); this.ghost.scale.copy(this.edges.scale).multiplyScalar(0.985);
       const col = out ? '#ef6f5e' : m === 'dig' ? '#ffe2b0' : '#fff1c4'; (this.edges.material as THREE.LineBasicMaterial).color.set(col); (this.ghost.material as THREE.MeshBasicMaterial).color.set(out ? '#ef6f5e' : '#ffd98a'); (this.ghost.material as THREE.MeshBasicMaterial).opacity = 0.24 + Math.sin(this.t * 5) * 0.06;
     }
-    const on = touch && this.held; this.plus.style.display = on ? 'block' : 'none'; if (!on) return; this.plus.style.transform = `translate(${Math.round(this.cx)}px,${Math.round(this.cy)}px)`; this.plus.style.color = out || !c ? '#ef6f5e' : '#fff6e0'; const id = t && !t.p ? g.world.get(t.x, t.y, t.z) : 0, f = m === 'dig' && t && this.dig.key === [t.x, t.y, t.z].join() ? this.dig.n / ((T.BLOCK_HARD[id] || 1) * 1.5) : 0; this.ring.setAttribute('stroke-dasharray', `${Math.min(1, f) * 126} 126`); if (this.plus.lastChild!.textContent !== this.note) this.plus.lastChild!.textContent = this.note;
+    const on = touch && this.held; this.plus.style.display = on ? 'block' : 'none'; if (!on) return; this.plus.style.transform = `translate(${Math.round(this.cx)}px,${Math.round(this.cy)}px)${this.finger ? ' scale(1.7)' : ''}`; this.plus.style.color = out || !c ? '#ef6f5e' : '#fff6e0'; const id = t && !t.p ? g.world.get(t.x, t.y, t.z) : 0, f = m === 'dig' && t && this.dig.key === [t.x, t.y, t.z].join() ? this.dig.n / ((T.BLOCK_HARD[id] || 1) * 1.5) : 0; this.ring.setAttribute('stroke-dasharray', `${Math.min(1, f) * 126} 126`); if (this.plus.lastChild!.textContent !== this.note) this.plus.lastChild!.textContent = this.note;
   }
 }

@@ -8,6 +8,7 @@ import { NEST_R, nest, nestPad } from './nest';
 import { PIT_Y, abyss } from './abyss';
 import { CITY_R, kingdom } from './kingdom';
 import { hamlet } from './hamlet';
+import { hamlet2, walledTown } from './town';
 import { CITADEL_R, citadel } from './citadel';
 export { PLACE_USE } from './places';
 
@@ -529,4 +530,4 @@ function keep(p: Stamp) {
   keepHalls(p);
 }
 
-const BUILD: Partial<Record<StructureKind, (p: Stamp) => void>> & Record<string, (p: Stamp) => void> = { beacon, village: p => (p.w.gen > 5 ? hamlet(p) : village(p)), camp, ruin, keep, nest, galleon, greattree, kingdom: p => (p.w.gen > 5 ? citadel(p) : kingdom(p)), abyss };
+const BUILD: Partial<Record<StructureKind, (p: Stamp) => void>> & Record<string, (p: Stamp) => void> = { beacon, village: p => (p.w.gen > 9 ? hamlet2(p) : p.w.gen > 5 ? hamlet(p) : village(p)), camp, ruin, keep, nest, galleon, greattree, kingdom: p => (p.w.gen > 9 ? walledTown(p) : p.w.gen > 5 ? citadel(p) : kingdom(p)), abyss };

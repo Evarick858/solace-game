@@ -70,6 +70,7 @@ export type PropType = 'oak' | 'pine' | 'snowpine' | 'cactus' | 'rock' | 'bush' 
   | 'palm' | 'junglegiant' | 'mangotree' | 'bamboo' | 'banyan' | 'thorntree' | 'bottletree' | 'mangrove' | 'candletree' | 'gianthood' | 'tallcap' | 'squatcap' | 'podtree' | 'moontree' | 'crystaltree' | 'glasswillow' | 'chartree' | 'honeytree'
   | 'emberbloom' | 'fern' | 'bigleaf' | 'orchid' | 'cattail' | 'candlelily' | 'reedfire' | 'goldgrass' | 'aloe' | 'thistle' | 'glowpatch' | 'puffball' | 'singbell' | 'shards' | 'frostbush' | 'pumpkinvine' | 'trufflemound' | 'emberfern' | 'ashbones' | 'geode' | 'tarbubble' | 'antspire' | 'bogstump' | 'cinderrock'
   // 5.4: the sea, the elders, and ways up
+  | 'well' | 'fountain' | 'handcart' | 'woodpile' | 'laundry' | 'rosearch' | 'scarecrow' | 'birdhouse' | 'letterbox' | 'picnic' | 'topiary' | 'flowerbox' // 5.6: villages, and yours
   | 'helm' | 'mainmast' | 'rail' | 'rail_bend' | 'rail_slope' | 'pulley' | 'sealamp'
   | 'canopy' | 'parasol' | 'kelp' | 'coral' | 'ladder' | 'rope_ladder' | 'sapling' | 'elder_sapling'
   // 3.0: the lantern-keepers' villages
@@ -79,10 +80,12 @@ export const SOLID_PROP: Partial<Record<PropType, number>> = {
   oak: 0.32, pine: 0.3, snowpine: 0.3, cactus: 0.32, rock: 0.42, birch: 0.26, autumn: 0.32, deadtree: 0.26, boulder: 0.75, beacon: 0.85, chest: 0.42, table: 0.46, forge: 0.5, campfire: 0.36, fence: 0.4, altar: 0.5, bed: 0.46, sign: 0.14, crystal: 0.34, crate: 0.42, barrel: 0.36,
   blossom: 0.34, willow: 0.36, chair: 0.28, stool: 0.24, roundtable: 0.46, shelf: 0.44, flowerpot: 0.24, planter: 0.42, banner: 0.14, lamppost: 0.16, stringpost: 0.15, bench: 0.42, easel: 0.3, statue: 0.4, haystack: 0.46, potrack: 0.4, windchime: 0.14, lanterntree: 0.62, windsail: 0.3, oven: 0.5,
   palm: 0.26, junglegiant: 0.72, mangotree: 0.34, bamboo: 0.42, banyan: 0.62, thorntree: 0.3, bottletree: 0.56, mangrove: 0.5, candletree: 0.36, gianthood: 0.4, tallcap: 0.24, squatcap: 0.4, podtree: 0.32, moontree: 0.34, crystaltree: 0.36, glasswillow: 0.32, chartree: 0.32, honeytree: 0.32, shards: 0.36, frostbush: 0.36, geode: 0.46, antspire: 0.42, bogstump: 0.4, ashbones: 0.44, pumpkinvine: 0.32, cinderrock: 0.6,
+  well: 0.5, fountain: 0.9, handcart: 0.46, woodpile: 0.46, scarecrow: 0.2, birdhouse: 0.16, letterbox: 0.16, picnic: 0.5, topiary: 0.34, flowerbox: 0.3,
   helm: 0.3, mainmast: 0.26, pulley: 0.24, sealamp: 0.42, parasol: 0.3, gate: 0.46, nestbox: 0.4, stove: 0.44, stove_lit: 0.44, larder: 0.46, beehive: 0.38, trough: 0.46, crystal_lamp: 0.24, silk_net: 0.2, skull_post: 0.16,
 };
 export const PROP_HP: Partial<Record<PropType, number>> = {
   palm: 3, junglegiant: 7, mangotree: 3, bamboo: 2, banyan: 6, thorntree: 3, bottletree: 5, mangrove: 3, candletree: 3, gianthood: 3, tallcap: 2, squatcap: 2, podtree: 3, moontree: 4, crystaltree: 4, glasswillow: 3, chartree: 3, honeytree: 3, shards: 2, frostbush: 1, geode: 4, antspire: 3, bogstump: 2, ashbones: 2, pumpkinvine: 1, cinderrock: 5,
+  well: 4, fountain: 4, handcart: 2, woodpile: 2, laundry: 2, rosearch: 2, scarecrow: 2, birdhouse: 2, letterbox: 2, picnic: 2, topiary: 2, flowerbox: 2,
   helm: 9, mainmast: 9, rail: 1, rail_bend: 1, rail_slope: 1, pulley: 2, sealamp: 3, canopy: 2, parasol: 3, kelp: 1, coral: 1, ladder: 1, rope_ladder: 1, sapling: 1, elder_sapling: 1, gate: 2, gate_open: 2, nestbox: 2, stove: 3, stove_lit: 3, larder: 3, beehive: 2, trough: 2, hide_rug: 1, crystal_lamp: 2, silk_net: 1, skull_post: 2, ripe_pumpkin: 1, oak: 3, pine: 3, snowpine: 3, birch: 3, autumn: 3, cactus: 2, deadtree: 2, rock: 3, boulder: 5, crystal: 3, beacon: 999, altar: 999, chest: 3, table: 3, forge: 4, campfire: 2, bed: 3, fence: 2, crate: 2, barrel: 2, sign: 2,
   ripe_moonmelon: 1, blossom: 3, willow: 3, chair: 2, stool: 2, roundtable: 3, shelf: 3, rug: 1, flowerpot: 1, planter: 2, banner: 2, lamppost: 2, stringpost: 2, bench: 2, easel: 2, statue: 4, haystack: 2, potrack: 2, windchime: 2, lanterntree: 999, finial: 999, windsail: 999, awning: 999, oven: 999, niche: 999 };
 /** Props that shine, for the light map: radius, height of the flame. */
@@ -209,8 +212,8 @@ export class World {
   /** 0..1: how far out at sea (worlds made since 5.4). One sea always lies within a good walk of home, wider than several lands; more of them further out. */
   sea(x: number, z: number): number {
     if (this.gen < 8 || this.flat) return 0; const far = Math.hypot(x - HOME, z - HOME); if (far < 330) return 0;
-    const a = hash(3, 9, this.seed + 950) * 6.2832, r = 560 + hash(4, 9, this.seed + 951) * 120, c = 500 + r, d = Math.hypot(x - HOME - Math.cos(a) * c, z - HOME - Math.sin(a) * c);
-    let n = Math.max((r - d) / 260, (this.noise(x * 0.00105 + 31, z * 0.00105 - 12, 51) - 0.1) * 5); if (n < -0.9) return 0;
+    const big = this.gen > 9, a = hash(3, 9, this.seed + 950) * 6.2832, r = (big ? 1240 : 560) + hash(4, 9, this.seed + 951) * 120, c = (big ? 560 : 500) + r, d = Math.hypot(x - HOME - Math.cos(a) * c, z - HOME - Math.sin(a) * c);
+    const q = big ? 0.00042 : 0.00105; let n = Math.max((r - d) / 260, (this.noise(x * q + 31, z * q - 12, 51) - (big ? 0.16 : 0.1)) * (big ? 9 : 5)); if (n < -0.9) return 0;
     n += this.noise(x * 0.0065, z * 0.0065, 52) * 0.8 + this.noise(x * 0.027, z * 0.027, 53) * 0.16; return clamp(n, 0, 1) * smooth(330, 470, far);
   }
   /** Islands: sandy shoals, and now and then one with hills on it. */

@@ -28,6 +28,7 @@ export type BlockItemId = 'plank' | 'stone_brick' | 'thatch' | 'glass' | 'lanter
   | 'seed_pumpkin' | 'seed_frostberry' | 'seed_frostkale' | 'gate' | 'nestbox' | 'stove' | 'larder'
   | 'lush_turf' | 'mud' | 'gold_turf' | 'myco_turf' | 'prism_rock' | 'ash_sand' | 'ice' | 'bamboo_wall' | 'crystal_block' | 'shroom_block' | 'shroom_stem' | 'palm_log'
   | 'rail' | 'pulley' | 'sealamp'
+  | 'well' | 'fountain' | 'handcart' | 'woodpile' | 'laundry' | 'rosearch' | 'scarecrow' | 'birdhouse' | 'letterbox' | 'picnic' | 'topiary' | 'flowerbox'
   | 'elder_wood' | 'rope_bridge' | 'ladder' | 'rope_ladder' | 'sapling' | 'elder_seed'
   | 'beehive' | 'trough' | 'hide_rug' | 'crystal_lamp' | 'silk_net' | 'skull_post'
   | 'chair' | 'stool' | 'roundtable' | 'shelf' | 'rug' | 'flowerpot' | 'planter' | 'banner' | 'lamppost' | 'stringpost' | 'bench' | 'easel' | 'statue' | 'haystack' | 'potrack' | 'windchime';

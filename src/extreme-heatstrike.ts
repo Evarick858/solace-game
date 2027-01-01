@@ -27,7 +27,7 @@ export class Heatstrike extends Arm {
 
   protected begin() {
     const { k } = this, h = k.hero, g = k.g; this.move = this.heat >= 1 ? 'molten' : (['front', 'back', 'quake'] as const)[this.n % 3]; this.n = this.move === 'molten' ? 0 : this.n + 1; const m = this.move;
-    if (m === 'back') { const from = h.yaw; h.yaw = from + Math.PI; k.assist(4, 1.2); } else k.assist(m === 'quake' ? 6.5 : 4.4, 1.3);
+    if (m === 'back') { const from = h.yaw; h.yaw = from + Math.PI; k.assist(4, 1.2, true); } else k.assist(m === 'quake' ? 6.5 : 4.4, 1.3);
     this.dur = m === 'front' ? 0.75 : m === 'back' ? 0.71 : m === 'quake' ? 1.02 : 1.5; this.slowMul = m === 'molten' ? 0.5 : 0.35; h.play(m === 'quake' ? 'hsQuake' : m === 'molten' ? 'hsMolten' : 'hsSlam', this.dur / k.haste); g.sfx(m === 'molten' ? 'fx:heat_rise' : 'fx:heat_swing', m === 'quake' ? 1 : 0.8);
     if (m === 'molten') { const p = h.pos; k.fx.word('MOLTEN SLAM!', p.x, p.y + 2.4, p.z, '#ffd05a', 1.25); k.v.decal('sigil', p.x, p.y, p.z, 2.2, 1.1, this.P); this.guard = 0.6; }
   }

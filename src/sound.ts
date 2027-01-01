@@ -1,4 +1,5 @@
 // Everything you hear. All of it is recorded: clips come from pack.ts, cues.ts says which belong to what, nature.ts breathes, score.ts plays.
+import { intro } from './intro';
 import type { Sfx, SoundApi, WeatherId } from './api'; import type { Biome } from './world'; import type { SeasonId } from './seasons';
 import { Pack } from './pack'; import { cueOf, type Cue } from './cues'; import { Nature } from './nature'; import { Music } from './score';
 export interface SoundState { night: number; dark: number; biome: Biome; danger: number; boss: boolean; underground: number; rain: number; title: boolean; dream?: boolean; siege?: boolean; season?: SeasonId; weather?: WeatherId; gale?: number; /** the lord in the fight, if the game knows */ foe?: string; /** the hero has fallen */ down?: boolean }
@@ -17,7 +18,7 @@ export class Sound implements SoundApi {
   private now = () => this.clock ?? this.ctx!.currentTime;
   /** Call on every user gesture; cheap when already running. */
   resume() {
-    if (typeof document !== 'undefined' && document.hidden) return; try {
+    if (intro.on || (typeof document !== 'undefined' && document.hidden)) return; try {
       if (!this.ctx) { if (typeof AudioContext === 'undefined') return; this.build(new AudioContext({ latencyHint: 'interactive', sampleRate: 48000 })); }
       const c = this.ctx as AudioContext; if (c.state !== 'running' && c.resume) c.resume().catch(() => {});
     } catch { this.ctx = null; }

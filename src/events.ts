@@ -61,7 +61,7 @@ export class Events {
       else {
         const b = Math.sin(this.t * 2.4) * 0.12, y = s.y + 0.75 + b; for (let i = 0; i < 3; i++) this.solid.add(s.x, y, s.z, 0.52 - i * 0.1, 0.52 - i * 0.1, 0.52 - i * 0.1, i ? PALE : GOLD, 1.7, this.t * (1.1 + i * 0.4) + i, i * 0.8 + 0.6, 0.6); for (let i = 0; i < 12; i++) this.add.add(s.x, s.y + 1.2 + i * 1.5, s.z, 0.55 - i * 0.02, 1.5, 0.55 - i * 0.02, SKY, 0.4 * (1 - i / 12), this.t * 0.4); this.add.add(s.x, s.y + 8, s.z, 0.2, 15, 0.2, GOLD, 0.5, -this.t * 0.6);
         this.halo.add(s.x, y, s.z, 2.6, 2.6, 2.6, GOLD, 0.6); if (Math.random() < dt * 8) g.bits.spark(s.x + (Math.random() - 0.5) * 1.5, s.y + 0.2, s.z + (Math.random() - 0.5) * 1.5, 0, 2.2, 0, '#ffe9a8', 1, 0.09, -0.6);
-        const d = Math.hypot(s.x - p.x, s.z - p.z); g.ui.ping({ x: s.x, z: s.z, label: 'Fallen star', icon: 'star' }); if (!this.guard && d < 13) { this.guard = 1; const n = 2 + Math.min(2, Math.floor(g.save.lit.length / 3)); for (let i = 0; i < n; i++) { const a = i * 6.28 / n; this.E.spawn(i ? 'shade' : 'wisp', s.x + Math.sin(a) * 2.6, s.z + Math.cos(a) * 2.6); } }
+        const d = Math.hypot(s.x - p.x, s.z - p.z); g.ui.ping({ x: s.x, z: s.z, label: 'Fallen star', icon: 'star' }); if (!this.guard && d < 13) { this.guard = 1; const n = 2 + Math.min(2, Math.floor(g.save.lit.length / 3)); for (let i = 0; i < n; i++) { const a = i * 6.28 / n; this.E.spawn(g.day <= 7 ? 'slime' : i ? 'shade' : 'wisp', s.x + Math.sin(a) * 2.6, s.z + Math.cos(a) * 2.6); } }
         if ((s.left -= dt) <= 0 || g.dreaming) { this.star = null; g.ui.ping(null); if (d < 60 && !g.dreaming) g.say('Lumi: The star burned out. It is all right. They do that.', 4); }
       }
     }

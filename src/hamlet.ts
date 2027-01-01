@@ -27,13 +27,13 @@ const front = (hw: number) => hw >= 3;
 const flue = (p: Stamp, u: number, v: number, top: number) => { p.fill(u, 0, v, u, top, v, B.stone_brick); p.b(u, top + 1, v, B.slate); };
 
 /** Every kind of house; all face +v, the middle stays free. */
-export function cottage(p: Stamp, kind: House, st: Build, k: number) {
+export function cottage(p: Stamp, kind: House, st: Build, k: number, tall = 3) {
   if (kind === 'hall') {
     gable(p, 4, 6, 4, st, true, true);
     for (const s of [-1, 1]) { p.p('bench', s * 2, 0, 2, s > 0 ? 3 : 1); p.p('bench', s * 2, 0, -1, s > 0 ? 3 : 1); p.p('lantern', s * 3, 0, 4); p.p('lamppost', s * 3, 0, 8); } p.p('roundtable', 0, 0, -3); p.p('shelf', -3, 0, -5); p.p('bed', 3, 0, -5); p.p('chest', 0, 0, -5); p.p('rug', 0, 0, 1); p.p('banner', 3, 0, 7); p.spot('chest', 0, 0, -5);
     p.spot('door', 0, 0, 6); p.spot('npc', 1, 0, 8); p.spot('home', 0, 0, 0); return;
   }
-  const f = kind === 'forge', hd = f ? 4 : 3; gable(p, 3, hd, 3, st, false, f); if (kind !== 'home') flue(p, 2, -hd - 1, f ? 8 : 7);
+  const f = kind === 'forge', hd = f ? 4 : 3; gable(p, 3, hd, tall, st, false, f); if (kind !== 'home') flue(p, 2, -hd - 1, (f ? 5 : 4) + tall);
   if (f) { p.p('forge', 0, 0, -3); p.p('bed', -2, 0, -2, 1); p.p('barrel', 2, 0, -3); p.p('crate', 2, 0, -2); p.p('lantern', -2, 0, -3); p.p('barrel', 4, 0, 5); p.p('crate', -4, 0, 5); p.p('lamppost', 4, 0, 6); }
   else if (kind === 'kitchen') { p.p('oven', 0, 0, -2); p.p('potrack', -1, 0, -2); p.p('table', 2, 0, 0, 3); p.p('bed', -2, 0, 0, 1); p.p('lantern', 1, 0, -2); p.p('barrel', 2, 0, -2); p.p('shelf', -2, 0, -2, 1); p.p('campfire', 5, 0, 5); p.p('stool', 6, 0, 6); p.p('crate', -4, 0, 4); }
   else { p.p('bed', k & 1 ? -1 : 1, 0, -2); p.p('shelf', 0, 0, -2); p.p('lantern', k & 1 ? 1 : -1, 0, -2); p.p('table', 2, 0, k & 1 ? 0 : -1, 3); p.p('chair', 2, 0, 1, 3); p.p(k % 3 ? 'barrel' : 'crate', -2, 0, 1); p.p('rug', 0, 0, 1); p.p(k & 1 ? 'barrel' : 'bench', 3, 0, 5); }

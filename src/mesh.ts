@@ -494,18 +494,18 @@ export function meshProps(props: Prop[]): THREE.BufferGeometry {
 /** does a wall of this block show the earth under its skin? */ export const skinned = (id: number) => CAP[id] === 1;
 export interface Far { h: number; boxes: [number, number, number, number, number, number, number, number, number, number][] }
 const FARS = new Map<string, Far | null>();
-/** A prop from far away: at most three boxes, cut from the real model. null = too small to bother. */
-export function farModel(p: Prop): Far | null {
-  const v = p.type === 'oak' ? (p.tint > 0.93 ? 2 : p.tint > 0.3 ? 1 : 0) : Math.floor(p.tint * 40) % looks(p.type), key = p.type + v; let f = FARS.get(key); if (f !== undefined) return f;
+/** A prop from far away: a few boxes, cut from the real model. fine = more of them, for what stands just past the real land. null = too small to bother. */
+export function farModel(p: Prop, fine = false): Far | null {
+  const v = p.type === 'oak' ? (p.tint > 0.93 ? 2 : p.tint > 0.3 ? 1 : 0) : Math.floor(p.tint * 40) % looks(p.type), key = p.type + v + (fine ? '+' : ''); let f = FARS.get(key); if (f !== undefined) return f;
   const o = model(p.type, v); let H1 = 0; for (let k = 1; k < o.pos.length; k += 3) H1 = Math.max(H1, o.pos[k]);
   if (H1 < 1.7) f = null; else {
     // slices of a sixth, then neighbours of about the same width become one box
-    const N = 6, sl = Array.from({ length: N }, () => ({ x: 0, X: 0, z: 0, Z: 0, r: 0, g: 0, b: 0, n: 0 }));
+    const N = fine ? 9 : 6, sl = Array.from({ length: N }, () => ({ x: 0, X: 0, z: 0, Z: 0, r: 0, g: 0, b: 0, n: 0 }));
     for (let q = 0; q < o.pos.length; q += 12) { let y0 = 1e9, y1 = -1e9; for (let k = 0; k < 4; k++) { y0 = Math.min(y0, o.pos[q + k * 3 + 1]); y1 = Math.max(y1, o.pos[q + k * 3 + 1]); } const a = Math.max(0, Math.min(N - 1, Math.floor(y0 / H1 * N + 0.01))), e = Math.max(a, Math.min(N - 1, Math.ceil(y1 / H1 * N - 0.01) - 1));
       for (let s = a; s <= e; s++) { const S = sl[s]; for (let k = 0; k < 4; k++) { const x = o.pos[q + k * 3], z = o.pos[q + k * 3 + 2]; S.x += Math.max(0, -x); S.X += Math.max(0, x); S.z += Math.max(0, -z); S.Z += Math.max(0, z); S.r += o.col[q + k * 3]; S.g += o.col[q + k * 3 + 1]; S.b += o.col[q + k * 3 + 2]; S.n++; } } }
     const out: Far['boxes'] = []; let from = 0; const at = sl.map(S => S.n ? { x: S.x / S.n * 2.35, X: S.X / S.n * 2.35, z: S.z / S.n * 2.35, Z: S.Z / S.n * 2.35, r: S.r / S.n, g: S.g / S.n, b: S.b / S.n } : null);
     const wide = (k: number) => at[k] ? at[k]!.x + at[k]!.X + at[k]!.z + at[k]!.Z : 0;
-    for (let k = 1; k <= N; k++) if (k === N || Math.abs(wide(k) - wide(from)) > 0.35 * Math.max(wide(k), wide(from))) { let n = 0; const a = [0, 0, 0, 0, 0, 0, 0]; for (let s = from; s < k; s++) { const q = at[s]; if (!q) continue; n++; [q.x, q.X, q.z, q.Z, q.r, q.g, q.b].forEach((t, i) => (a[i] += t)); } if (n) out.push([-a[0] / n, H1 / N * from, -a[2] / n, Math.max(0.3, (a[0] + a[1]) / n), H1 / N * (k - from), Math.max(0.3, (a[2] + a[3]) / n), a[4] / n, a[5] / n, a[6] / n, 0]); from = k; }
+    for (let k = 1; k <= N; k++) if (k === N || Math.abs(wide(k) - wide(from)) > (fine ? 0.16 : 0.35) * Math.max(wide(k), wide(from))) { let n = 0; const a = [0, 0, 0, 0, 0, 0, 0]; for (let s = from; s < k; s++) { const q = at[s]; if (!q) continue; n++; [q.x, q.X, q.z, q.Z, q.r, q.g, q.b].forEach((t, i) => (a[i] += t)); } if (n) out.push([-a[0] / n, H1 / N * from, -a[2] / n, Math.max(0.3, (a[0] + a[1]) / n), H1 / N * (k - from), Math.max(0.3, (a[2] + a[3]) / n), a[4] / n, a[5] / n, a[6] / n, 0]); from = k; }
     f = { h: H1, boxes: out };
   }
   FARS.set(key, f); return f;

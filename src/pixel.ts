@@ -97,7 +97,7 @@ export function worldMaterial(ground: boolean, far = 0): THREE.MeshLambertMateri
         if(vW.y>uRoof+.01&&(uRoofR>90.||smoothstep(uRoofR-2.,uRoofR,distance(vW.xz,uPlayer.xz))<bayer(gl_FragCoord.xy)))discard;
         float sn=seenAt(vW.xz+(abs(vN.y)>.5?vec2(0.):vN.xz*${ground ? '.45' : '0.'}),uPlayer.xz);if(sn*1.15<bayer(gl_FragCoord.xy)*.3+.02)discard;if(buried(vW.xz+(abs(vN.y)>.5?vec2(0.):vN.xz*${ground ? '.45' : '0.'}),vW.y,uPlayer.xz))discard;
         ${ground ? `if(uHall>.5&&vW.y>uPlayer.y+1.6&&dot(vW.xz-uPlayer.xz,normalize(uView.xz))<-2.-3.*bayer(gl_FragCoord.xy))discard;
-        if(uPit>.01&&vW.y>uPlayer.y+.06){vec2 pd=vW.xz-uPlayer.xz,vd=normalize(uView.xz);float nr=-dot(pd,vd);if(nr>.35&&nr<3.4*uPit&&abs(pd.x*vd.y-pd.y*vd.x)<2.1&&vW.y<uPlayer.y+6.)discard;}
+        if(uPit>.01&&vW.y>uPlayer.y+.06){vec2 vd=normalize(uView.xz);float nr=-dot(vW.xz-uPlayer.xz,vd);if(nr>.3&&nr<7.){vec3 rd=vW-cameraPosition;float al=dot(rd.xz,vd);if(al>.01){vec3 q=vW+rd*(nr/al)-uPlayer;if(q.y>.02&&q.y<1.75&&abs(q.x*vd.y-q.z*vd.x)<.46*uPit)discard;}}}
         vec2 q=abs(vN.y)>.5?vW.xz:abs(vN.x)>.5?vW.zy:vW.xy;
         float gr=h21(floor(mod(q,256.)*8.)+floor(vW.y+.01)*7.);diffuseColor.rgb*=.965+.07*step(.72,gr)-.05*step(gr,.14);` : `vec3 dp=vW-uPlayer-vec3(0.,.8,0.);float al=dot(dp,-uView);float pr=length(dp+al*uView);
         if(uCut>.5&&al>.5&&vW.y>uPlayer.y+.35&&smoothstep(1.2,2.1,pr)<bayer(gl_FragCoord.xy))discard;`}

@@ -1,4 +1,4 @@
-# Solace 5.5: The Long Way Home
+# Solace 5.7: The Black Cat
 
 Satu cahaya kecil melawan kegelapan yang sangat besar. Dunia balok 3D yang terlihat seperti pixel art, dilihat dari atas.
 
@@ -33,9 +33,24 @@ Pindah save ke HP atau laptop lain: Menu, Settings, Copy or load a save.
 | + / - | zoom |
 | X, Z, Y, spasi 2x, klik tengah | khusus creative: katalog, undo, redo, terbang, salin balok |
 
-Di HP, tombol sentuh muncul sendiri. Kiri bawah untuk jalan (dorong jauh melewati lingkarannya untuk lari cepat), geser bagian layar lain untuk memutar kamera, cubit untuk zoom (cubit terus sampai first person). Ketuk angka level untuk skill, ketuk gambar Lumi untuk kekuatannya (tahan untuk ganti).
+Di HP, tombol sentuh muncul sendiri. Kiri bawah untuk jalan (ketuk sekali, lalu tekan lagi dan dorong untuk lari cepat), geser bagian layar lain untuk memutar kamera, cubit untuk zoom (cubit terus sampai first person). Ketuk angka level untuk skill, ketuk gambar Lumi untuk kekuatannya (tahan untuk ganti).
+
+Gali tanpa tombol: diamkan jari di balok atau pohon selama 2 detik; alat yang cocok dipilih sendiri. Serangan mengikuti arah stik.
 
 Gali dan pasang di HP: tahan tombol aksi, muncul tanda "+", geser jari yang sama untuk memindahkannya. Posisi dan ukuran tombol bisa diatur: Menu, Settings, Move the buttons.
+
+## Yang baru di 5.7
+- **Kucing hitam** berjalan di layar setiap kali game memuat: saat dibuka, setelah intro, masuk dunia, pindah lewat beacon, bangun setelah mati, dan masuk mimpi. Ia pergi setelah dunianya siap dilihat. Gambarnya ada di awal `index.html`.
+- **Semua panel didesain ulang:** permukaan gelap polos, sudut lembut, dan satu warna emas untuk hal yang penting. Tampilannya diatur di bagian akhir `src/ui.css`.
+
+## Yang baru di 5.6
+- **Laut jauh lebih luas** (dunia baru): menyeberangi laut utama dengan perahu layar makan waktu lebih dari 4 menit.
+- **Jarak pandang:** Settings, View distance. "Full detail" mengatur sejauh apa benda digambar lengkap, dan "Farthest" menambah pemandangan jauh. Pohon dan bangunan jauh juga lebih mirip aslinya.
+- **Highmere** sekarang kota bertembok dengan wali kota, bukan kerajaan. Desa dan kota didesain ulang (dunia baru).
+- **12 dekorasi baru** yang bisa dibuat: sumur, air mancur, gerobak, tumpukan kayu, jemuran, gapura mawar, orang-orangan sawah, rumah burung, kotak surat, meja piknik, pohon hias, kotak bunga.
+- **Minggu pertama aman:** sampai hari ke-7 hanya slime yang muncul di alam terbuka.
+- **Darah monster** seperti bellback, orc, dan golem diturunkan.
+- Lubang galian tidak lagi tembus pandang. Intro studio diputar saat game dibuka.
 
 ## Yang baru di 5.5
 

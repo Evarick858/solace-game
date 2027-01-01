@@ -52,7 +52,7 @@ export class Kit {
   /** Animals feel it too. */
   beasts(x: number, y: number, z: number, r: number, dmg: number) { const p = this.hero.pos; return (this.g as unknown as Beasts).fauna?.hitCircle(x, z, r, dmg, y, p.x, p.z) ?? 0; }
   /** Turn towards the nearest foe that is roughly ahead; gives its distance, or 0. */
-  assist(r: number, wide = 0.95) { const h = this.hero, e = this.g.enemies.nearest(h.pos.x, h.pos.z, r); if (!e) return 0; const a = Math.atan2(e.x - h.pos.x, e.z - h.pos.z), D = Math.hypot(e.x - h.pos.x, e.z - h.pos.z); if (Math.abs(wrap(a - h.yaw)) < wide || D < 1.6) { h.yaw = a; return D; } return 0; }
+  assist(r: number, wide = 0.95, free = false) { const h = this.hero, own = h.steer !== null && !free; if (own) { h.yaw = h.steer!; wide = Math.min(wide, 0.35); } const e = this.g.enemies.nearest(h.pos.x, h.pos.z, r); if (!e) return 0; const a = Math.atan2(e.x - h.pos.x, e.z - h.pos.z), D = Math.hypot(e.x - h.pos.x, e.z - h.pos.z); if (Math.abs(wrap(a - h.yaw)) < wide || (!own && D < 1.6)) { h.yaw = a; return D; } return 0; }
   spark(x: number, y: number, z: number, vx: number, vy: number, vz: number, c: string, life = 0.45, size = 0.09, g = 0) { this.g.bits.spark?.(x, y, z, vx, vy, vz, c, life, size, g); }
 }
 
