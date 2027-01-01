@@ -1,4 +1,5 @@
 // Growing up: experience, levels, and the constellation the hero lights one star at a time. Owns g.stats.
+import { wear } from './armor';
 import type { Game, Stats } from './api';
 
 export const NEUTRAL: Stats = { dmg: 1, crit: 0, critDmg: 0, haste: 1, speed: 1, rollCost: 1, breath: 1, guard: 0, leech: 0, magnet: 2.6, luck: 1, gather: 1, glow: 0, power: 1, charge: 1, arrow: 1 };
@@ -57,7 +58,7 @@ export class Stars {
   rank(id: string) { let n = 0; for (const q of this.g.save.stars) if (q === id) n++; return n; }
   has(id: string) { return this.g.save.stars.includes(id); }
   get points() { return this.level - 1 - this.g.save.stars.length; }
-  apply() { const s: Stats = { ...NEUTRAL }; for (const q of STARS) { const n = this.rank(q.id); if (n && q.f) q.f(s, n); } this.extra?.(s); for (const b of this.buffs) b.f(s); s.rollCost = Math.max(0.35, s.rollCost); s.guard = Math.min(0.5, s.guard); Object.assign(this.g.stats, s); }
+  apply() { const s: Stats = { ...NEUTRAL }; for (const q of STARS) { const n = this.rank(q.id); if (n && q.f) q.f(s, n); } wear(this.g.save.inv.worn, s); this.extra?.(s); for (const b of this.buffs) b.f(s); s.rollCost = Math.max(0.35, s.rollCost); s.guard = Math.min(0.5, s.guard); Object.assign(this.g.stats, s); }
   gain(n: number) {
     const g = this.g; if (!(n > 0)) return; g.save.xp += Math.round(n * (1 + this.rank('study') * 0.15)); const was = this.level; this.count(); if (this.level > was) { this.owed += this.level - was; }
   }

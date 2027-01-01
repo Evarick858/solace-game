@@ -1,0 +1,19 @@
+# Armour of 4.8: twelve sets, four pieces each
+
+Colours, names and numbers: `src/armor.ts` (`SETS`). Never invent colours: use `metal` for the main material, `trim` for edges, buckles and crests, `cloth` for straps and lining, `glow` for gems and embers (prefix `*` on a Clay colour makes it glow).
+Worn model, icon and item lying on the ground must be recognisably the same thing. Pieces are mixed freely, so every piece must look finished alone and next to any other set.
+
+| set | helmet | chestplate | leggings | boots |
+|---|---|---|---|---|
+| leather | soft cap with a short brim, stitched seam, small gold buckle, one red feather swept back on the wearer's left | quilted coat, cream wool collar and hem, diagonal gold-buckled strap | stitched trousers, darker knee patches, belt with gold buckle | ankle boots, cream wool cuff, gold buckle |
+| copper | round pot helm, green patina nose guard and low comb along the crown, cheek plates | scale mail (rows of scales), patina collar, round shoulder cups | scale skirt over dark trousers, round copper knee cups with patina rim | rounded copper boots, patina toe cap |
+| fur | deep fur hood, cream rim around the face, two small round ears | thick coat, cream front stripe and hem, toggles in amber, short cape | bulky fur trousers, blue cloth belt | wide shaggy boots, cream cuff |
+| bone | animal skull: long brow, two short horns curving forward, dark eye holes above the face, teeth along the brim | dark cloth with a pale ribcage and breastbone, bone shoulder spikes, small red heart glow between the ribs | dark cloth, long shin bones, skull-shaped knee caps | bone toes like claws |
+| iron | knight's helm with open face, tall blue plume front to back, gold rivets | strong breastplate with a centre ridge, blue sash, gold trim, layered shoulder plates | layered plates over blue cloth, pointed knee guards | plated sabatons, gold ankle strap |
+| shell | crown of a big ribbed scallop fan standing up at the brow, pearl in its middle, coral cheek plates | ribbed scallop breastplate, teal seaweed trim, crab-shell shoulders with small spikes | overlapping coral shells as a skirt, teal wraps, pearl at the knee | coral boots, small fin at the heel |
+| obsidian | dark helm with three jagged horns, violet eye gem in the brow | faceted black glass plate, violet crack glowing across it, blade-like shoulders | faceted thigh plates, sharp violet-edged knee spikes | sharp pointed boots with glowing seam |
+| spirit | pale mask pushed up on the forehead with a gentle smile and two glowing eyes, hood behind it, small floating halo wisps | layered robe top, silver clasp, glowing rune on the chest, wide soft shoulders, short cape | wrapped sash with two hanging cloth tails, glowing hem | light wrapped shoes with small wings of light at the ankle |
+| royal | white helm, gold brow band, gold wings at both sides, blue plume | white plate, big gold sunburst, blue tabard, gold-rimmed round shoulders, long blue cape | white greaves, blue tabard tails with gold hem, gold knees | white sabatons with gold toe and cuff |
+| diamond | cut-gem helm, one large facet ridge, pink gem in a gold brow band | faceted cyan plate, pink gem in gold setting at the heart, gem shoulders | cyan plates on navy cloth, gold belt, facet knees | cyan boots, gold sole line and cuff |
+| dragon | red scaled helm, two big ivory horns sweeping back, orange spines along the crown | scale plate with a paler belly (orange), ember glow between scales, horned shoulders, cape like a wing | scaled greaves, spines down the outside, ivory knee claws | scaled boots with three ivory claws |
+| crystal | crown of uneven crystal spikes growing out of a violet band | periwinkle plate, cluster of crystals on one shoulder, glowing core, cape | crystal shards growing at hip and knee | boots with crystal clusters at the heel |

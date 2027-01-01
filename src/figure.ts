@@ -2,7 +2,9 @@
 // Used by Hero (actors.ts), the villagers (npcs.ts) and the character editor (looks.ts).
 import * as THREE from 'three';
 import { Builder } from './mesh';
-import type { ArmorId, Look } from './api';
+import { SETS, nothingOn, pieceOf } from './armor';
+import { kitOf } from './armor-models';
+import type { Look, Worn } from './api';
 
 const cols = new Map<string, THREE.Color>();
 const col = (h: string) => { let q = cols.get(h); if (!q) { if (cols.size > 900) cols.clear(); cols.set(h, q = new THREE.Color(h)); } return q; };
@@ -16,13 +18,21 @@ const tone = (a: string, l: number) => '#' + col(a).clone().offsetHSL(0, 0, l).g
 /* ---------- blocks ---------- */
 /** Collects plain square boxes into one geometry: no bevels, no balls. x and z are the middle, y is the bottom. A colour that starts with '*' glows (needs a BodyMat). */
 export class Clay {
-  private b = new Builder(); private n = 0; ox = 0; oy = 0; oz = 0;
+  private b = new Builder(); private n = 0; ox = 0; oy = 0; oz = 0; private put: { v: number[]; k: string }[] = [];
+  /** careful = with armour on: compare every box with all before it, so that pieces of any two sets never share a visible plane */ constructor(private careful = false) {}
   get empty() { return !this.b.pos.length; }
   /** One box, tilted around (0, py, pz) when it really has to be. Each is a hair larger than the one before, so faces that share a plane never flicker. */
   private box(x: number, y: number, z: number, w: number, h: number, d: number, k: string, rx = 0, rz = 0, py = y + h / 2) {
+    if (this.careful && !rx && !rz) { this.apart(x + this.ox, y + this.oy, z + this.oz, w, h, d, k); return; }
     const glow = k[0] === '*' ? 1 : 0, q = col(glow ? k.slice(1) : k), g = (this.n++ % 24) * 0.0006, b = this.b, i0 = b.pos.length, m = b.nor.length; b.box(-w / 2 - g, y - py - g, -d / 2 - g, w + g * 2, h + g * 2, d + g * 2, q, 63, () => glow);
     const cx = Math.cos(rx), sx = Math.sin(rx), cz = Math.cos(rz), sz = Math.sin(rz), turn = (a: number[], i: number, X: number, Y: number, Z: number) => { const y1 = a[i + 1] * cx - a[i + 2] * sx, z1 = a[i + 1] * sx + a[i + 2] * cx, x1 = a[i] * cz - y1 * sz, y2 = a[i] * sz + y1 * cz; a[i] = x1 + X; a[i + 1] = y2 + Y; a[i + 2] = z1 + Z; };
     for (let i = i0; i < b.pos.length; i += 3) turn(b.pos, i, x + this.ox, py + this.oy, z + this.oz); for (let i = m; i < b.nor.length; i += 3) turn(b.nor, i, 0, 0, 0);
+  }
+  /** The same, but each side that would lie in the plane of an older box of another colour moves out by a hair. */
+  private apart(x: number, y: number, z: number, w: number, h: number, d: number, k: string) {
+    const g = (this.n++ % 24) * 0.0006, v = [x - w / 2 - g, y - g, z - d / 2 - g, x + w / 2 + g, y + h + g, z + d / 2 + g], glow = k[0] === '*' ? 1 : 0;
+    for (let f = 0; f < 6; f++) { const a = f % 3, p = (a + 1) % 3, q = (a + 2) % 3, out = f < 3 ? -0.0007 : 0.0007; for (let t = 0, hit = true; hit && t < 12; t++) { hit = false; for (const o of this.put) if (Math.abs(o.v[f] - v[f]) < 0.0006 && o.k !== k && o.v[p] < v[p + 3] && o.v[p + 3] > v[p] && o.v[q] < v[q + 3] && o.v[q + 3] > v[q]) { v[f] += out; hit = true; break; } } }
+    this.put.push({ v, k }); this.b.box(v[0], v[1], v[2], v[3] - v[0], v[4] - v[1], v[5] - v[2], col(glow ? k.slice(1) : k), 63, () => glow);
   }
   /** Box. top and bot = width of the ends: a strong taper becomes steps. Small tilts are straightened, so everything sits square. */
   p(x: number, y: number, z: number, w: number, h: number, d: number, k: string, _bevel = 0, top = 1, bot = 1, rx = 0, rz = 0): this {
@@ -159,43 +169,45 @@ export function sleeveOf(l: Look): Sleeve {
   const c = l.topColor, t = l.trimColor;
   switch (l.top) { case 'robe': return { k: 'wide', c, trim: t }; case 'dress': return { k: 'puff', c, trim: t }; case 'vest': return { k: 'rolled', c: t, trim: dk(t, 0.15) }; case 'jerkin': return { k: 'bracer', c: dk(c, 0.35), trim: t }; case 'overalls': return { k: 'rolled', c: t, trim: lt(t, 0.3) }; case 'sweater': return { k: 'long', c, trim: dk(c, 0.2) }; default: return { k: 'long', c, trim: t }; }
 }
-/** suit = something bulky is worn on top, so leave out collars and other loose bits. */
-export function torso(k: Clay, l: Look, suit = false) {
+/** What armour covers, so that clothes underneath stay away. */
+export interface Covered { chest?: boolean; legs?: boolean; feet?: boolean }
+/** Clothes from neck to hips. With a chestplate only the neck and the hips are left, with leggings nothing hangs below the belt. */
+export function torso(k: Clay, l: Look, on: Covered = {}) {
   const c = l.topColor, D = dk(c, 0.22), L = lt(c, 0.18), t = l.trimColor, T = dk(t, 0.2), body = (q = c, w = 0.47, d = 0.33) => k.p(0, -0.03, 0, w, 0.45, d, q, 0.34, 0.78);
   k.p(0, 0.34, 0, 0.2, 0.13, 0.19, dk(l.skin, 0.12), 0.3);
-  if (l.legs === 'skirt') { const s = l.legsColor; k.c(0, -0.25, 0, 0.33, 0.28, 0.27, s, 0.68, 10).c(0, -0.26, 0, 0.342, 0.05, 0.282, dk(s, 0.3), 0.99, 10); for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.283; k.p(Math.sin(a) * 0.285, -0.22, Math.cos(a) * 0.23, 0.06, 0.18, 0.06, lt(s, 0.2), 0.3); } }
+  if (on.legs) { if (on.chest) return; } else if (l.legs === 'skirt') { const s = l.legsColor; k.c(0, -0.25, 0, 0.33, 0.28, 0.27, s, 0.68, 10).c(0, -0.26, 0, 0.342, 0.05, 0.282, dk(s, 0.3), 0.99, 10); for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.283; k.p(Math.sin(a) * 0.285, -0.22, Math.cos(a) * 0.23, 0.06, 0.18, 0.06, lt(s, 0.2), 0.3); } }
   else k.p(0, -0.1, 0, 0.37, 0.13, 0.27, l.top === 'overalls' ? c : l.legsColor, 0.3); // hips
+  if (on.chest) return; const low = !on.legs;
   switch (l.top) {
     case 'hoodie':
-      k.p(0, -0.07, 0, 0.52, 0.49, 0.37, c, 0.4, 0.76).p(0, -0.09, 0, 0.47, 0.09, 0.34, T, 0.35).p(0, 0.02, 0.17, 0.3, 0.15, 0.06, D, 0.35, 0.75); if (suit) break;
+      k.p(0, -0.07, 0, 0.52, 0.49, 0.37, c, 0.4, 0.76).p(0, -0.09, 0, 0.47, 0.09, 0.34, T, 0.35).p(0, 0.02, 0.17, 0.3, 0.15, 0.06, D, 0.35, 0.75);
       k.p(0, 0.27, -0.17, 0.46, 0.2, 0.22, D, 0.42, 0.9).p(0, 0.33, 0.0, 0.42, 0.12, 0.34, c, 0.4, 0.85).p(0, 0.31, -0.2, 0.3, 0.17, 0.2, T, 0.4).two(0.06, 0.15, 0.17, 0.035, 0.19, 0.04, t, 0.3).two(0.06, 0.13, 0.175, 0.05, 0.05, 0.05, L, 0.3); break;
     case 'coat':
-      body(c, 0.48, 0.34); k.c(0, -0.23, -0.01, 0.335, 0.3, 0.27, c, 0.68, 10).c(0, -0.24, -0.01, 0.343, 0.05, 0.278, t, 0.98, 10).p(0, -0.23, 0.19, 0.11, 0.3, 0.12, dk(l.legsColor, 0.35), 0.2, 0.5, 1, -0.24).two(0.085, -0.23, 0.205, 0.05, 0.31, 0.1, D, 0.25, 0.8, 1, -0.24, 0.06).c(0, 0.0, 0, 0.25, 0.07, 0.19, T, 0.97).p(0, -0.01, 0.185, 0.1, 0.09, 0.04, '#ffd98a', 0.25); if (suit) break;
+      body(c, 0.48, 0.34); if (low) k.c(0, -0.23, -0.01, 0.335, 0.3, 0.27, c, 0.68, 10).c(0, -0.24, -0.01, 0.343, 0.05, 0.278, t, 0.98, 10).p(0, -0.23, 0.19, 0.11, 0.3, 0.12, dk(l.legsColor, 0.35), 0.2, 0.5, 1, -0.24).two(0.085, -0.23, 0.205, 0.05, 0.31, 0.1, D, 0.25, 0.8, 1, -0.24, 0.06).c(0, 0.0, 0, 0.25, 0.07, 0.19, T, 0.97).p(0, -0.01, 0.185, 0.1, 0.09, 0.04, '#ffd98a', 0.25);
       k.two(0.105, 0.15, 0.15, 0.13, 0.26, 0.07, t, 0.3, 1.1, 0.4, -0.12, -0.25).p(0, 0.31, -0.11, 0.44, 0.14, 0.18, t, 0.35).two(0.05, 0.09, 0.165, 0.045, 0.045, 0.04, '#ffd98a', 0.3).p(0, -0.02, -0.17, 0.2, 0.07, 0.05, t, 0.3); break;
     case 'robe':
-      body(c, 0.47, 0.34); k.c(0, -0.3, 0, 0.36, 0.42, 0.3, c, 0.62, 12).c(0, -0.31, 0, 0.37, 0.08, 0.31, t, 0.97, 12).p(0, -0.28, 0.2, 0.1, 0.62, 0.08, L, 0.25, 0.7, 1, -0.17).c(0, 0.03, 0, 0.245, 0.08, 0.19, t, 0.97).p(0.1, -0.17, 0.215, 0.07, 0.22, 0.05, t, 0.3, 0.8, 1.2, -0.2); if (!suit) k.c(0, 0.31, 0, 0.23, 0.11, 0.19, t, 0.72).p(0, 0.25, 0.16, 0.12, 0.09, 0.05, T, 0.35); break;
+      body(c, 0.47, 0.34); if (low) k.c(0, -0.3, 0, 0.36, 0.42, 0.3, c, 0.62, 12).c(0, -0.31, 0, 0.37, 0.08, 0.31, t, 0.97, 12).p(0, -0.28, 0.2, 0.1, 0.62, 0.08, L, 0.25, 0.7, 1, -0.17); k.c(0, 0.03, 0, 0.245, 0.08, 0.19, t, 0.97); if (low) k.p(0.1, -0.17, 0.215, 0.07, 0.22, 0.05, t, 0.3, 0.8, 1.2, -0.2); k.c(0, 0.31, 0, 0.23, 0.11, 0.19, t, 0.72).p(0, 0.25, 0.16, 0.12, 0.09, 0.05, T, 0.35); break;
     case 'dress':
-      body(c, 0.42, 0.31); k.c(0, -0.3, 0, 0.42, 0.34, 0.37, D, 0.55, 12).c(0, -0.19, 0, 0.385, 0.25, 0.33, c, 0.56, 12).c(0, -0.31, 0, 0.43, 0.045, 0.38, t, 0.99, 12).c(0, -0.195, 0, 0.392, 0.035, 0.338, L, 0.99, 12).c(0, 0.04, 0, 0.23, 0.08, 0.175, t, 0.96); if (suit) break;
-      k.two(0.1, 0.0, -0.2, 0.17, 0.15, 0.08, t, 0.35, 1, 1, 0, 0.4).p(0, 0.02, -0.21, 0.08, 0.09, 0.08, T, 0.3).two(0.05, -0.2, -0.27, 0.07, 0.22, 0.05, t, 0.3, 1, 1.2, 0.5).c(0, 0.35, 0, 0.18, 0.05, 0.155, CREAM, 0.95).p(0, 0.29, 0.14, 0.08, 0.08, 0.05, t, 0.35); break;
+      body(c, 0.42, 0.31); if (low) k.c(0, -0.3, 0, 0.42, 0.34, 0.37, D, 0.55, 12).c(0, -0.19, 0, 0.385, 0.25, 0.33, c, 0.56, 12).c(0, -0.31, 0, 0.43, 0.045, 0.38, t, 0.99, 12).c(0, -0.195, 0, 0.392, 0.035, 0.338, L, 0.99, 12); k.c(0, 0.04, 0, 0.23, 0.08, 0.175, t, 0.96);
+      k.two(0.1, 0.0, -0.2, 0.17, 0.15, 0.08, t, 0.35, 1, 1, 0, 0.4).p(0, 0.02, -0.21, 0.08, 0.09, 0.08, T, 0.3); if (low) k.two(0.05, -0.2, -0.27, 0.07, 0.22, 0.05, t, 0.3, 1, 1.2, 0.5); k.c(0, 0.35, 0, 0.18, 0.05, 0.155, CREAM, 0.95).p(0, 0.29, 0.14, 0.08, 0.08, 0.05, t, 0.35); break;
     case 'vest':
-      body(t, 0.45, 0.31); k.two(0.15, -0.09, 0, 0.21, 0.5, 0.37, c, 0.32, 0.8).p(0, -0.09, -0.08, 0.46, 0.5, 0.22, c, 0.34, 0.8).two(0.065, -0.07, 0.17, 0.045, 0.43, 0.05, L, 0.25, 0.95, 1, -0.06).p(0, 0.0, 0.0, 0.42, 0.07, 0.345, '#7a4a30', 0.25).p(0, 0.0, 0.17, 0.09, 0.08, 0.04, '#ffd98a', 0.25).p(0.15, 0.15, 0.17, 0.1, 0.08, 0.05, D, 0.3); if (!suit) k.two(0.07, 0.31, 0.12, 0.13, 0.08, 0.1, lt(t, 0.4), 0.3, 1, 1, 0, -0.4); break;
+      body(t, 0.45, 0.31); k.two(0.15, -0.09, 0, 0.21, 0.5, 0.37, c, 0.32, 0.8).p(0, -0.09, -0.08, 0.46, 0.5, 0.22, c, 0.34, 0.8).two(0.065, -0.07, 0.17, 0.045, 0.43, 0.05, L, 0.25, 0.95, 1, -0.06); if (low) k.p(0, 0.0, 0.0, 0.42, 0.07, 0.345, '#7a4a30', 0.25).p(0, 0.0, 0.17, 0.09, 0.08, 0.04, '#ffd98a', 0.25); k.p(0.15, 0.15, 0.17, 0.1, 0.08, 0.05, D, 0.3); k.two(0.07, 0.31, 0.12, 0.13, 0.08, 0.1, lt(t, 0.4), 0.3, 1, 1, 0, -0.4); break;
     case 'sweater':
-      k.p(0, -0.08, 0, 0.53, 0.5, 0.39, c, 0.44, 0.74).p(0, -0.1, 0, 0.45, 0.1, 0.34, D, 0.35).p(0, 0.15, 0, 0.478, 0.055, 0.358, t, 0.2); for (let i = -1; i < 2; i++) k.p(i * 0.13, 0.095, 0.185, 0.07, 0.07, 0.03, t, 0.3).p(i * 0.13, 0.095, -0.185, 0.07, 0.07, 0.03, t, 0.3); if (!suit) k.c(0, 0.31, 0, 0.21, 0.13, 0.19, D, 0.84).c(0, 0.36, 0, 0.19, 0.07, 0.17, c, 0.95); break;
+      k.p(0, -0.08, 0, 0.53, 0.5, 0.39, c, 0.44, 0.74).p(0, -0.1, 0, 0.45, 0.1, 0.34, D, 0.35).p(0, 0.15, 0, 0.478, 0.055, 0.358, t, 0.2); for (let i = -1; i < 2; i++) k.p(i * 0.13, 0.095, 0.185, 0.07, 0.07, 0.03, t, 0.3).p(i * 0.13, 0.095, -0.185, 0.07, 0.07, 0.03, t, 0.3); k.c(0, 0.31, 0, 0.21, 0.13, 0.19, D, 0.84).c(0, 0.36, 0, 0.19, 0.07, 0.17, c, 0.95); break;
     case 'jerkin':
-      body(c, 0.49, 0.35); for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.283; k.p(Math.sin(a) * 0.24, -0.17, Math.cos(a) * 0.18, 0.19, 0.2, 0.13, i % 2 ? D : c, 0.3, 0.85, 1); } k.c(0, 0.0, 0, 0.255, 0.075, 0.195, dk(c, 0.5), 0.97).p(0, -0.01, 0.19, 0.11, 0.1, 0.05, t, 0.25).two(0.1, 0.12, 0.155, 0.16, 0.2, 0.06, L, 0.3, 0.9, 0.9, -0.1).two(0.1, 0.19, 0.18, 0.055, 0.055, 0.04, t, 0.3).p(0, 0.09, 0.17, 0.035, 0.26, 0.05, dk(c, 0.5), 0.2); if (!suit) k.two(0.225, 0.27, 0, 0.21, 0.14, 0.27, L, 0.4, 0.8, 1, 0, -0.3).two(0.24, 0.255, 0, 0.21, 0.05, 0.28, t, 0.3, 1, 1, 0, -0.3).p(0, 0.32, 0, 0.32, 0.09, 0.28, D, 0.35); break;
+      body(c, 0.49, 0.35); if (low) for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.283; k.p(Math.sin(a) * 0.24, -0.17, Math.cos(a) * 0.18, 0.19, 0.2, 0.13, i % 2 ? D : c, 0.3, 0.85, 1); } if (low) k.c(0, 0.0, 0, 0.255, 0.075, 0.195, dk(c, 0.5), 0.97).p(0, -0.01, 0.19, 0.11, 0.1, 0.05, t, 0.25); k.two(0.1, 0.12, 0.155, 0.16, 0.2, 0.06, L, 0.3, 0.9, 0.9, -0.1).two(0.1, 0.19, 0.18, 0.055, 0.055, 0.04, t, 0.3).p(0, 0.09, 0.17, 0.035, 0.26, 0.05, dk(c, 0.5), 0.2); k.two(0.225, 0.27, 0, 0.21, 0.14, 0.27, L, 0.4, 0.8, 1, 0, -0.3).two(0.24, 0.255, 0, 0.21, 0.05, 0.28, t, 0.3, 1, 1, 0, -0.3).p(0, 0.32, 0, 0.32, 0.09, 0.28, D, 0.35); break;
     case 'sailor':
-      body(c, 0.47, 0.33); k.p(0, -0.08, 0, 0.47, 0.08, 0.34, t, 0.3); if (suit) break; k.p(0, 0.18, -0.165, 0.44, 0.23, 0.07, t, 0.25).p(0, 0.205, -0.195, 0.36, 0.035, 0.03, CREAM, 0.2).two(0.16, 0.31, 0.0, 0.14, 0.09, 0.32, t, 0.3).two(0.09, 0.2, 0.15, 0.13, 0.22, 0.06, t, 0.25, 1.1, 0.4, -0.1, -0.32).p(0, 0.17, 0.18, 0.09, 0.08, 0.06, '#e2574a', 0.35).two(0.05, 0.05, 0.185, 0.08, 0.15, 0.045, '#e2574a', 0.3, 0.6, 1.1, 0, 0.25); break;
+      body(c, 0.47, 0.33); k.p(0, -0.08, 0, 0.47, 0.08, 0.34, t, 0.3); k.p(0, 0.18, -0.165, 0.44, 0.23, 0.07, t, 0.25).p(0, 0.205, -0.195, 0.36, 0.035, 0.03, CREAM, 0.2).two(0.16, 0.31, 0.0, 0.14, 0.09, 0.32, t, 0.3).two(0.09, 0.2, 0.15, 0.13, 0.22, 0.06, t, 0.25, 1.1, 0.4, -0.1, -0.32).p(0, 0.17, 0.18, 0.09, 0.08, 0.06, '#e2574a', 0.35).two(0.05, 0.05, 0.185, 0.08, 0.15, 0.045, '#e2574a', 0.3, 0.6, 1.1, 0, 0.25); break;
     case 'overalls':
-      body(t, 0.47, 0.33); k.p(0, -0.12, 0, 0.5, 0.26, 0.37, c, 0.35, 0.94).p(0, 0.08, 0.145, 0.3, 0.2, 0.07, c, 0.25, 0.9).two(0.12, 0.2, 0.135, 0.075, 0.2, 0.06, D, 0.25).two(0.12, 0.33, 0, 0.075, 0.08, 0.3, D, 0.25).two(0.12, 0.08, -0.15, 0.075, 0.3, 0.05, D, 0.25, 1, 1, 0, 0.2).two(0.12, 0.22, 0.175, 0.055, 0.055, 0.03, '#ffd98a', 0.3).p(0, 0.09, 0.185, 0.16, 0.1, 0.03, D, 0.25); if (!suit) k.p(0, 0.33, 0, 0.29, 0.09, 0.26, lt(t, 0.3), 0.35); break;
+      body(t, 0.47, 0.33); if (low) k.p(0, -0.12, 0, 0.5, 0.26, 0.37, c, 0.35, 0.94); else k.p(0, 0.0, 0, 0.485, 0.14, 0.36, c); k.p(0, 0.08, 0.145, 0.3, 0.2, 0.07, c, 0.25, 0.9).two(0.12, 0.2, 0.135, 0.075, 0.2, 0.06, D, 0.25).two(0.12, 0.33, 0, 0.075, 0.08, 0.3, D, 0.25).two(0.12, 0.08, -0.15, 0.075, 0.3, 0.05, D, 0.25, 1, 1, 0, 0.2).two(0.12, 0.22, 0.175, 0.055, 0.055, 0.03, '#ffd98a', 0.3).p(0, 0.09, 0.185, 0.16, 0.1, 0.03, D, 0.25); k.p(0, 0.33, 0, 0.29, 0.09, 0.26, lt(t, 0.3), 0.35); break;
     default: // tunic
-      body(c, 0.47, 0.33); k.c(0, -0.19, 0, 0.31, 0.24, 0.24, c, 0.74, 10).c(0, -0.2, 0, 0.32, 0.055, 0.25, t, 0.98, 10).c(0, 0.0, 0, 0.247, 0.075, 0.185, '#7a4a30', 0.97).p(0.03, -0.01, 0.18, 0.1, 0.1, 0.05, '#ffd98a', 0.25).p(0.13, -0.13, 0.2, 0.06, 0.15, 0.05, '#7a4a30', 0.3, 1, 0.8, -0.2); if (!suit) k.p(0, 0.18, 0.155, 0.055, 0.17, 0.05, t, 0.2).p(0, 0.31, 0, 0.34, 0.075, 0.28, t, 0.35).p(0, 0.13, 0.155, 0.12, 0.04, 0.05, t, 0.2); break;
+      body(c, 0.47, 0.33); if (low) k.c(0, -0.19, 0, 0.31, 0.24, 0.24, c, 0.74, 10).c(0, -0.2, 0, 0.32, 0.055, 0.25, t, 0.98, 10).c(0, 0.0, 0, 0.247, 0.075, 0.185, '#7a4a30', 0.97).p(0.03, -0.01, 0.18, 0.1, 0.1, 0.05, '#ffd98a', 0.25).p(0.13, -0.13, 0.2, 0.06, 0.15, 0.05, '#7a4a30', 0.3, 1, 0.8, -0.2); k.p(0, 0.18, 0.155, 0.055, 0.17, 0.05, t, 0.2).p(0, 0.31, 0, 0.34, 0.075, 0.28, t, 0.35).p(0, 0.13, 0.155, 0.12, 0.04, 0.05, t, 0.2); break;
   }
 }
-/** Arm and mitten; s = -1 for the right arm. */
-export function arm(k: Clay, skin: string, v: Sleeve, s: number, suit = false) {
-  const c = v.c, D = dk(c, 0.16);
-  if (suit) k.p(0, -0.3, 0, 0.145, 0.34, 0.155, D, 0.35);
-  else switch (v.k) {
+/** Arm and mitten; s = -1 for the right arm. v = null: armour brings its own sleeve. */
+export function arm(k: Clay, skin: string, v: Sleeve | null, s: number) {
+  const c = v?.c ?? skin, D = dk(c, 0.16);
+  if (v) switch (v.k) {
     case 'wide': k.p(0, -0.14, 0, 0.17, 0.19, 0.18, D, 0.35).p(0, -0.33, 0.0, 0.25, 0.26, 0.27, c, 0.3, 0.62, 1).p(0, -0.35, 0.0, 0.265, 0.055, 0.285, v.trim, 0.3); break;
     case 'puff': k.p(0, -0.12, 0, 0.23, 0.18, 0.24, c, 0.45).p(0, -0.15, 0, 0.17, 0.05, 0.18, v.trim, 0.3).p(0, -0.34, 0, 0.12, 0.24, 0.13, skin, 0.35, 1, 0.9); break;
     case 'rolled': k.p(0, -0.18, 0, 0.17, 0.23, 0.18, c, 0.35, 0.9, 1).p(0, -0.21, 0, 0.19, 0.075, 0.2, v.trim, 0.35).p(0, -0.35, 0, 0.12, 0.2, 0.13, skin, 0.35, 1, 0.9); break;
@@ -205,11 +217,11 @@ export function arm(k: Clay, skin: string, v: Sleeve, s: number, suit = false) {
   k.p(0, -0.45, 0.01, 0.165, 0.155, 0.17, skin, 0.4).p(-s * 0.06, -0.4, 0.085, 0.07, 0.085, 0.07, mix(skin, '#d8573f', 0.12), 0.35);
 }
 /** Leg and shoe; the hip is y = 0, the sole y = -0.49. */
-export function leg(k: Clay, l: Pick<Look, 'legs' | 'legsColor' | 'shoes' | 'shoesColor' | 'skin'>, suit = false, up = 0) {
+export function leg(k: Clay, l: Pick<Look, 'legs' | 'legsColor' | 'shoes' | 'shoesColor' | 'skin'>, cover: Covered | false = false, up = 0) {
+  const on = cover || {};
   k.oy = up; // up = how much shorter than the hero's
   const c = l.legsColor, D = dk(c, 0.2), s = l.shoesColor, S = dk(s, 0.4), L = lt(s, 0.28), skin = l.skin;
-  if (suit) { k.p(0, -0.38, 0, 0.17, 0.42, 0.19, D, 0.35).p(0, -0.49, 0.03, 0.18, 0.16, 0.3, s, 0.35); return; }
-  switch (l.legs) {
+  if (!on.legs) switch (l.legs) {
     case 'shorts': k.p(0, -0.19, 0, 0.215, 0.24, 0.23, c, 0.32, 0.88, 1.03).p(0, -0.2, 0, 0.23, 0.05, 0.245, lt(c, 0.25), 0.3).p(0, -0.36, 0, 0.125, 0.22, 0.14, skin, 0.35); break;
     case 'skirt': k.p(0, -0.36, 0, 0.125, 0.4, 0.14, skin, 0.35).p(0, -0.36, 0, 0.14, 0.15, 0.155, CREAM, 0.35); break;
     case 'baggy': k.p(0, -0.27, 0, 0.27, 0.31, 0.3, c, 0.45, 0.8, 1).p(0, -0.29, 0, 0.18, 0.07, 0.2, D, 0.35).p(-0.03, -0.18, 0.13, 0.04, 0.17, 0.05, D, 0.3); break;
@@ -217,6 +229,7 @@ export function leg(k: Clay, l: Pick<Look, 'legs' | 'legsColor' | 'shoes' | 'sho
     case 'patched': k.p(0, -0.34, 0, 0.19, 0.38, 0.21, c, 0.35, 1, 0.98).p(0.005, -0.22, 0.09, 0.14, 0.13, 0.045, mix(c, '#e8a24a', 0.65), 0.2, 1, 1, 0, 0.14).p(0.0, -0.17, -0.09, 0.12, 0.11, 0.045, mix(c, '#5aa8a0', 0.65), 0.2, 1, 1, 0, -0.18); break;
     default: k.p(0, -0.34, 0, 0.185, 0.38, 0.205, c, 0.35, 1.02, 0.95).p(0, -0.3, 0, 0.2, 0.05, 0.215, D, 0.3);
   }
+  if (on.feet) { if (!on.legs && (l.legs === 'shorts' || l.legs === 'skirt' || l.legs === 'baggy')) k.p(0, -0.42, 0, 0.15, 0.2, 0.165, l.legs === 'skirt' ? CREAM : l.legs === 'baggy' ? D : skin); k.oy = 0; return; }
   k.oy = up - 0.05; // the shoes stand a little lower than the trousers were cut for
   switch (l.shoes) {
     case 'tall': k.p(0, -0.44, 0.035, 0.205, 0.16, 0.32, s, 0.38, 0.92).p(0, -0.33, 0, 0.2, 0.2, 0.22, s, 0.35, 1.1, 1).p(0, -0.18, 0, 0.245, 0.07, 0.265, L, 0.35).p(0, -0.45, 0.035, 0.215, 0.05, 0.33, S, 0.3).p(0, -0.31, 0.115, 0.12, 0.05, 0.03, '#ffd98a', 0.3); break;
@@ -229,17 +242,17 @@ export function leg(k: Clay, l: Pick<Look, 'legs' | 'legsColor' | 'shoes' | 'sho
 }
 
 /* ---------- on the back ---------- */
-const strap = (k: Clay, q: string, s = 1) => { for (const z of [0.18, -0.18]) k.p(0, -0.03, z, 0.07, 0.52, 0.05, q, 0.25, 1, 1, 0, s * 0.72); };
+const strap = (k: Clay, q: string, s = 1, out = 0) => { for (const z of [0.18 + out, -0.18 - out]) k.p(0, -0.03, z, 0.07, 0.52, 0.05, q, 0.25, 1, 1, 0, s * 0.72); };
 /** The part of a back item that sits still on the torso. */
 export function backItem(k: Clay, kind: string, q: string, suit = false) {
-  const D = dk(q, 0.25), L = lt(q, 0.28), z = suit ? -0.04 : 0;
+  const D = dk(q, 0.25), L = lt(q, 0.28), z = suit ? -0.07 : 0, o = -z, S = suit ? 1.18 : 1; // over a chestplate everything sits further out
   switch (kind) {
-    case 'satchel': strap(k, D); k.p(0.29, -0.17, -0.03, 0.15, 0.25, 0.32, q, 0.35).p(0.315, -0.04, -0.03, 0.13, 0.15, 0.34, D, 0.35).p(0.385, -0.08, -0.03, 0.03, 0.08, 0.08, '#ffd98a', 0.3).p(0.27, 0.06, -0.12, 0.09, 0.09, 0.06, '#fff3d8', 0.3); break;
-    case 'scarf': k.c(0, 0.24, -0.015, 0.265, 0.13, 0.215, q, 0.84).c(0, 0.33, -0.03, 0.215, 0.06, 0.165, L, 0.9).p(0.1, 0.16, 0.185, 0.13, 0.12, 0.09, D, 0.4).p(0.11, 0.0, 0.215, 0.13, 0.22, 0.05, q, 0.3, 0.8, 1.1, -0.06, 0.1).p(0.12, -0.02, 0.22, 0.14, 0.05, 0.05, L, 0.2); break;
-    case 'shortcape': case 'longcape': k.c(0, 0.27, -0.01, 0.31, 0.12, 0.25, q, 0.72).c(0, 0.36, -0.01, 0.2, 0.06, 0.18, L, 0.95).p(0, 0.27, 0.215, 0.09, 0.09, 0.05, '#ffd98a', 0.35); break;
-    case 'quiver': strap(k, D, -1); k.p(0.02, -0.06, -0.25 + z, 0.19, 0.46, 0.17, q, 0.35, 1.1, 0.9, 0, 0.5).p(-0.075, 0.28, -0.25 + z, 0.22, 0.07, 0.2, L, 0.3, 1, 1, 0, 0.5); for (const [x, y, c] of [[-0.13, 0.37, '#fff3d8'], [-0.2, 0.31, '#e2574a'], [-0.08, 0.42, '#ffd98a']] as [number, number, string][]) k.p(x, y, -0.25 + z + (x + 0.13) * 0.6, 0.09, 0.15, 0.05, c, 0.25, 0.6, 1, 0, 0.5); break;
+    case 'satchel': strap(k, D, 1, o); k.ox = o * 0.8; k.p(0.29, -0.17, -0.03, 0.15, 0.25, 0.32, q, 0.35).p(0.315, -0.04, -0.03, 0.13, 0.15, 0.34, D, 0.35).p(0.385, -0.08, -0.03, 0.03, 0.08, 0.08, '#ffd98a', 0.3).p(0.27, 0.06, -0.12, 0.09, 0.09, 0.06, '#fff3d8', 0.3); k.ox = 0; break;
+    case 'scarf': k.oy = suit ? 0.05 : 0; k.c(0, 0.24, -0.015, 0.265 * S, 0.13, 0.215 * S, q, 0.84).c(0, 0.33, -0.03, 0.215 * S, 0.06, 0.165 * S, L, 0.9); k.oz = o; k.p(0.1, 0.16, 0.185, 0.13, 0.12, 0.09, D, 0.4).p(0.11, 0.0, 0.215, 0.13, 0.22, 0.05, q, 0.3, 0.8, 1.1, -0.06, 0.1).p(0.12, -0.02, 0.22, 0.14, 0.05, 0.05, L, 0.2); k.oy = k.oz = 0; break;
+    case 'shortcape': case 'longcape': k.c(0, 0.27, -0.01, 0.31 * S, 0.12, 0.25 * S, q, 0.72).c(0, 0.36, -0.01, 0.2 * S, 0.06, 0.18 * S, L, 0.95).p(0, 0.27, 0.215 + o * 0.6, 0.09, 0.09, 0.05, '#ffd98a', 0.35); break;
+    case 'quiver': strap(k, D, -1, o); k.p(0.02, -0.06, -0.25 + z, 0.19, 0.46, 0.17, q, 0.35, 1.1, 0.9, 0, 0.5).p(-0.075, 0.28, -0.25 + z, 0.22, 0.07, 0.2, L, 0.3, 1, 1, 0, 0.5); for (const [x, y, c] of [[-0.13, 0.37, '#fff3d8'], [-0.2, 0.31, '#e2574a'], [-0.08, 0.42, '#ffd98a']] as [number, number, string][]) k.p(x, y, -0.25 + z + (x + 0.13) * 0.6, 0.09, 0.15, 0.05, c, 0.25, 0.6, 1, 0, 0.5); break;
     case 'wings': k.p(0, 0.12, -0.17 + z, 0.12, 0.18, 0.06, D, 0.35); break;
-    case 'lantern': k.p(0, -0.02, -0.27 + z, 0.42, 0.36, 0.22, q, 0.36, 0.92).p(0, 0.2, -0.28 + z, 0.44, 0.15, 0.25, D, 0.38).p(0, 0.35, -0.26 + z, 0.52, 0.15, 0.16, CREAM, 0.45).two(0.17, 0.345, -0.26 + z, 0.05, 0.165, 0.175, D, 0.4).p(0, 0.02, -0.39 + z, 0.22, 0.16, 0.06, L, 0.3).two(0.13, 0.05, 0.165, 0.07, 0.33, 0.05, D, 0.25).p(0.33, 0.0, -0.27 + z, 0.05, 0.46, 0.05, '#7a4a30', 0.2).p(0.4, 0.42, -0.27 + z, 0.2, 0.05, 0.05, '#7a4a30', 0.2).p(0.46, 0.18, -0.27 + z, 0.13, 0.17, 0.13, '*#ffcf6a', 0.3).p(0.46, 0.34, -0.27 + z, 0.17, 0.06, 0.17, '#4a3a3a', 0.3, 0.5).p(0.46, 0.14, -0.27 + z, 0.16, 0.05, 0.16, '#4a3a3a', 0.3); break;
+    case 'lantern': k.p(0, -0.02, -0.27 + z, 0.42, 0.36, 0.22, q, 0.36, 0.92).p(0, 0.2, -0.28 + z, 0.44, 0.15, 0.25, D, 0.38).p(0, 0.35, -0.26 + z, 0.52, 0.15, 0.16, CREAM, 0.45).two(0.17, 0.345, -0.26 + z, 0.05, 0.165, 0.175, D, 0.4).p(0, 0.02, -0.39 + z, 0.22, 0.16, 0.06, L, 0.3).two(0.13, 0.05, 0.165 + o, 0.07, 0.33, 0.05, D, 0.25).p(0.33, 0.0, -0.27 + z, 0.05, 0.46, 0.05, '#7a4a30', 0.2).p(0.4, 0.42, -0.27 + z, 0.2, 0.05, 0.05, '#7a4a30', 0.2).p(0.46, 0.18, -0.27 + z, 0.13, 0.17, 0.13, '*#ffcf6a', 0.3).p(0.46, 0.34, -0.27 + z, 0.17, 0.06, 0.17, '#4a3a3a', 0.3, 0.5).p(0.46, 0.14, -0.27 + z, 0.16, 0.05, 0.16, '#4a3a3a', 0.3); break;
   }
 }
 /** Loose ends that swing: hung from the neck, y = 0 at the shoulders. */
@@ -251,53 +264,25 @@ export function capeCloth(k: Clay, q: string, hem: string, len: number) {
 /** One small wing, spreading to +x. */
 export function wing(k: Clay, q: string, s: number) { const D = dk(q, 0.18), L = lt(q, 0.4); k.p(s * 0.15, 0.03, 0, 0.3, 0.16, 0.07, q, 0.4, 1, 1, 0, s * 0.5).p(s * 0.31, 0.08, 0, 0.17, 0.26, 0.06, L, 0.4, 0.5, 1, 0, -s * 0.5).p(s * 0.24, -0.08, 0.005, 0.15, 0.24, 0.06, q, 0.4, 1, 0.5, 0, s * 0.55).p(s * 0.13, -0.12, 0.01, 0.13, 0.2, 0.06, D, 0.4, 1, 0.5, 0, s * 0.35).p(s * 0.38, 0.0, 0.0, 0.12, 0.22, 0.055, L, 0.4, 1, 0.4, 0, s * 0.8); }
 
-/* ---------- armour, cut for this body ---------- */
-/** dark, main, light, trim */
-export const SUIT: Record<ArmorId, { c: [string, string, string, string]; pad: number; cape?: [string, string, number] }> = {
-  armor_leather: { c: ['#5e3b26', '#94603a', '#c08a56', '#ffce5c'], pad: 0.21 }, armor_copper: { c: ['#9c4f33', '#d97f4c', '#ffc596', '#4fa38a'], pad: 0.24 }, armor_iron: { c: ['#5d6880', '#b9c4d4', '#f4f8ff', '#ffce5c'], pad: 0.25 },
-  armor_obsidian: { c: ['#1c1530', '#3a2a66', '#6a4fc0', '*#b48cff'], pad: 0.25 }, armor_dragon: { c: ['#5e1a24', '#b3323a', '#ff7a4a', '*#ffb84a'], pad: 0.26, cape: ['#a02c38', '#ffb84a', 0.68] },
-  armor_fur: { c: ['#5a4034', '#8a6a50', '#f2e6d4', '#e8a85a'], pad: 0.27, cape: ['#6e5442', '#f2e6d4', 0.6] }, armor_crystal: { c: ['#3f4a9a', '#7f9af0', '#dff4ff', '*#a9f0ff'], pad: 0.26, cape: ['#5a4fb0', '#a9f0ff', 0.66] },
-  armor_royal: { c: ['#23407e', '#e9edf6', '#ffffff', '*#ffd866'], pad: 0.27, cape: ['#2f5cb0', '#ffd866', 0.7] },
-};
-export function suitTorso(k: Clay, id: ArmorId) {
-  const [D, M, L, T] = SUIT[id].c; k.p(0, 0.03, 0, 0.53, 0.37, 0.41, M, 0.36, 0.8).two(0.1, 0.13, 0.175, 0.2, 0.19, 0.08, L, 0.35, 0.85, 1, -0.16).p(0, 0.1, 0.2, 0.05, 0.24, 0.05, T, 0.25, 1, 1, -0.16).c(0, -0.02, 0, 0.275, 0.09, 0.215, D, 0.98).p(0, -0.03, 0.215, 0.12, 0.11, 0.05, T, 0.3);
-  for (let i = 0; i < 8; i++) { const a = ((i + 0.5) / 8) * 6.283; k.p(Math.sin(a) * 0.27, -0.18, Math.cos(a) * 0.21, 0.19, 0.2, 0.12, i % 2 ? M : D, 0.3, 0.85, 1.05); } k.p(0, 0.33, 0, 0.35, 0.09, 0.31, D, 0.4);
-  if (id === 'armor_leather') k.p(0, 0.01, 0.2, 0.08, 0.46, 0.05, '#c9a35a', 0.25, 1, 1, -0.12, 0.7).p(0, 0.29, -0.06, 0.48, 0.13, 0.34, '#c9a35a', 0.45); if (id === 'armor_obsidian') k.two(0.27, 0.32, -0.08, 0.12, 0.25, 0.12, L, 0.25, 0.2, 1, -0.2, -0.45);
-}
-export function suitArm(k: Clay, id: ArmorId, s: number) {
-  const [D, M, L, T] = SUIT[id].c, w = SUIT[id].pad; k.p(s * 0.025, -0.11, 0, w, 0.21, 0.28, M, 0.42, 0.85, 1.05).p(s * 0.03, -0.12, 0, w + 0.025, 0.055, 0.3, L, 0.35).p(0, -0.35, 0, 0.19, 0.17, 0.2, D, 0.3, 1, 0.95).p(0, -0.23, 0, 0.21, 0.05, 0.22, T, 0.3);
-  if (id === 'armor_dragon') k.p(s * 0.1, 0.02, 0, 0.1, 0.2, 0.11, '#f3dcae', 0.3, 0.2, 1, 0, -s * 0.5); if (id === 'armor_iron') k.p(s * 0.05, 0.05, 0, 0.12, 0.07, 0.2, L, 0.4);
-}
-export function suitLeg(k: Clay, id: ArmorId) { const [D, M, L] = SUIT[id].c; k.p(0, -0.24, 0.01, 0.205, 0.14, 0.24, M, 0.35).p(0, -0.23, 0.125, 0.13, 0.12, 0.05, L, 0.4).p(0, -0.42, 0, 0.2, 0.2, 0.22, D, 0.32).p(0, -0.49, 0.04, 0.215, 0.14, 0.34, M, 0.4, 0.88).p(0, -0.495, 0.04, 0.225, 0.05, 0.35, D, 0.3); }
-export function helmet(k: Clay, id: ArmorId) {
-  const [D, M, L, T] = SUIT[id].c, w = '#f3dcae';
-  switch (id) {
-    case 'armor_leather': k.shell(0.2, -0.03, 0.747, 0.47, 0.701, M).p(0, 0.36, 0.0, 0.77, 0.085, 0.74, D, 0.35).two(0.35, 0.1, -0.04, 0.09, 0.32, 0.26, D, 0.35, 1, 0.7).p(0, 0.08, -0.31, 0.62, 0.34, 0.1, D, 0.35).p(0, 0.6, -0.03, 0.09, 0.07, 0.6, L, 0.35).p(0.37, 0.4, -0.1, 0.05, 0.44, 0.13, '#e2483d', 0.35, 0.4, 1, -0.35, -0.12).p(0.38, 0.38, -0.02, 0.05, 0.3, 0.1, '#ff8a78', 0.35, 0.4, 1, -0.1, -0.2).p(0, 0.38, 0.36, 0.1, 0.09, 0.05, T, 0.3); break;
-    case 'armor_copper': k.shell(0.18, -0.03, 0.757, 0.51, 0.71, M).c(0, 0.345, -0.01, 0.46, 0.06, 0.45, D, 0.94, 12).p(0, 0.55, -0.03, 0.12, 0.17, 0.64, T, 0.4, 0.8).p(0, 0.27, 0.33, 0.09, 0.18, 0.06, T, 0.3, 1.3, 0.8).two(0.35, 0.04, -0.04, 0.1, 0.34, 0.34, M, 0.38, 1, 0.75).p(0, 0.05, -0.31, 0.64, 0.34, 0.11, D, 0.38).two(0.37, 0.4, 0.02, 0.07, 0.1, 0.1, L, 0.4); break;
-    case 'armor_iron': k.shell(0.16, -0.03, 0.757, 0.53, 0.71, M).p(0, 0.36, 0.31, 0.68, 0.08, 0.1, L, 0.35).two(0.33, -0.02, 0.06, 0.13, 0.4, 0.44, '#93a0b5', 0.35, 1, 0.8).p(0, -0.01, -0.28, 0.7, 0.4, 0.18, '#93a0b5', 0.38).p(0, 0.17, 0.33, 0.07, 0.24, 0.05, L, 0.3).p(0, 0.6, 0.12, 0.13, 0.16, 0.2, '#4a78b0', 0.4).p(0, 0.65, -0.08, 0.15, 0.2, 0.28, '#6fa4e0', 0.42).p(0, 0.58, -0.3, 0.14, 0.22, 0.24, '#4a78b0', 0.42).p(0, 0.32, -0.45, 0.12, 0.34, 0.15, '#6fa4e0', 0.42, 1, 0.6, 0.15).two(0.36, 0.36, 0.0, 0.05, 0.1, 0.1, T, 0.4); break;
-    case 'armor_obsidian': k.shell(0.16, -0.03, 0.757, 0.53, 0.71, M).p(0, 0.35, 0.0, 0.78, 0.075, 0.74, L, 0.3).two(0.34, 0.0, -0.02, 0.11, 0.38, 0.4, D, 0.3, 1, 0.75).p(0, 0.02, -0.31, 0.66, 0.36, 0.12, D, 0.3).p(0, 0.55, 0.2, 0.16, 0.36, 0.14, M, 0.25, 0.3, 1, -0.12).two(0.26, 0.53, 0.0, 0.14, 0.34, 0.14, M, 0.25, 0.3, 1, 0, -0.25).p(0, 0.86, 0.17, 0.07, 0.1, 0.07, T, 0.3).two(0.305, 0.83, 0, 0.065, 0.09, 0.065, T, 0.3).p(0, 0.41, 0.36, 0.1, 0.12, 0.05, '*#d9c4ff', 0.35); break;
-    case 'armor_fur': k.shell(0.14, -0.03, 0.78, 0.55, 0.73, M).p(0, 0.38, 0.0, 0.84, 0.1, 0.8, L).two(0.38, 0.0, 0.06, 0.12, 0.4, 0.5, L).p(0, -0.02, -0.3, 0.74, 0.42, 0.18, D).two(0.27, 0.66, -0.02, 0.2, 0.14, 0.14, M).two(0.27, 0.68, 0.06, 0.1, 0.09, 0.04, T).p(0, 0.69, -0.1, 0.12, 0.05, 0.5, D); break;
-    case 'armor_crystal': k.shell(0.16, -0.03, 0.757, 0.53, 0.71, M).p(0, 0.37, 0.0, 0.8, 0.08, 0.76, L).two(0.35, 0.0, -0.02, 0.11, 0.38, 0.4, D).p(0, 0.02, -0.31, 0.66, 0.36, 0.12, D).p(0, 0.62, 0.12, 0.14, 0.36, 0.14, T).two(0.17, 0.62, 0.08, 0.11, 0.24, 0.11, L).two(0.3, 0.6, 0.02, 0.09, 0.15, 0.1, T).p(0, 0.42, 0.37, 0.13, 0.13, 0.05, T); break;
-    case 'armor_royal': k.shell(0.16, -0.03, 0.757, 0.53, 0.71, M).p(0, 0.37, 0.0, 0.8, 0.09, 0.76, T).two(0.35, -0.01, 0.0, 0.11, 0.4, 0.42, L).p(0, 0.02, -0.31, 0.68, 0.38, 0.13, M).p(0, 0.17, 0.35, 0.07, 0.24, 0.05, T).two(0.38, 0.42, -0.02, 0.06, 0.26, 0.26, T).p(0, 0.62, 0.1, 0.13, 0.2, 0.2, '#2f5cb0').p(0, 0.68, -0.1, 0.15, 0.24, 0.28, '#4a7fd8').p(0, 0.6, -0.32, 0.14, 0.26, 0.24, '#2f5cb0'); break;
-    case 'armor_dragon': k.shell(0.18, -0.03, 0.757, 0.5, 0.71, M).p(0, 0.36, 0.14, 0.78, 0.085, 0.48, D, 0.35).two(0.35, 0.03, -0.04, 0.1, 0.36, 0.38, '#8a2530', 0.35, 1, 0.75).p(0, 0.04, -0.31, 0.64, 0.36, 0.12, '#8a2530', 0.35).two(0.41, 0.44, -0.06, 0.18, 0.15, 0.17, w, 0.4).two(0.49, 0.52, -0.12, 0.13, 0.24, 0.14, w, 0.35, 0.75, 1, -0.3).two(0.49, 0.7, -0.22, 0.09, 0.2, 0.1, '#fff6e0', 0.35, 0.3, 1, -0.7); for (let i = 0; i < 4; i++) k.p(0, 0.59 - i * i * 0.022, 0.18 - i * 0.17, 0.11, 0.19, 0.16, L, 0.3, 0.3, 1, -0.5 - i * 0.15); k.p(0, 0.41, 0.36, 0.11, 0.1, 0.05, T, 0.35); break;
-  }
-}
-
 /* ---------- the hero, put together ---------- */
 export const DEFAULT_LOOK: Look = { skin: '#f0bf98', hair: 'messy', hairColor: '#d46a35', eyes: 'bright', eyeColor: '#3fae9a', face: 'freckles', top: 'coat', topColor: '#7d3b5c', trimColor: '#f2c573', legs: 'trousers', legsColor: '#e0cfae', shoes: 'boots', shoesColor: '#8a5232', back: 'scarf', backColor: '#ff9a45', hat: 'none', hatColor: '#e2b45c' };
 export type Figure = Record<'torso' | 'head' | 'lids' | 'armL' | 'armR' | 'leg' | 'scarf' | 'cape' | 'wingL' | 'wingR', THREE.BufferGeometry | null>;
-export function headClay(l: Look, armor: ArmorId | null = null): Clay {
-  const k = new Clay(), hatK = armor ? 'helm' : l.hat, show = HAT_HAIR[hatK] ?? ['side', 'fringe', 'tail'], cloth = l.hair === 'hijab', brow = cloth ? '' : l.hair === 'bald' ? dk(l.hairColor, 0.1) : dk(l.hairColor, 0.3);
-  skull(k, l.skin, !cloth && hatK !== 'hood' && hatK !== 'cat'); eyes(k, l.eyes, l.eyeColor, brow, l.skin); faceDetail(k, l.face, l.skin, cloth ? '#4a3228' : l.hairColor, l.trimColor); hair(k, l.hair, l.hairColor, l.trimColor, q => show.includes(q));
-  if (armor) helmet(k, armor); else hat(k, l.hat, l.hatColor, l.trimColor, l.hair, l.hairColor); k.oy = 0; return k;
+/** With a helmet on, only hair that hangs down is left; caps let the sides out as well, hoods nothing at all. */
+export function headClay(l: Look, worn: Worn['head'] = null): Clay {
+  const kit = kitOf(worn), k = new Clay(!!kit), hatK = kit ? (kit.hair === 'side' ? 'beret' : kit.hair === 'none' ? 'hood' : 'helm') : l.hat, show = HAT_HAIR[hatK] ?? ['side', 'fringe', 'tail'], cloth = l.hair === 'hijab', brow = cloth ? '' : l.hair === 'bald' ? dk(l.hairColor, 0.1) : dk(l.hairColor, 0.3);
+  skull(k, l.skin, !cloth && (kit ? kit.hair === 'side' : hatK !== 'hood' && hatK !== 'cat')); eyes(k, l.eyes, l.eyeColor, brow, l.skin); faceDetail(k, l.face, l.skin, cloth ? '#4a3228' : l.hairColor, l.trimColor);
+  if (cloth && kit && !kit.hair) k.p(0, -0.05, -0.18, 0.69, 0.5, 0.36, l.hairColor).two(0.3, -0.06, 0.05, 0.11, 0.5, 0.36, l.hairColor).p(0, -0.205, 0.055, 0.56, 0.16, 0.28, l.hairColor).p(0.05, -0.31, 0.07, 0.5, 0.16, 0.36, dk(l.hairColor, 0.16)).p(-0.24, -0.02, 0.27, 0.07, 0.07, 0.05, l.trimColor); // the scarf, wound closer so that it fits below a helmet
+  else if (!(cloth && kit?.hair === 'none')) { k.oy = !kit ? 0 : l.hair === 'twin' ? -0.2 : l.hair === 'ponytail' ? -0.26 : 0; hair(k, l.hair, l.hairColor, l.trimColor, q => show.includes(q)); k.oy = 0; }
+  if (kit) { if (kit.hair === 'side' && !cloth && l.hair !== 'bald' && l.hair !== 'mohawk') k.p(-0.15, 0.36, 0.25, 0.24, 0.11, 0.12, l.hairColor).p(0.13, 0.37, 0.255, 0.28, 0.1, 0.12, l.hairColor); kit.head(k); } else hat(k, l.hat, l.hatColor, l.trimColor, l.hair, l.hairColor); k.oy = 0; return k;
 }
-export function buildFigure(l: Look, armor: ArmorId | null = null): Figure {
-  const make = (f: (k: Clay) => void) => { const k = new Clay(); f(k); return k.empty ? null : k.geometry(); }, on = !!armor, v = sleeveOf(l), cape = armor ? SUIT[armor].cape : undefined, back = cape ? 'none' : l.back;
+/** Every slot stands on its own: armour where a piece is worn, the player's clothes everywhere else. bare = the helmet is worn but not shown. */
+export function buildFigure(l: Look, worn: Worn = nothingOn(), bare = false): Figure {
+  const make = (f: (k: Clay) => void, careful = false) => { const k = new Clay(careful); f(k); return k.empty ? null : k.geometry(); }, chest = kitOf(worn.chest), legs = kitOf(worn.legs), feet = kitOf(worn.feet), on: Covered = { chest: !!chest, legs: !!legs, feet: !!feet }, v = chest ? null : sleeveOf(l);
+  const set = pieceOf(worn.chest)?.set, cape = set && SETS[set].cape, back = cape ? 'none' : l.back, side = (s: number) => make(k => { arm(k, chest?.glove ?? l.skin, v, s); chest?.arm(k, s); }, !!chest);
   return {
-    head: headClay(l, armor).geometry(), lids: make(k => lids(k, l.skin)),
-    torso: make(k => { torso(k, l, on); if (armor) suitTorso(k, armor); backItem(k, back, l.backColor, on); }),
-    armL: make(k => { arm(k, l.skin, v, 1, on); if (armor) suitArm(k, armor, 1); }), armR: make(k => { arm(k, l.skin, v, -1, on); if (armor) suitArm(k, armor, -1); }), leg: make(k => { leg(k, l, on); if (armor) suitLeg(k, armor); }),
-    scarf: make(k => { if (back === 'scarf') scarfTail(k, l.backColor); }), cape: make(k => { if (cape) capeCloth(k, cape[0], cape[1], cape[2]); else if (back === 'shortcape') capeCloth(k, l.backColor, l.trimColor, 0.36); else if (back === 'longcape') capeCloth(k, l.backColor, l.trimColor, 0.66); }),
+    head: headClay(l, bare ? null : worn.head).geometry(), lids: make(k => lids(k, l.skin)), torso: make(k => { torso(k, l, on); legs?.hip(k); chest?.chest(k); backItem(k, back, l.backColor, !!chest); }, !!(chest || legs)), armL: side(1), armR: side(-1),
+    leg: make(k => { leg(k, l, on); legs?.leg(k); feet?.boot(k); }, !!(legs || feet)),
+    scarf: make(k => { if (back === 'scarf') scarfTail(k, l.backColor); }), cape: make(k => { if (cape) { if (chest?.cape) chest.cape(k, cape[2]); else capeCloth(k, cape[0], cape[1], cape[2]); } else if (back === 'shortcape') capeCloth(k, l.backColor, l.trimColor, 0.36); else if (back === 'longcape') capeCloth(k, l.backColor, l.trimColor, 0.66); }, !!cape),
     wingL: make(k => { if (back === 'wings') wing(k, l.backColor, 1); }), wingR: make(k => { if (back === 'wings') wing(k, l.backColor, -1); }),
   };
 }

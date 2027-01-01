@@ -6,15 +6,15 @@ import type { Hero, Lumi, Bits } from './actors';
 import type { SeasonId } from './seasons';
 
 /* ---------- items ---------- */
-export type Tier = 1 | 2 | 3 | 4 | 5; // stone, copper, iron, obsidian, diamond
+export type Tier = 1 | 2 | 3 | 4 | 5 | 6; // stone, copper, iron, obsidian, diamond, extreme
 export const TIER_KEY = ['', 'stone', 'copper', 'iron', 'obsidian', 'diamond'] as const;
-export const TIER_COLOR = ['', '#9aa0b0', '#e8955f', '#dfe6ee', '#7a5bd6', '#6fe8f0'] as const;
+export const TIER_COLOR = ['', '#9aa0b0', '#e8955f', '#dfe6ee', '#7a5bd6', '#6fe8f0', '#ff5a3c'] as const;
 export type WeaponClass = 'sword' | 'dagger' | 'axe' | 'spear' | 'bow' | 'pick';
 export type CoreId = 'ember' | 'frost' | 'storm' | 'soul';
 export const CORE_COLOR: Record<CoreId, string> = { ember: '#ff8a3c', frost: '#8fe3ff', storm: '#ffe95c', soul: '#c08bff' };
-/** Item ids. Gear is `${WeaponClass}_${tierKey}` (sword_copper, pick_diamond...) plus two legends: shadowbane, widow_cutlass. */
+/** Item ids. Gear is `${WeaponClass}_${tierKey}` (sword_copper, pick_diamond...) plus two legends (shadowbane, widow_cutlass) and four Extreme weapons (heatstrike, skyreach, ashura, dawnpiercer). */
 export type MaterialId = 'wood' | 'stone' | 'puffwheat' | 'soil' | 'sand' | 'snow' | 'coal' | 'copper' | 'iron' | 'obsidian' | 'diamond' | 'gel' | 'bone' | 'fiber' | 'wool' | 'shadow_dust' | 'light_shard' | 'dragon_scale' | 'coin'
-  /* 4.0, from animals */ | 'hide' | 'feather' | 'horn' | 'shell' | 'moonfluff' | 'stardust' /* from monsters */ | 'silk' | 'stinger' | 'frost_heart' | 'stone_heart' | 'wing' /* from plants and rocks */ | 'resin' | 'crystal_shard' | 'bamboo' | 'spore';
+  /* 4.0, from animals */ | 'hide' | 'feather' | 'horn' | 'shell' | 'moonfluff' | 'stardust' /* from monsters */ | 'dragon_heart' | 'drowned_pearl' | 'warden_link' | 'first_light' /* what the four lords leave, for the Extreme weapons */ | 'silk' | 'stinger' | 'frost_heart' | 'stone_heart' | 'wing' /* from plants and rocks */ | 'resin' | 'crystal_shard' | 'bamboo' | 'spore';
 export type FoodId = 'berries' | 'apple' | 'mushroom' | 'cooked_mushroom' | 'berry_pie' | 'moon_stew' | 'lumi_tea' | 'sunroot' | 'emberpepper' | 'moonmelon' | 'flatbread' | 'ember_curry' | 'sun_salad' | 'moon_tart'
   /* 4.0, raw */ | 'meat' | 'poultry' | 'egg' | 'milk' | 'honey' | 'truffle' | 'coconut' | 'mango' | 'starfruit' | 'frostberry' | 'pumpkin' | 'glowcap'
   /* cooked */ | 'steak' | 'roast_poultry' | 'omelette' | 'hunter_stew' | 'cheese' | 'honey_cake' | 'fruit_bowl' | 'gel_jelly' | 'truffle_roast' | 'glow_soup' | 'pumpkin_pie' | 'frost_sorbet' | 'crab_claws';
@@ -28,13 +28,17 @@ export type BlockItemId = 'plank' | 'stone_brick' | 'thatch' | 'glass' | 'lanter
   | 'lush_turf' | 'mud' | 'gold_turf' | 'myco_turf' | 'prism_rock' | 'ash_sand' | 'ice' | 'bamboo_wall' | 'crystal_block' | 'shroom_block' | 'shroom_stem' | 'palm_log'
   | 'beehive' | 'trough' | 'hide_rug' | 'crystal_lamp' | 'silk_net' | 'skull_post'
   | 'chair' | 'stool' | 'roundtable' | 'shelf' | 'rug' | 'flowerpot' | 'planter' | 'banner' | 'lamppost' | 'stringpost' | 'bench' | 'easel' | 'statue' | 'haystack' | 'potrack' | 'windchime';
-export type ArmorId = 'armor_leather' | 'armor_copper' | 'armor_iron' | 'armor_obsidian' | 'armor_dragon' | 'armor_fur' | 'armor_crystal' | 'armor_royal';
-export type ItemId = MaterialId | FoodId | BlockItemId | ArmorId | `core_${CoreId}` | `${WeaponClass}_${'stone' | 'copper' | 'iron' | 'obsidian' | 'diamond'}` | 'shadowbane' | 'widow_cutlass' | 'glider' | 'arrow' | 'rod' | 'whistle' | FishId | 'grilled_fish' | 'star_soup';
+/** Armour comes in sets of four pieces; what each set is stands in armor.ts. */
+export type SetId = 'leather' | 'copper' | 'fur' | 'bone' | 'iron' | 'shell' | 'obsidian' | 'spirit' | 'royal' | 'diamond' | 'dragon' | 'crystal';
+export type SlotId = 'head' | 'chest' | 'legs' | 'feet';
+export type ArmorId = `${'helm' | 'armor' | 'legs' | 'boots'}_${SetId}`;
+export type Worn = Record<SlotId, ArmorId | null>;
+export type ItemId = MaterialId | FoodId | BlockItemId | ArmorId | `core_${CoreId}` | `${WeaponClass}_${'stone' | 'copper' | 'iron' | 'obsidian' | 'diamond'}` | 'shadowbane' | 'widow_cutlass' | 'heatstrike' | 'skyreach' | 'ashura' | 'dawnpiercer' | 'glider' | 'arrow' | 'rod' | 'whistle' | FishId | 'grilled_fish' | 'star_soup';
 export interface ItemDef { id: ItemId; name: string; desc: string; kind: 'material' | 'food' | 'block' | 'armor' | 'core' | 'weapon' | 'gear'; stack: number; tier?: Tier; weapon?: WeaponClass; dmg?: number; heal?: number; def?: number; block?: number; prop?: string; core?: CoreId }
 export interface Stack { id: ItemId; n: number; core?: CoreId | null }
 export type Station = 'hand' | 'table' | 'forge' | 'campfire';
 export interface Recipe { out: ItemId; n: number; cost: Partial<Record<ItemId, number>>; at: Station }
-export interface Inventory { slots: (Stack | null)[]; sel: number; armor: ArmorId | null } // 40 slots; 0-7 are the hotbar
+export interface Inventory { slots: (Stack | null)[]; sel: number; worn: Worn; /** the helmet is on but not shown */ bare?: boolean; /** before 4.8: one whole suit */ armor?: ArmorId | null } // 40 slots; 0-7 are the hotbar
 
 /* ---------- places ---------- */
 export type StructureKind = 'beacon' | 'village' | 'camp' | 'ruin' | 'keep' | 'nest' | 'galleon' | 'greattree' | 'cavemouth'

@@ -155,9 +155,9 @@ export class PixelView {
         void main(){vec3 c=S(vU)*.227;c+=(S(vU+uD*1.385)+S(vU-uD*1.385))*.316;c+=(S(vU+uD*3.23)+S(vU-uD*3.23))*.0703;gl_FragColor=vec4(c,1.);}` });
     this.post = new THREE.ShaderMaterial({
       depthTest: false, depthWrite: false,
-      uniforms: { tC: { value: null }, tD: { value: null }, uRes: { value: this.low }, uPx: { value: 1 }, uOff: { value: new THREE.Vector2() }, uNight: uniforms.uNight, uHurt: { value: 0 }, uWarm: { value: 0 }, uFlash: { value: 0 }, uGloom: { value: 0 }, uFull: { value: new THREE.Vector2() }, tB: { value: null }, tB2: { value: null }, uGlow: { value: 1 }, uScroll: { value: new THREE.Vector2() }, uTime: uniforms.uTime, uBlood: uniforms.uBlood, uDream: { value: 0 }, uShaft: { value: 0 }, uCam: { value: new THREE.Vector3() }, uR: { value: this.right }, uU: { value: this.up }, uV: { value: this.view }, uTan: { value: new THREE.Vector2(1, 1) }, uHori: uniforms.uHori, uZen: uniforms.uZen, uOrb: uniforms.uOrb, uOrbC: uniforms.uOrbC, uEdge: uniforms.uEdge, uLow: uniforms.uLow, uCloud: uniforms.uCloud, uPlayer: uniforms.uPlayer, uFogC: uniforms.uFogC, uFog: uniforms.uFog, uFogV: uniforms.uFogV, uHeat: uniforms.uHeat, uAurora: uniforms.uAurora, uBow: uniforms.uBow, uTint: uniforms.uTint },
+      uniforms: { tC: { value: null }, tD: { value: null }, uRes: { value: this.low }, uPx: { value: 1 }, uNight: uniforms.uNight, uHurt: { value: 0 }, uWarm: { value: 0 }, uFlash: { value: 0 }, uGloom: { value: 0 }, uFull: { value: new THREE.Vector2() }, tB: { value: null }, tB2: { value: null }, uGlow: { value: 1 }, uScroll: { value: new THREE.Vector2() }, uTime: uniforms.uTime, uBlood: uniforms.uBlood, uDream: { value: 0 }, uShaft: { value: 0 }, uCam: { value: new THREE.Vector3() }, uR: { value: this.right }, uU: { value: this.up }, uV: { value: this.view }, uTan: { value: new THREE.Vector2(1, 1) }, uHori: uniforms.uHori, uZen: uniforms.uZen, uOrb: uniforms.uOrb, uOrbC: uniforms.uOrbC, uEdge: uniforms.uEdge, uLow: uniforms.uLow, uCloud: uniforms.uCloud, uPlayer: uniforms.uPlayer, uFogC: uniforms.uFogC, uFog: uniforms.uFog, uFogV: uniforms.uFogV, uHeat: uniforms.uHeat, uAurora: uniforms.uAurora, uBow: uniforms.uBow, uTint: uniforms.uTint },
       vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
-      fragmentShader: `uniform sampler2D tC,tD;uniform vec2 uRes,uOff,uFull;uniform float uPx,uNight,uHurt,uWarm,uFlash,uGloom,uGlow,uTime,uBlood,uDream,uShaft;uniform sampler2D tB,tB2;uniform vec2 uScroll,uFogV;uniform vec3 uCam,uR,uU,uV,uPlayer,uFogC,uTint;uniform vec4 uFog;uniform float uHeat,uAurora,uBow,uEdge,uCloud,uLow;uniform vec2 uTan;uniform vec3 uHori,uZen,uOrb,uOrbC;${NOISE}
+      fragmentShader: `uniform sampler2D tC,tD;uniform vec2 uRes,uFull;uniform float uPx,uNight,uHurt,uWarm,uFlash,uGloom,uGlow,uTime,uBlood,uDream,uShaft;uniform sampler2D tB,tB2;uniform vec2 uScroll,uFogV;uniform vec3 uCam,uR,uU,uV,uPlayer,uFogC,uTint;uniform vec4 uFog;uniform float uHeat,uAurora,uBow,uEdge,uCloud,uLow;uniform vec2 uTan;uniform vec3 uHori,uZen,uOrb,uOrbC;${NOISE}
         vec3 heaven(vec2 q){ // the sky under the dream: drifting nebula and two layers of stars
           vec2 a=q*.012+uTime*vec2(.012,.006);float n=vn(a)*.55+vn(a*2.3+4.)*.3+vn(a*5.1-uTime*.02)*.15;
           vec3 c=mix(vec3(.012,.008,.04),vec3(.10,.03,.20),smoothstep(.3,.62,n));c=mix(c,vec3(.05,.22,.34),smoothstep(.56,.82,n));c+=vec3(.5,.18,.32)*smoothstep(.68,.95,n)*.6;
@@ -171,7 +171,7 @@ export class PixelView {
           if(e>.015){vec2 s=floor((v.xz/(e+.12)*2.2+uTime*vec2(.02,.008))*5.);float n=vn(s*.12)*.65+vn(s*.31+7.)*.35,m=mix(.6,.36,uCloud);if(n>m){vec3 w=mix(uHori*1.4,vec3(dot(uHori,vec3(.33)))*1.1,uCloud*.5);c=mix(c,n>m+.07?w:w*.88,smoothstep(.015,.14,e)*.85);}}
           return c;}
         void main(){
-          ivec2 p=ivec2(floor(gl_FragCoord.xy/uPx+uOff+1.));
+          ivec2 p=ivec2(gl_FragCoord.xy); // drawn small, one step per big pixel; the page itself makes it large
           if(uHeat>.01){float k=vn(vec2(p)*vec2(.02,.035)+vec2(0.,-uTime*.5));p.x+=int(floor(sin(float(p.y)*.42-uTime*5.)*uHeat*smoothstep(.35,.6,k)*1.3+.5));} // hot air bends whole pixels
           vec3 c=texelFetch(tC,p,0).rgb;
           float d=D(p),l=D(p-ivec2(1,0)),r=D(p+ivec2(1,0)),u=D(p+ivec2(0,1)),b=D(p-ivec2(0,1));
@@ -192,6 +192,7 @@ export class PixelView {
               f=max(f,uFog.x*.4*smoothstep(1.2,-2.,P.y-uPlayer.y)*smoothstep(2.,6.,q)*smoothstep(.40,.62,n)*nr*1.6);
               float blow=0.;if(uFog.z>.01){if(sky)P=uCam+dir*42.;vec2 w=vec2(P.x*.93+P.z*.37,P.z*.93-P.x*.37);blow=uFog.z*smoothstep(.5,.75,vn(vec2(w.x*.11-uTime*2.6,w.y*.85+P.y*.6)))*.6;blow*=max(nr,.25);f+=blow*smoothstep(1.,6.,q)*.7;}
               f=clamp(f,0.,1.);f=floor(f*22.+bayer(vec2(p)))/22.;c=mix(c,uFogC*mix(vec3(1.),vec3(.075,.105,.19),uNight)*(1.+blow*.8+(bank-.5)*.5*(1.-nr)*smoothstep(.1,.6,uFog.x)),f);}
+            if(sky&&!hole&&uDream<.5){vec3 o=max(texelFetch(tC,p,0).rgb-vec3(.004),0.);c=c*(1.-min(1.,max(o.r,max(o.g,o.b))))+o;} // rain, sparks and petals in front of the sky were painted over by it before 4.8
             if(uAurora>.004&&!sky){float a=vn(P.xz*.07+uTime*vec2(.05,.03));c*=1.+uAurora*mix(vec3(-.1,.75,.5),vec3(.45,.1,.85),smoothstep(.35,.65,a));}}
           vec2 bu=(vec2(p)+.5)/uRes;c+=(texture2D(tB,bu).rgb*.5+texture2D(tB2,bu).rgb*.5)*uGlow;
           if(uShaft>.01){vec2 w=vec2(p)+uScroll;float s=w.x*.8+w.y*.45,r=smoothstep(.5,.8,vn(vec2(s*.022+uTime*.05,uTime*.07)))*.7+smoothstep(.55,.85,vn(vec2(s*.07-uTime*.04,3.)))*.4;float fade=smoothstep(-.1,1.,bu.y*.8+bu.x*.35);c+=vec3(1.,.72,.38)*r*fade*uShaft*.16*(.6+dot(c,vec3(.4)));}
@@ -204,7 +205,7 @@ export class PixelView {
           c=pow(clamp(c,0.,1.),vec3(1./2.2));
           c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,.94);
           c=floor(c*56.+bayer(vec2(p)))/56.;
-          vec2 v=gl_FragCoord.xy/uFull-.5;float vg=dot(v,v);
+          vec2 v=(gl_FragCoord.xy-1.)*uPx/uFull-.5;float vg=dot(v,v);
           c*=1.-vg*(.45+.35*uNight+.5*uGloom);c=mix(c,vec3(.75,.08,.12),uHurt*vg*1.6);
           gl_FragColor=vec4(c,1.);
         }`,
@@ -224,8 +225,9 @@ export class PixelView {
 
   resize() {
     const dpr = Math.min(devicePixelRatio || 1, 3), w = Math.max(1, Math.round(innerWidth * dpr)), h = Math.max(1, Math.round(innerHeight * dpr));
-    this.renderer.setPixelRatio(1); this.renderer.setSize(w, h, false);
-    this.px = Math.max(1, Math.round(Math.max(h, w * 0.5) / this.rows)); this.low.set(Math.ceil(w / this.px) + 3, Math.ceil(h / this.px) + 3);
+    this.px = Math.max(1, Math.round(Math.max(h, w * 0.5) / (this.rows * (h > w ? 1.35 : 1)))); this.low.set(Math.ceil(w / this.px) + 3, Math.ceil(h / this.px) + 3);
+    // the picture is only as large as its own big pixels; the page stretches it with hard edges, one hidden row and column beyond each side
+    this.renderer.setPixelRatio(1); this.renderer.setSize(this.low.x, this.low.y, false); { const c = this.renderer.domElement.style, k = this.px / dpr; c.inset = 'auto'; c.left = c.bottom = -k + 'px'; c.width = this.low.x * k + 'px'; c.height = this.low.y * k + 'px'; }
     this.rt?.dispose(); for (const b of this.blurs) b.dispose();
     const depth = new THREE.DepthTexture(this.low.x, this.low.y, THREE.UnsignedIntType);
     this.rt = new THREE.WebGLRenderTarget(this.low.x, this.low.y, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, type: THREE.HalfFloatType, depthTexture: depth });
@@ -234,7 +236,8 @@ export class PixelView {
     this.frame();
   }
   /** how far the camera stands from the hero for this zoom; 0 = through the hero's own eyes */
-  private want() { return this.zoom < 0.19 ? 0 : (VIEW_H * (innerWidth < innerHeight ? 0.92 : 1) * this.zoom) / 2 / LENS; }
+  private wide() { const a = innerWidth / innerHeight; return a >= 1 ? 1 : Math.min(1.6, Math.max(0.92, 10.5 / (VIEW_H * a))); } // an upright phone steps back until about ten blocks fit across
+  private want() { return this.zoom < 0.19 ? 0 : (VIEW_H * this.wide() * this.zoom) / 2 / LENS; }
   private frame() {
     const dpr = Math.min(devicePixelRatio || 1, 3), h = Math.max(1, Math.round(innerHeight * dpr)), rows = h / this.px, near = this.dist < 1.2; this.tall = (near ? 0.62 : LENS) * (this.low.y / rows);
     const c = this.camera; c.fov = (2 * Math.atan(this.tall) * 180) / Math.PI; c.aspect = this.low.x / this.low.y; c.updateProjectionMatrix(); this.post.uniforms.uTan.value.set(this.tall * c.aspect, this.tall);
@@ -256,7 +259,14 @@ export class PixelView {
   }
   /** tells the effects where the hero is on the picture, so that none of them hides them */
   spot(x: number, y: number, z: number) { const v = V.set(x, y, z).project(this.camera), L = this.low; if (this.first) HOLE.value.set(-999, -999, 1, 0); else HOLE.value.set((v.x * 0.5 + 0.5) * L.x, (v.y * 0.5 + 0.5) * L.y, (L.y * 1.1) / (2 * this.tall * this.dist), v.z * 0.5 + 0.5); }
+  /** The picture at full size, for a photo. */
+  shot(): HTMLCanvasElement {
+    const c = document.createElement('canvas'), f = this.post.uniforms.uFull.value as THREE.Vector2, x = c.getContext('2d')!; c.width = f.x; c.height = f.y; x.imageSmoothingEnabled = false;
+    x.drawImage(this.renderer.domElement, -this.px, f.y + this.px - this.low.y * this.px, this.low.x * this.px, this.low.y * this.px); return c;
+  }
+  private odd = false;
   render(scene: THREE.Scene) {
+    const sm = this.renderer.shadowMap; sm.autoUpdate = false; if ((this.odd = !this.odd)) sm.needsUpdate = true; // shadows are drawn every other frame: nobody sees it, and it is a third of the work
     this.renderer.setRenderTarget(this.rt); this.renderer.render(scene, this.camera);
     const u = this.blur.uniforms; this.post.uniforms.uGlow.value = this.glowOn ? 1 + uniforms.uVeil.value * 0.6 : 0;
     if (this.glowOn) { this.quad.material = this.blur; let from = this.rt.texture; this.blurs.forEach((b, i) => { u.t.value = from; u.uPick.value = i ? 0 : 1; const k = i > 1 ? 1.6 : 1; u.uD.value.set(i % 2 ? 0 : k / b.width, i % 2 ? k / b.height : 0); this.renderer.setRenderTarget(b); this.renderer.render(this.qs, this.qc); from = b.texture; }); this.quad.material = this.post; }

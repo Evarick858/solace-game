@@ -1,10 +1,12 @@
 // The hero, Lumi, block-shaped particles and the shared base (Unit) of everything that can be fought.
+import { SLOTS4, nothingOn } from './armor';
 import * as THREE from 'three';
 import { Builder } from './mesh';
 import { SEA, SOLID_PROP, World } from './world';
 import { heldModel, weaponClass } from './weapons';
+import { isExtreme } from './arms';
 import { DEFAULT_LOOK, buildFigure } from './figure';
-import type { ArmorId, Hit, Look, Stack, WeaponClass } from './api';
+import type { Worn, Hit, Look, Stack, WeaponClass } from './api';
 
 const c = (h: string) => new THREE.Color(h);
 export const actorMat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -48,7 +50,8 @@ export function part(boxes: Box[], mat: THREE.Material = actorMat): THREE.Mesh {
 
 /* ---------- hero poses ---------- */
 export type Tool = 'sword' | 'axe' | 'pick' | 'block';
-export type Act = 'slash0' | 'slash1' | 'spin' | 'spin2' | 'stab0' | 'stab1' | 'chop' | 'slam' | 'thrust' | 'sweep' | 'shoot' | 'pick' | 'poke' | 'eat';
+export type Act = 'slash0' | 'slash1' | 'spin' | 'spin2' | 'stab0' | 'stab1' | 'chop' | 'slam' | 'thrust' | 'sweep' | 'shoot' | 'pick' | 'poke' | 'eat'
+  /* the Extreme weapons */ | 'hsSlam' | 'hsQuake' | 'hsMolten' | 'skThrust' | 'skWhirl' | 'skCrush' | 'asRight' | 'asLeft' | 'asFury' | 'asMode' | 'dpSky';
 // rows: time, arm R x y z, tool pitch, twist, lean, arm L x z, hop, whole turns. Row by row: wind-up, blow, overshoot, settle.
 export const ACTS: Record<Act, { hit: number; k: number[][] }> = {
   slash0: { hit: 0.25, k: [[0, -0.7, -0.6, 0, 0.8, -0.2, 0, 0, 0.1, 0, 0], [0.2, -1.35, -1.9, 0, 0.9, -0.7, -0.06, 0.4, 0.3, 0, 0], [0.42, -1.5, 1.0, 0, 1.45, 0.6, 0.16, 0.6, 0.6, 0, 0], [0.62, -1.45, 1.35, 0, 1.6, 0.75, 0.12, 0.7, 0.5, 0, 0], [1, -0.7, 0.8, 0, 0.9, 0.3, 0, 0.1, 0.15, 0, 0]] },
@@ -65,6 +68,20 @@ export const ACTS: Record<Act, { hit: number; k: number[][] }> = {
   pick: { hit: 0.46, k: [[0, -1.2, 0, 0, 0.5, 0, 0, -0.6, 0, 0, 0], [0.3, -2.8, 0.1, 0, 0.35, -0.2, -0.2, -2.0, -0.2, 0.05, 0], [0.48, -0.85, -0.05, 0, 1.25, 0.2, 0.34, -0.9, -0.2, -0.07, 0], [0.62, -1.25, -0.05, 0, 1.05, 0.15, 0.22, -0.9, -0.2, -0.03, 0], [1, -0.6, 0, 0, 0.6, 0, 0, -0.2, 0.1, 0, 0]] },
   poke: { hit: 0.4, k: [[0, -0.5, 0, 0, 0.3, 0, 0, 0, 0.1, 0, 0], [0.22, -0.4, -0.3, 0, 0.3, -0.25, 0, 0, 0.1, 0, 0], [0.45, -1.4, -0.15, 0, 0.3, 0.3, 0.16, 0.3, 0.2, 0, 0], [1, -0.4, 0, 0, 0, 0, 0, 0, 0.1, 0, 0]] },
   eat: { hit: 0.72, k: [[0, -0.8, 0.2, 0, 0, 0, 0, 0, 0.1, 0, 0], [0.2, -2.0, 0.75, 0, -0.4, 0.1, -0.05, 0, 0.1, 0, 0], [0.35, -2.15, 0.8, 0, -0.4, 0.1, 0.08, 0, 0.1, 0, 0], [0.5, -2.0, 0.75, 0, -0.4, 0.1, -0.03, 0, 0.1, 0, 0], [0.65, -2.15, 0.8, 0, -0.4, 0.1, 0.08, 0, 0.1, 0, 0], [0.8, -2.0, 0.7, 0, -0.4, 0, -0.08, -0.3, 0.4, 0.05, 0], [1, -0.4, 0, 0, 0, 0, 0, 0, 0.1, 0, 0]] },
+  // Heatstrike: everything the hero has goes into it. The molten one is a leap
+  hsSlam: { hit: 0.52, k: [[0, -0.9, 0.7, 0, 0.9, 0.35, 0, -0.9, 0, 0, 0], [0.18, -1.9, 1.1, 0, 0.4, 0.6, -0.12, -1.9, -0.3, -0.14, 0], [0.4, -3.25, 0.15, 0, 0.15, 0, -0.36, -3.1, -0.3, 0.45, 0], [0.52, -0.55, -0.05, 0, 1.35, 0.1, 0.62, -0.65, -0.3, -0.2, 0], [0.74, -0.6, -0.05, 0, 1.3, 0.1, 0.52, -0.7, -0.3, -0.15, 0], [1, -0.7, 0.2, 0, 0.9, 0.1, 0.05, -0.5, 0, 0, 0]] },
+  hsQuake: { hit: 0.55, k: [[0, -1.2, 1.2, 0, 1.4, 0.4, 0.1, -1.1, 0.2, -0.1, 0], [0.3, -1.6, 0.6, 0, 1.5, 0.2, 0.05, -1.4, 0.4, 0.1, 0.7], [0.44, -3.25, 0.1, 0, 0.15, 0, -0.4, -3.1, -0.3, 0.8, 1], [0.55, -0.5, -0.05, 0, 1.4, 0, 0.7, -0.6, -0.3, -0.24, 1], [0.8, -0.55, -0.05, 0, 1.35, 0, 0.6, -0.65, -0.3, -0.2, 1], [1, -0.8, 0, 0, 0.9, 0, 0.05, -0.5, 0, 0, 1]] },
+  hsMolten: { hit: 0.6, k: [[0, -0.9, 0.5, 0, 1.2, 0.3, 0.2, -0.9, 0, -0.1, 0], [0.24, -0.4, 0.9, 0, 1.7, 0.5, 0.5, -0.4, 0.2, -0.34, 0], [0.38, -3.0, 0.1, 0, 0.3, 0, -0.3, -2.9, -0.3, 1.7, 0], [0.5, -3.3, 0.1, 0, 0.05, 0, -0.5, -3.2, -0.3, 2.3, 0], [0.6, -0.5, 0, 0, 1.4, 0, 0.8, -0.6, -0.3, -0.35, 0], [0.86, -0.5, 0, 0, 1.4, 0, 0.7, -0.6, -0.3, -0.3, 0], [1, -0.8, 0, 0, 0.9, 0, 0.05, -0.5, 0, 0, 0]] },
+  // Skyreach is drawn apart from the hand: these only say what the arms do
+  skThrust: { hit: 0.3, k: [[0, -1, 0.6, 0, 1.5, -0.4, 0, -1.2, -0.2, 0, 0], [0.26, -0.6, 0.9, 0, 1.6, -0.9, -0.12, -1.5, -0.3, -0.12, 0], [0.38, -1.6, -0.6, 0, 1.6, 0.7, 0.36, -1.5, -0.35, -0.05, 0], [0.7, -1.55, -0.6, 0, 1.55, 0.6, 0.3, -1.45, -0.35, -0.05, 0], [1, -1, 0, 0, 1.4, 0, 0, -1, 0, 0, 0]] },
+  skWhirl: { hit: 0.14, k: [[0, -1.4, 0.6, 0, 1.5, -0.4, 0.05, -1.3, 0.3, -0.1, 0], [0.12, -1.55, 0.3, 0, 1.55, -0.3, 0.1, -1.3, 0.8, 0.1, 0], [0.86, -1.55, -0.3, 0, 1.55, 0.2, 0.05, -1.3, 1.3, 0.3, 2], [1, -1, 0, 0, 1.4, 0, 0, -1, 0, 0, 2]] },
+  skCrush: { hit: 0.66, k: [[0, -1.4, 0, 0, 1, 0, 0.1, -1.4, -0.2, -0.16, 0], [0.18, -2.9, 0.1, 0, 0.2, 0, -0.2, -2.9, -0.25, 0.1, 0], [0.52, -3.2, 0.1, 0, 0, 0, -0.3, -3.15, -0.25, 0.3, 0], [0.66, -0.9, 0, 0, 1.2, 0, 0.6, -0.9, -0.3, -0.2, 0], [0.86, -0.95, 0, 0, 1.2, 0, 0.5, -0.95, -0.3, -0.16, 0], [1, -1, 0, 0, 1.4, 0, 0, -1, 0, 0, 0]] },
+  // Ashura: one arm throws its chain wide while the other winds up
+  asRight: { hit: 0.2, k: [[0, -1.2, -1.2, 0, 1.2, -0.6, 0.1, 0.4, 0.3, 0, 0], [0.16, -1.9, -2.0, 0, 1.2, -1.0, -0.05, 0.9, 0.3, 0.08, 0], [0.62, -1.3, 1.1, 0, 1.5, 0.8, 0.28, 1.0, 0.7, -0.1, 0], [1, -0.9, 0.6, 0, 1.2, 0.4, 0.1, 0.7, 0.5, 0, 0]] },
+  asLeft: { hit: 0.2, k: [[0, 0.3, -0.4, 0, 1.2, 0.6, 0.1, -1.2, 0.8, 0, 0], [0.16, 0.8, -0.5, 0, 1.2, 1.0, -0.05, -2.0, 1.4, 0.08, 0], [0.62, 0.9, -0.5, 0, 1.3, -0.8, 0.28, -1.4, -0.7, -0.1, 0], [1, 0.5, -0.4, 0, 1.2, -0.4, 0.1, -1.0, -0.3, 0, 0]] },
+  asFury: { hit: 0.16, k: [[0, -2.4, -0.4, 0, 0.6, -0.3, -0.2, -2.4, 0.4, 0, 0], [0.09, -3.1, -0.3, 0, 0.4, 0, -0.35, -3.1, 0.3, 0.5, 0], [0.18, -0.8, -0.5, 0, 1.3, 0.3, 0.4, -0.8, 0.5, 0.05, 0.12], [0.27, -3.1, -0.3, 0, 0.4, 0, -0.3, -3.1, 0.3, 0.5, 0.25], [0.36, -0.8, -0.5, 0, 1.3, -0.3, 0.4, -0.8, 0.5, 0.05, 0.37], [0.45, -3.1, -0.3, 0, 0.4, 0, -0.3, -3.1, 0.3, 0.5, 0.5], [0.54, -0.8, -0.5, 0, 1.3, 0.3, 0.4, -0.8, 0.5, 0.05, 0.62], [0.63, -3.1, -0.3, 0, 0.4, 0, -0.3, -3.1, 0.3, 0.7, 0.8], [0.74, -0.7, -0.7, 0, 1.4, 0, 0.65, -0.7, 0.7, -0.24, 1], [0.86, -0.7, -0.7, 0, 1.4, 0, 0.5, -0.7, 0.7, -0.2, 1], [1, -0.7, -0.3, 0, 1, 0, 0.1, -0.7, 0.3, 0, 1]] },
+  asMode: { hit: 0.1, k: [[0, -0.6, 0.8, 0, 1, 0, 0.4, -0.6, -0.4, -0.2, 0], [0.1, -0.5, 1.0, 0, 1, 0, 0.6, -0.5, -0.5, -0.34, 0], [0.16, -1.9, -1.1, 0, 0.9, 0, -0.34, -1.9, 1.1, 0.5, 0], [0.4, -1.75, -1.2, 0, 0.9, 0.25, -0.24, -1.75, 1.2, 0.62, 0], [0.62, -1.95, -1.1, 0, 0.9, -0.25, -0.3, -1.95, 1.1, 0.5, 0], [0.82, -2.6, -0.2, 0, 0.4, 0, -0.3, -2.6, 0.2, 0.7, 0], [0.88, -0.7, -0.9, 0, 1.4, 0, 0.6, -0.7, 0.9, -0.28, 0], [1, -0.7, -0.3, 0, 1, 0, 0.1, -0.7, 0.3, 0, 0]] },
+  dpSky: { hit: 0.5, k: [[0, -1.6, 0.6, 0, 0, -0.5, -0.05, -1.3, -0.3, 0, 0], [0.3, -2.75, 0.25, 0, 0, -0.25, -0.38, -2.4, -0.3, -0.12, 0], [0.5, -2.85, 0.2, 0, 0, -0.2, -0.42, -1.9, -0.2, -0.16, 0], [0.56, -2.95, 0.1, 0, 0.1, 0, -0.3, -0.6, 0.9, 0.16, 0], [0.8, -2.7, 0.1, 0, 0, 0, -0.2, -0.3, 0.6, 0, 0], [1, -0.7, 0, 0, 0, 0, 0, 0, 0.1, 0, 0]] },
 };
 const CHARGE: Record<WeaponClass, number[]> = { // the pose held while an attack charges
   sword: [0, -1.2, -2.1, 0, 1.1, -0.85, 0.24, 0.5, 0.5, -0.12, 0], dagger: [0, 0.5, -0.7, 0, 1.9, -0.7, 0.4, -0.9, 0.3, -0.2, 0], axe: [0, -2.9, 0.1, 0, 0.35, -0.1, -0.28, -2.8, -0.2, -0.08, 0],
@@ -82,11 +99,12 @@ export class Hero {
   private helds = new Map<string, THREE.Mesh>(); private heldNow: THREE.Mesh | null = null; private string: THREE.Line; private nock: THREE.Mesh;
   readonly mat = bodyMat();
   pos = new THREE.Vector3(); vy = 0; yaw = 0; visY = 0; grounded = true; swimming = false; walk = 0; speed = 0; /** 0..1 progress of the current action, 1 = free */ swing = 1; inv = 0; push = new THREE.Vector3();
-  /** what is in the hand */ stack: Stack | null = null; cls: WeaponClass | null = null; armor: ArmorId | null = null;
+  /** what is in the hand */ stack: Stack | null = null; cls: WeaponClass | null = null; /** armour, piece by piece */ worn: Worn = nothingOn(); /** helmet on, but not shown */ bare = false;
   /** 0..1 held charge (bow: how far it is drawn) */ charge = 0; /** seconds left of a dash roll */ rolling = 0; private rollLen = 0.3; private rollInv = false;
   /** height of the saddle above the feet, 0 = on foot (set by Mount), its bounce and how far the rider leans forward */ riding = 0; rideBob = 0; rideLean = 0; /** on a chair or bench */ seated = false;
   /** rod pose, set by Fishing: 0 none, 1 wind-up, 2 waiting, 3 a fish pulls, 4 the big pull. The hero faces fishYaw meanwhile. */ fishing: 0 | 1 | 2 | 3 | 4 = 0; fishYaw = 0;
   /** an enemy attack passed through a roll: set by HeroCombat */ onDodge: (() => void) | null = null;
+  /* Extreme weapons (extreme.ts): */ /** the weapon is drawn elsewhere for a moment, right hand and left */ hideHeld = false; hideOff = false; /** x size of what is held */ grow = 1; private grown = 1; private handL = new THREE.Group(); private offs = new Map<string, THREE.Mesh>(); private offNow: THREE.Mesh | null = null; private heldSize = 1; /** their own skin, so that it can glow without touching other things: uTint */ readonly hotMat = bodyMat();
   private act: Act = 'slash0'; private dur = 0.3; private cur = new Float32Array(P); private tgt = new Float32Array(P); private flinch = 0; private wasInv = 0; private cheerT = 0; private lying = false; private lieK = 0; private sq = 0; private air = false; private fall = 0; private idle = 0; private fidget = 0; private blink = 2;
 
   /** how this hero looks; change it with setLook() */ look: Look = { ...DEFAULT_LOOK };
@@ -98,7 +116,7 @@ export class Hero {
     this.wingL.scale.setScalar(1.45); this.wingR.scale.setScalar(1.45);
     for (const a of [this.armL, this.armR]) a.rotation.order = 'YXZ'; // raise first, then swing around the body
     this.armL.position.set(0.275, 0.35, 0); this.armR.position.set(-0.275, 0.35, 0); this.legL.position.set(0.12, HIP, 0); this.legR.position.set(-0.12, HIP, 0); this.head.position.y = NECK; this.scarf.position.set(0.02, 0.42, -0.18); this.cape.position.set(0, 0.37, -0.2); this.wingL.position.set(0.05, 0.2, -0.22); this.wingR.position.set(-0.05, 0.2, -0.22);
-    this.hand.position.set(0, -0.37, 0.04); this.armR.add(this.hand);
+    this.hand.position.set(0, -0.37, 0.04); this.armR.add(this.hand); this.handL.position.set(0, -0.37, 0.04); this.armL.add(this.handL);
     this.string = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)), new THREE.LineBasicMaterial({ color: '#fff6e0' })); this.string.frustumCulled = false;
     this.nock = new THREE.Mesh(boxGeo([[-0.025, -0.9, -0.025, 0.05, 0.9, 0.05, '#b98150'], [-0.05, -1.0, -0.05, 0.1, 0.13, 0.1, '#f4f8ff'], [-0.06, -0.12, -0.015, 0.12, 0.14, 0.03, '#ff8a78']]), itemMat); this.string.visible = this.nock.visible = false; this.hand.add(this.string, this.nock);
     this.upper.position.y = HIP; this.upper.add(this.torso, this.head, this.armL, this.armR, this.scarf, this.cape, this.wingL, this.wingR);
@@ -107,9 +125,9 @@ export class Hero {
   /** Change the whole appearance. Cheap enough for every tap in the editor. */
   setLook(look: Look) { this.look = { ...look }; this.dress(); }
   /** Free everything that belongs to this hero alone. */
-  dispose() { for (const m of this.skins) m.geometry.dispose(); this.mat.dispose(); this.string.geometry.dispose(); }
+  dispose() { for (const m of this.skins) m.geometry.dispose(); this.mat.dispose(); this.hotMat.dispose(); this.string.geometry.dispose(); }
   private dress() {
-    const f = buildFigure(this.look, this.armor), parts = [f.torso, f.head, f.lids, f.armL, f.armR, f.leg, f.leg, f.scarf, f.cape, f.wingL, f.wingR], old = new Set(this.skins.map(m => m.geometry)); for (const g of old) g.dispose();
+    const f = buildFigure(this.look, this.worn, this.bare), parts = [f.torso, f.head, f.lids, f.armL, f.armR, f.leg, f.leg, f.scarf, f.cape, f.wingL, f.wingR], old = new Set(this.skins.map(m => m.geometry)); for (const g of old) g.dispose();
     this.skins.forEach((m, i) => { const g = parts[i]; if (g) { m.geometry = g; const q = m.children[0] as THREE.Mesh | undefined; if (q) q.geometry = g; } if (m !== this.lids) m.visible = !!g; });
   }
   /** A mesh with its see-through twin. */
@@ -121,14 +139,17 @@ export class Hero {
 
   equip(s: Stack | null) {
     if (s && this.stack && s.id === this.stack.id && (s.core || null) === (this.stack.core || null)) { this.stack = s; return; }
-    this.stack = s; this.cls = s ? weaponClass(s.id) : null; if (this.heldNow) this.heldNow.visible = false; this.heldNow = null; this.charge = 0;
+    this.stack = s; this.cls = s ? weaponClass(s.id) : null; if (this.heldNow) this.heldNow.visible = false; this.heldNow = null; if (this.offNow) this.offNow.visible = false; this.offNow = null; this.hideHeld = this.hideOff = false; this.grow = this.grown = 1; this.charge = 0;
     if (!s) return;
     const key = s.id + (s.core || ''); let m = this.helds.get(key);
-    if (!m) { const src = heldModel(s) as THREE.Mesh; m = this.solid(src.geometry, itemMat, false); m.scale.copy(src.scale); this.helds.set(key, m); this.hand.add(m); }
-    m.visible = true; this.heldNow = m; this.sq = Math.max(this.sq, 0.25);
+    if (!m) { const src = heldModel(s) as THREE.Mesh; m = this.solid(src.geometry, isExtreme(s.id) ? this.hotMat : itemMat, false); m.scale.copy(src.scale); this.helds.set(key, m); this.hand.add(m); }
+    m.visible = true; this.heldNow = m; this.heldSize = (heldModel(s) as THREE.Mesh).scale.x; m.scale.setScalar(this.heldSize);
+    if (s.id === 'ashura') { let o = this.offs.get(key); if (!o) { o = this.solid(m.geometry, this.hotMat, false); this.offs.set(key, o); this.handL.add(o); } o.scale.setScalar(this.heldSize); o.visible = true; this.offNow = o; }
+    this.sq = Math.max(this.sq, 0.25);
   }
-  setArmor(id: ArmorId | null) {
-    if (id === this.armor) return; this.armor = id; this.dress();
+  /** Compared piece by piece, so calling it often costs nothing and it can never miss a change. */
+  setArmor(w: Worn, bare = false) {
+    if (bare === this.bare && SLOTS4.every(s => w[s] === this.worn[s])) return; this.worn = { ...w }; this.bare = bare; this.dress();
   }
   /** Start an action; `swing` runs 0..1 over `secs`. */
   play(a: Act, secs: number) { this.act = a; this.dur = secs; this.swing = 0; this.cheerT = 0; this.idle = 0; }
@@ -140,6 +161,9 @@ export class Hero {
   lie(on: boolean) { this.lying = on; if (on) this.lieK = 1; }
   /** World position of the weapon's business end. */
   tip(out: THREE.Vector3, along = 0.9) { out.set(0, this.cls === 'bow' ? -0.2 : 0, this.cls === 'bow' ? 0 : along); return this.hand.localToWorld(out); }
+
+  /** The same for the left hand. */
+  tipL(out: THREE.Vector3, along = 0.9) { return this.handL.localToWorld(out.set(0, 0, along)); }
 
   /** World position of the end of a held fishing rod. */
   rodTip(out: THREE.Vector3) { return this.hand.localToWorld(out.set(0, 0, 1.52)); }
@@ -193,8 +217,8 @@ export class Hero {
     const bob = Math.abs(Math.cos(this.walk)) * 0.06 * k, sq = this.sq, str = air ? Math.min(0.12, Math.abs(this.vy) * 0.012) : 0, cr = Math.min(0, C[8]); this.squash.position.y = Math.max(0, bob + C[8]); this.body.position.y = this.seated ? 0.06 : ride ? this.riding + this.rideBob : 0; this.squash.scale.set(1 + sq * 0.24 - cr * 0.5 - str * 0.6, 1 - sq * 0.28 + cr * 0.8 + str, 1 + sq * 0.24 - cr * 0.5 - str * 0.6);
     this.blink -= dt; if (this.blink < 0) this.blink = 1.6 + Math.random() * 3; this.lids.visible = this.lieK > 0.45 || this.blink < 0.11 || this.flinch > 0.3 || (this.act === 'eat' && this.swing > 0.6 && this.swing < 1);
     const wind = ride ? Math.min(1.35, this.speed / 5.5) : k; this.scarf.rotation.x = -0.75 + wind * 0.6 + Math.sin(t * (ride ? 14 : 9)) * 0.1 * wind + Math.sin(t * 2) * 0.05; this.cape.rotation.x = 0.1 + wind * 0.62 + Math.sin(t * 8) * 0.07 * wind + Math.sin(t * 1.8) * 0.04 + (air ? Math.max(0, -this.vy * 0.05) : 0) + tuck; { const f = 0.25 + Math.sin(t * (air ? 26 : 2.6)) * (air ? 0.5 : 0.16) + wind * 0.3; this.wingL.rotation.y = f; this.wingR.rotation.y = -f; }
-    if (this.heldNow) this.heldNow.visible = !this.swimming && this.lieK < 0.5;
-    const bow = this.cls === 'bow' && !this.swimming && this.lieK < 0.5; this.string.visible = bow; this.nock.visible = bow && this.charge > 0;
+    const shown = !this.swimming && this.lieK < 0.5; if (this.heldNow) { this.heldNow.visible = shown && !this.hideHeld; if (this.grown !== this.grow) { this.grown += (this.grow - this.grown) * Math.min(1, dt * 22); if (Math.abs(this.grown - this.grow) < 0.004) this.grown = this.grow; this.heldNow.scale.setScalar(this.heldSize * this.grown); } } if (this.offNow) { this.offNow.visible = shown && !this.hideOff; this.handL.rotation.x = C[3]; }
+    const bow = this.cls === 'bow' && !this.swimming && this.lieK < 0.5; this.string.visible = bow; this.nock.visible = bow && this.charge > 0 && this.stack?.id !== 'dawnpiercer'; // that one nocks light
     if (bow) { const p = this.string.geometry.attributes.position as THREE.BufferAttribute, pull = 0.16 + this.charge * 0.42; p.setXYZ(0, 0, 0.16, 0.72); p.setXYZ(1, 0, pull, 0); p.setXYZ(2, 0, 0.16, -0.72); p.needsUpdate = true; this.nock.position.y = pull; }
     this.root.visible = this.inv <= 0 || this.inv > 1.2 || this.rollInv || Math.floor(this.inv * 14) % 2 === 0;
   }

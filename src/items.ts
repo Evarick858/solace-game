@@ -1,7 +1,8 @@
 // Every item, every recipe, and the rules for moving stacks around. No DOM and no three.js in here.
 import { B } from './world';
 import { CORE_COLOR, TIER_KEY } from './api';
-import type { ArmorId, CoreId, Inventory, ItemDef, ItemId, Recipe, Stack, Station, Tier, WeaponClass } from './api';
+import { SETS, SET_IDS, SLOTS4, nothingOn, pieceDef, pieceId } from './armor';
+import type { CoreId, Inventory, ItemDef, ItemId, Recipe, SetId, Stack, Station, Tier, WeaponClass } from './api';
 
 export const SLOTS = 40, HOTBAR = 8;
 export const CLASSES: WeaponClass[] = ['sword', 'dagger', 'axe', 'spear', 'bow', 'pick'];
@@ -29,6 +30,10 @@ def('wool', 'Wool', 'material', 'Freely given. Mostly.');
 def('shadow_dust', 'Shadow dust', 'material', 'What the Dark leaves when it runs.');
 def('light_shard', 'Light shard', 'material', 'Hums softly. Lumi hums back.');
 def('dragon_scale', 'Dragon scale', 'material', 'Still hot. Still a little angry.');
+def('warden_link', 'Warden\'s link', 'material', 'One link of a very long chain. It pulls, gently. For Ashura.');
+def('drowned_pearl', 'Drowned pearl', 'material', 'Hold it to your ear. No, do not. For Skyreach.');
+def('dragon_heart', 'Dragon\'s heart', 'material', 'It has not been told. For Heatstrike.');
+def('first_light', 'First light', 'material', 'What was left when the Dark let go. For Dawnpiercer.');
 def('coin', 'Coin', 'material', 'Old kings on one side, a goose on the other.', { stack: 999 });
 
 /* ---------- food: heal is counted in half hearts ---------- */
@@ -119,9 +124,6 @@ def('frost_sorbet', 'Frostberry sorbet', 'food', 'Cold as a good idea.', { heal:
 def('crab_claws', 'Buttered claws', 'food', 'Mind the pinch.', { heal: 7, stack: 20 });
 def('seed_pumpkin', 'Pumpkin seeds', 'block', 'Plant them before autumn thinks of it.', { prop: 'sprout' });
 def('seed_frostberry', 'Frostberry seeds', 'block', 'The only seeds that like the cold.', { prop: 'sprout' });
-def('armor_fur', 'Fur coat and hood', 'armor', 'Warm enough to argue with a blizzard.', { tier: 2, def: 0.24, stack: 1 });
-def('armor_royal', 'Dawnguard plate', 'armor', 'Made for a brother. Worn by whoever is stubborn enough.', { tier: 4, def: 0.46, stack: 1 });
-def('armor_crystal', 'Crystal plate', 'armor', 'Chimes softly when you are in trouble.', { tier: 5, def: 0.56, stack: 1 });
 /* 3.0: more to build with */
 const wallOf = (id: ItemId, name: string, desc: string, key = id as string) => def(id, name, 'block', desc, { block: blk(key) });
 wallOf('plaster_cream', 'Cream plaster', 'Smooth as a promise. Drier, too.'); wallOf('plaster_rose', 'Rose plaster', 'For walls that have just had good news.'); wallOf('plaster_sage', 'Sage plaster', 'Calm. The wall will not raise its voice.'); wallOf('plaster_sky', 'Sky plaster', 'A nice day, applied with a trowel.');
@@ -137,12 +139,8 @@ made('beehive', 'Beehive', 'Rent is paid in honey.'); made('trough', 'Feeding tr
 made('chair', 'Chair', 'Sit. The world can wait.'); made('stool', 'Stool', 'A chair without opinions.'); made('roundtable', 'Round table', 'No head, so nobody can sit at it.'); made('shelf', 'Bookshelf', 'Nineteen books and one empty gap. Somebody knows.'); made('rug', 'Rug', 'It really ties the clearing together.'); made('flowerpot', 'Flower pot', 'A meadow on a short leash.', 99); made('planter', 'Planter', 'Vegetables, sharing a room.'); made('banner', 'Banner', 'Says something grand. Nobody can read it.');
 made('lamppost', 'Lamp post', 'Leans in, to hear you better.'); made('stringpost', 'String-lantern post', 'Put another within seven steps and a string of lights finds its way across.', 99); made('bench', 'Garden bench', 'Built for two and a long silence.'); made('easel', 'Painting stand', 'The mountain is finished. The sky keeps moving.'); made('statue', 'Keeper statue', 'Has held that light for ninety years. Never complains.'); made('haystack', 'Haystack', 'Contains no needles. Go on, look.'); made('potrack', 'Pot rack', 'Clanks reassuringly.'); made('windchime', 'Wind chime', 'The wind\'s only instrument. It practises at night.');
 
-/* ---------- armour: def is the share of damage it removes ---------- */
-def('armor_leather', 'Padded coat', 'armor', 'Wool inside, courage outside.', { def: 0.12, stack: 1, tier: 1 });
-def('armor_copper', 'Copper mail', 'armor', 'Jingles when you are being sneaky.', { def: 0.2, stack: 1, tier: 2 });
-def('armor_iron', 'Iron plate', 'armor', 'Plain, solid, dependable.', { def: 0.3, stack: 1, tier: 3 });
-def('armor_obsidian', 'Obsidian plate', 'armor', 'The Dark mistakes you for a friend.', { def: 0.4, stack: 1, tier: 4 });
-def('armor_dragon', 'Dragonscale', 'armor', 'Warm all winter. Worn by one person, ever.', { def: 0.5, stack: 1, tier: 5 });
+/* ---------- armour: four pieces to a set, see armor.ts. def is the share of damage a piece removes ---------- */
+for (const set of SET_IDS) SLOTS4.forEach((slot, i) => { const q = SETS[set]; def(pieceId(set, slot), q.names[i], 'armor', q.desc[i], { def: pieceDef(set, slot), stack: 1, tier: q.tier }); });
 
 /* ---------- cores ---------- */
 const coreText: Record<CoreId, [string, string]> = {
@@ -168,8 +166,12 @@ for (const w of CLASSES) for (let t = 1; t <= 5; t++) {
   const name = w === 'bow' && t === 1 ? 'Twig bow' : `${cap(k)} ${CLASS_NAME[w]}`;
   def(`${w}_${k}`, name, 'weapon', gearText[w][t - 1], { stack: 1, tier: t as Tier, weapon: w, dmg: Math.round(2.7 * 1.45 ** (t - 2) * CLASS_MULT[w] * 10) / 10 });
 }
-def('shadowbane', 'Shadowbane', 'weapon', 'The first dawn, hammered flat.', { stack: 1, tier: 5, weapon: 'sword', dmg: 7.7 });
-def('widow_cutlass', 'Widow\'s cutlass', 'weapon', 'Salt never dries on this blade.', { stack: 1, tier: 5, weapon: 'sword', dmg: 9.2 });
+def('shadowbane', 'Shadowbane', 'weapon', 'Black as the door it guarded. It hums when you roll.', { stack: 1, tier: 5, weapon: 'sword', dmg: 8.8 });
+def('widow_cutlass', 'Widow\'s cutlass', 'weapon', 'Salt never dries on this blade.', { stack: 1, tier: 5, weapon: 'sword', dmg: 10 });
+def('heatstrike', 'Heatstrike', 'weapon', 'The dragon\'s heart still beats in it. Every blow makes it angrier.', { stack: 1, tier: 6, weapon: 'axe', dmg: 15 });
+def('skyreach', 'Skyreach', 'weapon', 'A staff as long as it needs to be, and colder than that.', { stack: 1, tier: 6, weapon: 'spear', dmg: 11 });
+def('ashura', 'Ashura', 'weapon', 'Two blades, one chain, no patience.', { stack: 1, tier: 6, weapon: 'dagger', dmg: 8 });
+def('dawnpiercer', 'Dawnpiercer', 'weapon', 'It needs no arrows. It has the morning.', { stack: 1, tier: 6, weapon: 'bow', dmg: 12 });
 def('arrow', 'Arrow', 'gear', 'Goes away. Sometimes comes back.');
 def('glider', 'Glider', 'gear', 'Jump, hold on, think happy thoughts.', { stack: 1 });
 def('rod', 'Fishing rod', 'gear', 'A stick with patience tied to the end.', { stack: 1 });
@@ -186,13 +188,16 @@ const gear = (at: Station, tier: 'stone' | 'copper' | 'iron' | 'obsidian' | 'dia
   (['pick', 'axe', 'sword', 'spear', 'dagger', 'bow'] as WeaponClass[]).map(w =>
     r(at, `${w}_${tier}`, 1, { ...(w === 'bow' && tier === 'stone' ? {} : { [tier]: METAL[w] + more }), wood: HAFT[w], ...(w === 'bow' ? { fiber: 3 } : {}), ...extra }));
 
+/** Four recipes a set, sometimes with a second way to make them. */
+const suit = (set: SetId): Recipe[] => { const q = SETS[set]; return q.at ? [q.cost, q.or].flatMap(c => (c ? SLOTS4.map((slot, i) => r(q.at!, pieceId(set, slot), 1, Object.fromEntries(Object.entries(c).filter(([, n]) => n![i]).map(([k, n]) => [k, n![i]])))) : [])) : []; };
+
 export const RECIPES: Recipe[] = [
   r('hand', 'plank', 2, { wood: 1 }), r('hand', 'torch', 2, { wood: 1, fiber: 1 }), r('hand', 'table', 1, { wood: 4 }), r('hand', 'campfire', 1, { wood: 3, stone: 2 }),
   ...gear('hand', 'stone', {}), r('hand', 'thatch', 2, { fiber: 3 }), r('hand', 'rod', 1, { wood: 3, fiber: 4 }),
 
   r('table', 'light_shard', 1, { shadow_dust: 4 }), ...gear('table', 'copper', {}), r('table', 'arrow', 6, { wood: 1, stone: 1 }), r('table', 'forge', 1, { stone: 12, copper: 3, coal: 2 }), r('table', 'chest', 1, { plank: 6 }), r('table', 'bed', 1, { wool: 3, plank: 4 }),
   r('table', 'fence', 3, { plank: 2 }), r('table', 'stone_brick', 2, { stone: 2 }), r('table', 'lantern', 1, { copper: 1, coal: 1, gel: 1 }),
-  r('table', 'armor_leather', 1, { wool: 4, fiber: 6 }), r('table', 'glider', 1, { wool: 5, wood: 6, fiber: 6 }), r('table', 'whistle', 1, { bone: 2, wool: 2, light_shard: 1 }),
+  r('table', 'glider', 1, { wool: 5, wood: 6, fiber: 6 }), r('table', 'whistle', 1, { bone: 2, wool: 2, light_shard: 1 }),
 
   r('hand', 'turf', 1, { soil: 1, fiber: 1 }), r('hand', 'hedge', 2, { fiber: 4, wood: 1 }), r('hand', 'path', 2, { soil: 2, stone: 1 }), r('hand', 'haystack', 1, { fiber: 8 }),
   r('table', 'plaster_cream', 4, { sand: 2, soil: 1, fiber: 1 }), r('table', 'plaster_rose', 4, { sand: 2, soil: 1, berries: 1 }), r('table', 'plaster_sage', 4, { sand: 2, soil: 1, fiber: 2 }), r('table', 'plaster_sky', 4, { sand: 2, soil: 1, gel: 1 }),
@@ -203,13 +208,16 @@ export const RECIPES: Recipe[] = [
   r('forge', 'marble', 2, { stone: 4, sand: 1 }), r('forge', 'amber_lamp', 1, { glass: 1, coal: 1, gel: 1 }), r('forge', 'stained_glass', 4, { glass: 4, copper: 1, berries: 1 }), r('forge', 'flowerpot', 2, { soil: 2, fiber: 1 }), r('forge', 'potrack', 1, { copper: 2, wood: 2 }),
 
   ...gear('forge', 'iron', { coal: 1 }), ...gear('forge', 'obsidian', { iron: 1, shadow_dust: 2 }), ...gear('forge', 'diamond', { iron: 2, light_shard: 1 }),
-  r('forge', 'armor_copper', 1, { copper: 8, wool: 2, coal: 1 }), r('forge', 'armor_iron', 1, { iron: 8, wool: 3, coal: 2 }), r('forge', 'armor_obsidian', 1, { obsidian: 8, iron: 3, shadow_dust: 4 }),
-  r('forge', 'armor_dragon', 1, { dragon_scale: 6, diamond: 3, wool: 4 }), r('forge', 'glass', 4, { sand: 4, coal: 1 }),
+  r('forge', 'glass', 4, { sand: 4, coal: 1 }),
+  ...SET_IDS.flatMap(suit),
+  // Extreme weapons: each needs what one of the four lords leaves behind
+  r('forge', 'ashura', 1, { warden_link: 1, obsidian: 10, diamond: 3, iron: 8, shadow_dust: 10 }), r('forge', 'skyreach', 1, { drowned_pearl: 1, core_frost: 1, diamond: 3, iron: 12 }),
+  r('forge', 'heatstrike', 1, { dragon_heart: 1, core_ember: 1, obsidian: 10, iron: 10, coal: 12 }), r('forge', 'dawnpiercer', 1, { first_light: 1, diamond: 5, light_shard: 6, fiber: 8 }),
   r('forge', 'core_ember', 1, { light_shard: 1, coal: 8, gel: 3 }), r('forge', 'core_frost', 1, { light_shard: 1, snow: 12, diamond: 1 }),
   r('forge', 'core_storm', 1, { light_shard: 1, copper: 8, iron: 4 }), r('forge', 'core_soul', 1, { light_shard: 2, bone: 6, shadow_dust: 6 }),
 
   r('campfire', 'steak', 1, { meat: 1 }), r('campfire', 'roast_poultry', 1, { poultry: 1 }), r('campfire', 'omelette', 1, { egg: 2 }), r('campfire', 'hunter_stew', 1, { meat: 2, sunroot: 1, mushroom: 2 }), r('campfire', 'cheese', 1, { milk: 2 }), r('campfire', 'honey_cake', 1, { honey: 2, puffwheat: 3, egg: 1 }), r('hand', 'fruit_bowl', 1, { mango: 1, coconut: 1, berries: 2 }), r('campfire', 'gel_jelly', 1, { gel: 2, berries: 2 }), r('campfire', 'truffle_roast', 1, { meat: 2, truffle: 1, honey: 1 }), r('campfire', 'glow_soup', 1, { glowcap: 3, milk: 1 }), r('campfire', 'pumpkin_pie', 1, { pumpkin: 1, puffwheat: 2, egg: 1 }), r('campfire', 'frost_sorbet', 1, { frostberry: 3, snow: 2, honey: 1 }),
-  r('hand', 'seed_pumpkin', 2, { pumpkin: 1 }), r('hand', 'seed_frostberry', 1, { frostberry: 2 }), r('hand', 'arrow', 8, { feather: 2, wood: 1, stone: 1 }), r('table', 'arrow', 10, { stinger: 1, feather: 1, wood: 1 }), r('table', 'armor_leather', 1, { hide: 6, fiber: 4 }), r('table', 'armor_fur', 1, { hide: 10, wool: 6, horn: 1 }), r('forge', 'armor_crystal', 1, { crystal_shard: 12, diamond: 3, silk: 6, frost_heart: 1 }), r('table', 'glider', 1, { wing: 4, hide: 2, wood: 4 }), r('table', 'rod', 1, { bamboo: 3, silk: 2 }),
+  r('hand', 'seed_pumpkin', 2, { pumpkin: 1 }), r('hand', 'seed_frostberry', 1, { frostberry: 2 }), r('hand', 'arrow', 8, { feather: 2, wood: 1, stone: 1 }), r('table', 'arrow', 10, { stinger: 1, feather: 1, wood: 1 }), r('table', 'glider', 1, { wing: 4, hide: 2, wood: 4 }), r('table', 'rod', 1, { bamboo: 3, silk: 2 }),
   r('table', 'bamboo_wall', 2, { bamboo: 2 }), r('forge', 'crystal_block', 1, { crystal_shard: 3 }), r('table', 'shroom_block', 2, { glowcap: 1, spore: 1, fiber: 1 }), r('hand', 'ice', 1, { snow: 4 }), r('table', 'beehive', 1, { plank: 4, honey: 2, resin: 1 }), r('table', 'trough', 1, { plank: 3, puffwheat: 2 }), r('table', 'hide_rug', 1, { hide: 3 }), r('table', 'crystal_lamp', 1, { crystal_shard: 2, copper: 1 }), r('table', 'silk_net', 2, { silk: 3, wood: 1 }), r('table', 'skull_post', 1, { bone: 5, wood: 2, light_shard: 1 }),
   r('forge', 'core_frost', 1, { frost_heart: 2, light_shard: 1 }), r('forge', 'core_storm', 1, { stone_heart: 2, light_shard: 1 }), r('forge', 'core_soul', 1, { stardust: 2, moonfluff: 2, light_shard: 1 }), r('table', 'light_shard', 2, { stardust: 1 }),
   r('campfire', 'flatbread', 1, { puffwheat: 3 }), r('campfire', 'sun_salad', 1, { sunroot: 2, berries: 2, apple: 1 }), r('campfire', 'ember_curry', 1, { emberpepper: 2, sunroot: 1, mushroom: 1 }), r('campfire', 'moon_tart', 1, { moonmelon: 1, puffwheat: 3, berries: 2 }),
@@ -231,15 +239,15 @@ export const CATEGORY: Record<string, ItemId[]> = {
   Light: ['crystal_lamp', 'torch', 'lantern', 'lamppost', 'stringpost', 'amber_lamp', 'campfire'],
   Furniture: ['beehive', 'trough', 'hide_rug', 'silk_net', 'skull_post', 'table', 'forge', 'chest', 'bed', 'chair', 'stool', 'bench', 'roundtable', 'shelf', 'rug', 'potrack', 'easel', 'flowerpot', 'planter', 'banner', 'windchime', 'statue', 'haystack'],
   Tools: [...gearOf(['pick', 'axe']), 'rod', 'glider', 'whistle'],
-  Weapons: [...gearOf(['sword', 'dagger', 'spear', 'bow']), 'shadowbane', 'widow_cutlass', 'arrow', 'core_ember', 'core_frost', 'core_storm', 'core_soul'],
-  Armour: ['armor_fur', 'armor_crystal', 'armor_royal', 'armor_leather', 'armor_copper', 'armor_iron', 'armor_obsidian', 'armor_dragon'],
+  Weapons: [...gearOf(['sword', 'dagger', 'spear', 'bow']), 'shadowbane', 'widow_cutlass', 'heatstrike', 'skyreach', 'ashura', 'dawnpiercer', 'arrow', 'core_ember', 'core_frost', 'core_storm', 'core_soul'],
+  Armour: SET_IDS.flatMap(set => SLOTS4.map(slot => pieceId(set, slot))),
   Garden: ['seed_pumpkin', 'seed_frostberry', 'seed_puffwheat', 'seed_sunroot', 'seed_emberpepper', 'seed_moonmelon', 'puffwheat', 'sunroot', 'emberpepper', 'moonmelon'],
   Food: ['meat', 'poultry', 'egg', 'milk', 'honey', 'truffle', 'coconut', 'mango', 'starfruit', 'frostberry', 'pumpkin', 'glowcap', 'steak', 'roast_poultry', 'omelette', 'hunter_stew', 'cheese', 'honey_cake', 'fruit_bowl', 'gel_jelly', 'truffle_roast', 'glow_soup', 'pumpkin_pie', 'frost_sorbet', 'crab_claws', 'flatbread', 'ember_curry', 'sun_salad', 'moon_tart', 'berries', 'apple', 'mushroom', 'cooked_mushroom', 'berry_pie', 'moon_stew', 'lumi_tea', 'grilled_fish', 'star_soup', 'fish_minnow', 'fish_perch', 'fish_koi', 'fish_sandeel', 'fish_icefin', 'fish_ghost', 'fish_ember', 'fish_moon'],
-  Materials: ['hide', 'feather', 'horn', 'shell', 'moonfluff', 'stardust', 'silk', 'stinger', 'frost_heart', 'stone_heart', 'wing', 'resin', 'crystal_shard', 'bamboo', 'spore', 'wood', 'stone', 'coal', 'copper', 'iron', 'obsidian', 'diamond', 'gel', 'bone', 'fiber', 'wool', 'shadow_dust', 'light_shard', 'dragon_scale', 'coin'],
+  Materials: ['hide', 'feather', 'horn', 'shell', 'moonfluff', 'stardust', 'silk', 'stinger', 'frost_heart', 'stone_heart', 'wing', 'resin', 'crystal_shard', 'bamboo', 'spore', 'wood', 'stone', 'coal', 'copper', 'iron', 'obsidian', 'diamond', 'gel', 'bone', 'fiber', 'wool', 'shadow_dust', 'light_shard', 'dragon_scale', 'dragon_heart', 'drowned_pearl', 'warden_link', 'first_light', 'coin'],
 };
 
 /* ---------- inventory ---------- */
-export const newInventory = (): Inventory => ({ slots: Array.from({ length: SLOTS }, () => null), sel: 0, armor: null });
+export const newInventory = (): Inventory => ({ slots: Array.from({ length: SLOTS }, () => null), sel: 0, worn: nothingOn() });
 
 /** Things you hold go to the hotbar first, raw materials to the bag first. */
 const prefersHotbar = (id: ItemId) => { const d = ITEMS[id]; return d.kind === 'weapon' || id === 'rod' || id === 'whistle' || (d.kind === 'food' && !id.startsWith('fish_')) || (d.kind === 'block' && id !== 'soil' && id !== 'sand' && id !== 'snow'); };

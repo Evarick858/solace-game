@@ -49,6 +49,7 @@
 .vrow{display:flex;align-items:center;gap:9px;height:22px;margin-top:1px}
 .sta{width:112px;height:7px;border-radius:4px;background:#0b1216d9;box-shadow:0 0 0 2px #0b1216d9;overflow:hidden;transition:opacity .4s}.sta.full{opacity:0}.sta i{display:block;height:100%;width:100%;background:var(--good);transform-origin:0 0}.sta.out i{background:var(--bad)}
 .coins{display:flex;align-items:center;gap:4px;font-size:18px;text-shadow:0 1px 0 var(--ink),0 0 4px #000b}.coins.pop b{animation:pop .3s;display:inline-block}.coins b{font-weight:400}
+.gau{position:absolute;left:50%;bottom:calc(100% + 26px);width:190px;height:9px;margin-left:-95px;border-radius:4px;background:#0b1216d9;box-shadow:0 0 0 2px #0b1216d9;pointer-events:none}.gau[hidden]{display:none}.gau i{display:block;height:100%;border-radius:3px;background:var(--c);transform-origin:0 0;transition:transform .12s}.gau::after{content:attr(data-name);position:absolute;left:0;right:0;bottom:12px;text-align:center;font:700 12px Barlow,sans-serif;color:#fff6e0;text-shadow:0 1px 0 #0b1216,0 0 4px #0b1216}.gau.full{box-shadow:0 0 0 2px #0b1216d9,0 0 12px var(--c)}.gau.full i{animation:gauf .5s steps(2) infinite}@keyframes gauf{50%{filter:brightness(1.6)}}
 .catbtn{display:none}.creative .catbtn{display:inline-flex}.creative .hearts,.creative .sta,.creative .lvl,.creative .vig{display:none!important}.creative .vcol{padding:0}.catbtn.btn{min-height:40px;background:linear-gradient(#22333be6,#18252ce6)}
 .quest{display:flex;gap:10px;align-items:center;max-width:100%;padding:7px 14px 8px 8px;background:linear-gradient(90deg,#10181de8 60%,#10181d99);border-radius:30px 6px 6px 30px}
 .quest h3{font-size:18px;line-height:1.1}.quest p{font-size:16px;line-height:1.18;color:#c3cfca;margin-top:2px}
@@ -290,3 +291,11 @@
 
 /* a fight and an errand never share the same corner on a small screen */
 @media (max-width:1280px){:has(> .boss.on) > .tl .quest{opacity:0;visibility:hidden}}
+/* 4.8: four pieces of armour */
+.wear{flex-direction:column;align-items:stretch;gap:7px}.suit{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;--s:44px}.suit .slot{width:100%;height:var(--s)}.suit .slot:not(.has) .pxi{opacity:.75}.suitline{display:flex;align-items:center;gap:6px;min-height:36px;font-size:16px;line-height:1.1;color:var(--dim)}.suitline span{flex:1}#ui .suitline .eye{width:36px;min-height:36px;flex:none}.eye[hidden]{display:none}
+.face .shot.full{width:160px;height:160px;image-rendering:pixelated;margin-bottom:-2px}
+.facts .setnote{display:block;padding-top:6px}.setnote h5{margin:0 0 3px;font-weight:400;font-size:16px}.setnote p{margin:0;display:flex;gap:7px;font-size:15px;line-height:1.15;opacity:.62}.setnote p.lit{opacity:1;color:#2f6a1e}.setnote b{font-weight:400;min-width:10px}
+@media (max-height:500px){.face .shot.full{width:92px!important;height:92px!important}.suit{--s:32px;gap:3px}.suitline{font-size:14px;min-height:30px}#ui .suitline .eye{min-height:30px;width:30px}.setnote h5{font-size:14px}.setnote p{font-size:13px}}
+@media (max-width:640px) and (min-height:501px){.face .shot.full{width:104px!important;height:104px!important}.face{width:112px}.suit{--s:40px}}
+.menugrid>:last-child:nth-child(odd){grid-column:1/-1}
+.bagwin .bagbody{overflow-x:hidden}

@@ -1,4 +1,5 @@
 // What the hero remembers: creatures met, fish caught, deeds done. Counts live in g.save.log.
+import { SLOTS4, pieceId, pieceOf } from './armor';
 import * as THREE from 'three';
 import type { BossId, EnemyId, FishId, Game, ItemId } from './api';
 import { Foe } from './enemies';
@@ -40,12 +41,18 @@ export class Journal {
   /** Now and then: has a deed just been done? */
   update(dt: number) {
     if ((this.wait -= dt) > 0 || this.g.ui.open || this.g.dreaming || this.g.creative) return; this.wait = 1.5; const g = this.g, f = g.save.flags;
-    for (const d of DEEDS) if (!f['deed:' + d.id] && d.at(this.count, g) >= d.goal) { f['deed:' + d.id] = 1; g.sfx('quest', 0.8); g.ui.deed(d.name, d.icon, d.pay); g.give(d.pay[0], d.pay[1], true); g.xp(30); this.wait = 4.5; break; }
+    for (const d of DEEDS) if (!f['deed:' + d.id] && d.at(this.count, g) >= d.goal) { f['deed:' + d.id] = 1; g.sfx('quest', 0.8); g.ui.deed(d.name, d.icon, d.pay); g.give(d.pay[0], d.pay[1], true); { const a = pieceOf(d.pay[0]); if (a) for (const s of SLOTS4) if (s !== a.slot) g.give(pieceId(a.set, s), 1, true); } g.xp(30); this.wait = 4.5; break; }
   }
   /** The hero's own face, for cards and the bag. */
   face(look: Look | null): HTMLCanvasElement {
     const key = 'face' + JSON.stringify(look ?? 0); if (!this.shots.has(key)) { const u = new Hero(fixLook(look), false); u.animate(0.001, 0); u.root.position.set(0, 0, 0); u.body.rotation.y = 0.45; this.snap(key, u.root, () => u.dispose(), [0, 1.12, 0, 0.52]); }
     const c = this.shots.get(key)!, q = document.createElement('canvas'); q.width = q.height = c.width; q.className = 'pxi shot'; q.style.cssText = 'width:72px;height:72px;image-rendering:pixelated'; q.getContext('2d')!.drawImage(c, 0, 0); return q;
+  }
+  private worn = '';
+  /** Head to toe, in the armour worn right now, for the bag. */
+  dressed(): HTMLCanvasElement {
+    const g = this.g, key = 'dressed' + JSON.stringify([g.save.look, g.save.inv.worn, !!g.save.inv.bare]); if (key !== this.worn) { this.shots.delete(this.worn); this.worn = key; const u = new Hero(fixLook(g.save.look), false); u.setArmor(g.save.inv.worn, g.save.inv.bare); u.animate(0.001, 0); u.root.position.set(0, 0, 0); u.body.rotation.y = 0.5; this.snap(key, u.root, () => u.dispose(), [0, 0.86, 0, 1.12], 80); }
+    const c = this.shots.get(key)!, q = document.createElement('canvas'); q.width = q.height = c.width; q.className = 'pxi shot full'; q.getContext('2d')!.drawImage(c, 0, 0); return q;
   }
   /** A real picture: the model itself, drawn very small by the game's own renderer. */
   picture(id: string, boss: boolean): HTMLCanvasElement {
@@ -54,8 +61,8 @@ export class Journal {
   }
   /** an animal, from its own model */
   animal(id: string): HTMLCanvasElement { const cv = this.shots.get('a:' + id); if (cv) return cv; const m = new THREE.Mesh(faunaPicture(id as never), actorMat), r = new THREE.Group(); r.add(m); r.rotation.y = 0.75; return this.snap('a:' + id, r, () => {}); }
-  private snap(id: string, root: THREE.Object3D, done: () => void, crop?: number[]): HTMLCanvasElement {
-    let cv: HTMLCanvasElement; const N = 48, r = this.g.view.renderer; cv = document.createElement('canvas'); cv.width = cv.height = N; cv.className = 'pxi shot';
+  private snap(id: string, root: THREE.Object3D, done: () => void, crop?: number[], N = 48): HTMLCanvasElement {
+    let cv: HTMLCanvasElement; const r = this.g.view.renderer; cv = document.createElement('canvas'); cv.width = cv.height = N; cv.className = 'pxi shot';
     try {
       const s = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 60), rt = new THREE.WebGLRenderTarget(N, N, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); 
       const sun = new THREE.DirectionalLight('#fff1d6', 3.2); sun.position.set(-2, 5, 4); s.add(root, sun, new THREE.HemisphereLight('#cfe4ff', '#6a5f7a', 2)); root.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(root), c = box.getCenter(new THREE.Vector3()), q = box.getSize(new THREE.Vector3()), k = Math.max(q.y, Math.hypot(q.x, q.z) * 0.72) * 0.58, z = crop ? crop[3] : k; if (crop) c.set(crop[0], crop[1], crop[2]); Object.assign(cam, { left: -z, right: z, top: z, bottom: -z }); cam.position.set(c.x, c.y + 9, c.z + 20); cam.lookAt(c); cam.updateProjectionMatrix();

@@ -1,4 +1,4 @@
-# Solace 4.4: The Long Light
+# Solace 4.8: The Long Light
 
 Satu cahaya kecil melawan kegelapan yang sangat besar. Dunia balok 3D yang terlihat seperti pixel art, dilihat dari atas.
 
@@ -32,6 +32,39 @@ Pindah save ke HP atau laptop lain: Menu, Settings, Copy or load a save.
 Di HP, tombol sentuh muncul sendiri. Kiri bawah untuk jalan, geser bagian layar lain untuk memutar kamera, cubit untuk zoom (cubit terus sampai first person). Ketuk angka level untuk skill, ketuk gambar Lumi untuk kekuatannya (tahan untuk ganti).
 
 Gali dan pasang di HP: tahan tombol aksi, muncul tanda "+", geser jari yang sama untuk memindahkannya. Posisi dan ukuran tombol bisa diatur: Menu, Settings, Move the buttons.
+
+## Yang baru di 4.8: semua tentang armor
+- Armor sekarang empat bagian: **helm, chestplate, leggings, boots**. Ada **12 set lengkap** (48 bagian), termasuk Bone, Tidal, Spirit, dan Diamond yang diilhami Solace lama. Semua model dan ikon digambar ulang.
+- Dua bagian dari set yang sama memberi bonus kecil, empat bagian memberi bonus penuh. Set boleh dicampur. Tombol **Wear all** memakai semuanya sekaligus, dan ikon mata menyembunyikan helm.
+- Save lama: satu baju lama otomatis menjadi keempat bagiannya.
+- Diperbaiki: item di tangan dan armor yang tidak ikut berganti di mode creative; hujan, salju, dan hujan es yang hilang di depan langit.
+- Aplikasi laptop: tombol **Exit the game** di menu jeda dan layar judul.
+- Kode: `src/armor.ts` (semua data set), `src/armor-models.ts`, `src/armor-icons.ts`, `src/fall.ts` (hujan). Halaman uji: `dev/armor.html`, `dev/armor-icons.html`.
+
+## Yang baru di 4.7: negeri yang luas
+- Di **dunia baru**, tiap biome sekitar 8x lebih luas, dan batasnya berkelok alami. Kesebelas biome tetap selalu ada.
+- Desa, mercusuar, dan boss tetap serapat dulu.
+- Dunia yang dibuat sebelum 4.7 tidak berubah sama sekali (`save.gen` 1-4; dunia baru memakai 5, lihat `src/world.ts`).
+
+## Yang baru di 4.6: semua tentang senjata
+- **Semua senjata dan alat digambar ulang:** ikon, bentuk di tangan, dan efeknya kini memakai warna yang sama (`src/arms.ts`). Inti sihir hanya menambah percikan, tidak lagi mengganti warna senjata.
+- **Empat senjata Extreme dari Solace pertama kembali**, dibuat di tempa dari peninggalan boss:
+
+| Senjata | Gaya | Peninggalan |
+|---|---|---|
+| Ashura | dua belati berantai, kumpulkan Wrath | Warden's link |
+| Skyreach | tongkat es yang memanjang | Drowned pearl (Widow) |
+| Heatstrike | palu tempa, kumpulkan Heat | Dragon's heart |
+| Dawnpiercer | busur cahaya tanpa anak panah | First light (The Dark) |
+
+  Di dunia lama, peninggalan dari boss yang sudah kalah diberikan otomatis. Senjata Extreme tidak bisa dipasangi inti.
+- **Shadowbane** (8,8) dan **Widow's cutlass** (10) lebih kuat, dengan jurus baru.
+
+## Yang baru di 4.5
+
+- **Jauh lebih lancar:** gambar akhir dihitung sekali per piksel besar, bukan per piksel layar, dan bayangan digambar setiap dua frame.
+- **Boss lebih cepat selesai:** darah Warden 840 > 620, Widow 1200 > 880, Dragon 2100 > 1250, The Dark 2700 > 1700. Pola serangan tidak berubah.
+- **HP tegak:** kamera mundur sampai sekitar sepuluh balok muat di lebar layar.
 
 ## Yang baru di 4.4
 - **Dunia lebih lega** (hanya dunia baru): luas wilayah 4 kali lipat, dan tempat-tempat jauh lebih jarang dengan jarak minimum di antaranya. Dunia lama tidak berubah.

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Game, Sfx, WeatherId } from './api';
 import { B, Biome, CS, H, WATER_Y, clamp, inAbyss, smooth } from './world';
 import { SKY_N, uniforms } from './pixel';
+import { Fall } from './fall';
 import { SeasonId, blend, seasonAt } from './seasons';
 import { localWeather, pickWeather, WEATHERS } from './weather';
 export { weatherEffect } from './weather';
@@ -139,7 +140,9 @@ export class Ambience {
   private butter: Fly[] = []; private birds = new Birds(); private flockT = 3; private fishT = 5; private fish: { x: number; z: number; yaw: number; t: number; c: number } | null = null; private weed: { x: number; y: number; z: number; vy: number; t: number } | null = null;
   private foot = 0; private side = 1; private air = false; private swimT = 0; private dripT = 1; private first = true;
 
+  /** the far layers: what falls everywhere you can see. The fields above only add splashes and near flakes. */ private rainAll: Fall; private snowAll: Fall; private hailAll: Fall;
   constructor(private g: Game) {
+    this.rainAll = new Fall(g, 3600, { len: 0.75, wide: 0.022, colour: '#bfe0f5', alpha: 0.5, sway: 0 }); this.snowAll = new Fall(g, 2200, { len: 0, wide: 0.055, colour: '#f4f8ff', alpha: 0.9, sway: 0.5 }); this.hailAll = new Fall(g, 700, { len: 0.16, wide: 0.05, colour: '#e8f4ff', alpha: 0.95, sway: 0 });
     const s = g.scene; this.solid = new Cloud(s, 'solid', 200); this.flat = new Cloud(s, 'flat', 560); this.sky2 = new SkyMap(g); this.glow = new Cloud(s, 'glow', 640); this.soft = new Cloud(s, 'soft', 420); this.add = new Cloud(s, 'add', 330); this.halo = new Cloud(s, 'halo', 130); this.mist = new Cloud(s, 'mist', 80); s.add(this.flash); this.clouds = [this.solid, this.flat, this.glow, this.soft, this.add, this.halo, this.mist];
     for (let i = 0; i < 10; i++) this.butter.push({ x: 0, y: -99, z: 0, tx: 0, ty: 0, tz: 0, t: 0, rest: 0, yaw: 0, c: i % 4, s: 0 });
   }
@@ -162,7 +165,7 @@ export class Ambience {
     this.dark += (g.dark(h.x, h.z) - this.dark) * Math.min(1, ease * 1.6); this.under += ((g.underground > 0.5 || dream ? 1 : 0) - this.under) * Math.min(1, dt * 3); if (dream) this.under = 1;
     const c = g.world.ceilingAt(h.x, h.y, h.z), inside = c !== null && c !== undefined && c < H; this.roof += ((inside ? 1 : 0) - this.roof) * Math.min(1, dt * 4); this.lid = inside ? h.y + 2.4 : 1e9;
     this.sky(dt, first); if (!dream) this.sky2.update(); this.paint(dt, first, dream);
-    for (const c of this.clouds) c.begin(); if (dream) { this.doFeet(); this.doSpecks(dt); for (const c of this.clouds) c.end(); return; }
+    for (const c of this.clouds) c.begin(); if (dream) { this.doRain(0, 0); this.doHail(0, 0); this.snowAll.update(0, 0, 0, 0, 0, 0, 0); this.doFeet(); this.doSpecks(dt); for (const c of this.clouds) c.end(); return; }
     const open = 1 - this.under, still = open * (1 - Math.min(1, this.hush * 1.6)), live = (1 - this.dark) * still, day = 1 - g.night, on = this.on, calm = 1 - this.harsh, mild = W.meadow + W.forest + W.blossom, green = mild + W.marsh + W.jungle * 0.8, warm = 1 - Y.winter * (1 - W.jungle);
     this.doRain(dt, (g.rain / (1 - this.roof * 0.6)) * open); this.doHail(dt, on.hail * still); this.doSnow(dt, Math.max(W.snow * 0.2, Y.winter * mild * 0.1, on.snowfall * 0.75, on.blizzard) * still);
     this.doGusts(dt, open, Math.max(on.sandstorm, W.desert * (0.05 + this.gust * 0.4)), on.blizzard, on.wind * 0.34 + (W.crystal + W.savanna) * this.gust * 0.12, on.ashfall * 0.12);
@@ -219,6 +222,7 @@ export class Ambience {
     }
   }
   private doRain(dt: number, amt: number) {
+    this.rainAll.update(dt, amt < 0.02 ? 0 : amt, 19, 2.2 + this.on.storm * 3, 0.5, this.lid, 1 - this.g.night * 0.35);
     const f = this.rain, h = this.g.hero.pos, n = Math.min(f.n, Math.ceil(f.n * amt * 1.05)); if (amt < 0.02) return;
     for (let i = 0; i < n; i++) {
       if (f.wrap(i, h.x, h.z) || f.y[i] < -50) { f.f[i] = this.water(f.x[i], f.z[i]) ? WATER_Y : this.top(f.x[i], f.z[i]); if (f.y[i] < -50) f.y[i] = h.y + rnd(0, 13); }
@@ -226,10 +230,11 @@ export class Ambience {
       if (f.y[i] < f.f[i]) { // tiny crown of water where it lands
         const wet = f.f[i] === WATER_Y; if (f.f[i] > this.lid) { /* on the roof, which is cut away */ } else if (wet) this.ring(f.x[i], WATER_Y + 0.03, f.z[i], rnd(0.25, 0.5), 0.5, 0.7); else if (i % 2) { this.speck(f.x[i], f.f[i] + 0.05, f.z[i], rnd(-1, 1), rnd(1, 2), rnd(-1, 1), 0.22, 0.07, RAIN); }
         f.y[i] = h.y + rnd(9, 15); f.x[i] = h.x + rnd(-f.r, f.r); f.z[i] = h.z + rnd(-f.r, f.r); f.f[i] = this.water(f.x[i], f.z[i]) ? WATER_Y : this.top(f.x[i], f.z[i]);
-      } else if (f.f[i] < this.lid) this.soft.add(f.x[i], f.y[i] + 0.3, f.z[i], 0.05, 0.62, 0.05, RAIN, 1 - this.g.night * 0.35, 0, 0, 0.11 + this.on.storm * 0.14);
+      }
     }
   }
   private doHail(dt: number, amt: number) {
+    this.hailAll.update(dt, amt < 0.02 ? 0 : amt, 17, 2.6, 0.4, this.lid, 1.1 - this.g.night * 0.4);
     const f = this.hail, h = this.g.hero.pos, n = Math.ceil(f.n * amt); if (amt < 0.02) return;
     for (let i = 0; i < n; i++) {
       if (f.wrap(i, h.x, h.z) || f.y[i] < -50) { f.f[i] = this.water(f.x[i], f.z[i]) ? WATER_Y : this.top(f.x[i], f.z[i]); if (f.y[i] < -50) f.y[i] = h.y + rnd(0, 13); } f.y[i] -= 17 * dt; f.x[i] += 2.6 * dt; const c = HAIL[i & 1], s = 0.1 + (i % 4) * 0.025;
@@ -239,7 +244,7 @@ export class Ambience {
   }
   private doSnow(dt: number, amt: number) {
     const f = this.snow, h = this.g.hero.pos, bz = this.on.blizzard, push = 0.4 + this.gust * 0.8 + bz * (7 + this.gust * 4), fall = 1 + bz * 1.8, lum = 1.08 - this.g.night * 0.62; FLAKE.setRGB(1 - this.lay * 0.72, 1 - this.lay * 0.55, 1 - this.lay * 0.22); // on white ground every other flake is a blue shadow of itself
-    if (amt < 0.02) return;
+    this.snowAll.update(dt, amt < 0.02 ? 0 : amt, 1.7 * fall, push, push * 0.35, this.lid, lum); if (amt < 0.02) return;
     for (let i = 0; i < f.n; i++) {
       const s = f.size(i, amt, dt); if (s <= 0) continue; if (f.wrap(i, h.x, h.z) || f.y[i] < -50) { f.f[i] = this.top(f.x[i], f.z[i]); if (f.y[i] < -50) f.y[i] = h.y + rnd(0, 11); }
       f.y[i] -= (0.8 + (i % 5) * 0.2) * fall * dt; f.x[i] += (Math.sin(this.t * 1.1 + f.a[i]) * 0.5 + push) * dt; f.z[i] += (Math.cos(this.t * 0.9 + f.a[i]) * 0.4 + push * 0.35) * dt;

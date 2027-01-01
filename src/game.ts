@@ -19,6 +19,7 @@ import { Story } from './story';
 import { Rites } from './rites';
 import { Abyss } from './descent';
 import { NEUTRAL, Stars, need } from './stars';
+import { SLOTS4, keepsWarm, pieceId, pieceOf, wornDef } from './armor';
 import { POWER, Powers } from './powers';
 import { Events } from './events';
 import { Dream } from './dream';
@@ -35,7 +36,7 @@ import { FAUNA } from './fauna';
 import { SeasonId, blend, dayTilt, seasonAt } from './seasons';
 import { Wishes } from './wishes';
 import { DEFAULT_LOOK, fixLook, openEditor } from './looks';
-import type { Brush, EnemyId, BossId, Game, GameEvent, ItemId, Look, Mode, SaveState, Sfx, Stack, Structure, WorldInfo } from './api';
+import type { Brush, EnemyId, BossId, Game, GameEvent, ItemId, Look, Mode, SaveState, Sfx, Stack, Structure, WorldInfo, Worn } from './api';
 
 const $ = (id: string) => document.getElementById(id)!;
 const KEY = 'solace-remake-1', DAY = 540; // seconds per day
@@ -55,11 +56,16 @@ const infoOf = (id: string, s: SaveState, played = Date.now(), where = ''): Worl
 /** Saves from before 2.0 learn the new fields, and get experience for what they already did. */
 function grown(s: SaveState | null): SaveState | null {
   if (!s || s.v !== 1 || !s.inv || !s.hero) return null; const f = s.flags ?? (s.flags = {}); s.log ??= { kills: f.kills ?? 0, crafts: f.crafted ?? 0, pets: f.pets ?? 0 }; s.stars ??= []; s.power ??= 'flare'; s.xp ??= Math.round(s.lit.length * 70 + s.bosses.length * 260 + (f.kills ?? 0) * 6);
-  s.mode ??= 'story'; s.name ||= 'First light'; s.look = fixLook(s.look); s.crops ??= []; s.gen ??= 1; s.herd ??= []; return s;
+  s.mode ??= 'story'; s.name ||= 'First light'; s.look = fixLook(s.look); s.crops ??= []; s.gen ??= 1; s.herd ??= []; suits(s); return s;
+}
+/** Before 4.8 armour was one whole suit. Whoever owned a suit owns all four pieces of it now: worn ones are put on, the rest is handed over as soon as there is room. */
+function suits(s: SaveState) {
+  if (s.inv.worn) return; const w: Worn = s.inv.worn = { head: null, chest: null, legs: null, feet: null }, p = pieceOf(s.inv.armor); if (p) for (const q of SLOTS4) w[q] = pieceId(p.set, q); delete s.inv.armor;
+  for (const l of [s.inv.slots, ...Object.values(s.chests ?? {})]) for (const q of l) { const a = pieceOf(q?.id); if (a && a.slot === 'chest') for (const z of ['head', 'legs', 'feet'] as const) { const k = 'owed:' + pieceId(a.set, z); s.flags[k] = (s.flags[k] ?? 0) + q!.n; } }
 }
 interface Fresh { name: string; mode: Mode; look: Look; seed: string; flat: boolean; id: string }
 function freshSave(seed: number, o?: Fresh): SaveState {
-  return { v: 1, seed, time: 0.3, day: 1, hero: { x: 0, y: 0, z: 0, hp: 10 }, inv: newInventory(), lit: [], bosses: [], quest: 0, flags: {}, edits: [], props: [], gone: [], opened: [], chests: {}, seen: [], bonds: {}, xp: 0, stars: [], log: {}, power: 'flare', mode: o?.mode ?? 'story', name: o?.name || 'First light', look: fixLook(o?.look ?? DEFAULT_LOOK), flat: !!o?.flat, crops: [], gen: (import.meta.env.DEV && Number(url.get('gen'))) || 4, herd: [] };
+  return { v: 1, seed, time: 0.3, day: 1, hero: { x: 0, y: 0, z: 0, hp: 10 }, inv: newInventory(), lit: [], bosses: [], quest: 0, flags: {}, edits: [], props: [], gone: [], opened: [], chests: {}, seen: [], bonds: {}, xp: 0, stars: [], log: {}, power: 'flare', mode: o?.mode ?? 'story', name: o?.name || 'First light', look: fixLook(o?.look ?? DEFAULT_LOOK), flat: !!o?.flat, crops: [], gen: (import.meta.env.DEV && Number(url.get('gen'))) || 5, herd: [] };
 }
 type Go = { play: string } | { fresh: Fresh }; let go: Go | null = null; try { go = JSON.parse(sessionStorage.getItem('solace-go') || 'null'); sessionStorage.removeItem('solace-go'); } catch { /* no session storage */ }
 const url = new URLSearchParams(location.search), urlSeed = Number(url.get('seed')); if (import.meta.env.DEV && url.get('go')) go ??= { fresh: { name: 'Test', mode: url.get('go') as Mode, look: DEFAULT_LOOK, seed: String(urlSeed), flat: !!url.get('flat'), id: 'test' } };
@@ -94,7 +100,7 @@ const g = {
   dark: (x: number, z: number) => darkness(x, z),
   hurtHero(dmg: number, fx: number, fz: number, kb = 8) {
     if (hero.inv > 0 || ui.open || g.hp <= 0 || god || creative) return; if (dream.shield()) { hero.inv = 0.6; return; }
-    const def = save.inv.armor ? ITEMS[save.inv.armor].def || 0 : 0; dmg = Math.max(0.25, Math.round(dmg * (1 - def) * (1 - g.stats.guard) * 4) / 4);
+    const def = wornDef(save.inv.worn); dmg = Math.max(0.25, Math.round(dmg * combat.extreme.guard * (1 - def) * (1 - g.stats.guard) * 4) / 4);
     g.hp = Math.max(0, g.hp - dmg); hero.inv = 0.9; hurtFx = 1; shake = Math.max(shake, 0.3); stop = 0.07;
     const dx = hero.pos.x - fx, dz = hero.pos.z - fz, d = Math.hypot(dx, dz) || 1; hero.push.set((dx / d) * kb, 0, (dz / d) * kb); g.sfx('hurt'); ui.hurt(); ui.refresh(); lastHurt = g.t;
     if (g.hp <= 0 && !g.dreaming && stars.has('today') && save.flags.today !== g.day) { save.flags.today = g.day; g.hp = 6; hero.inv = 2.2; flash = 0.8; g.sfx('beacon_lit', 0.6); bits.sparkle(hero.pos.x, hero.pos.y + 1, hero.pos.z, ['#ffffff', '#ffce5c'], 50, 8); g.say('Lumi: Not today. NOT today.', 3.5); ui.refresh(); }
@@ -114,8 +120,10 @@ const enemies = g.enemies = new Enemies(g), npcs = g.npcs = new Npcs(g), combat 
 const stars = new Stars(g), powers = new Powers(g, enemies, combat, stars), events = new Events(g, enemies), dream = new Dream(g, enemies, stars, powers), wishes = new Wishes(g), journal = new Journal(g, enemies, wishes), fishing = new Fishing(g), mount = new Mount(g), farm = new Farm(g);
 const abyss = new Abyss(g, enemies, rites, { go: (x, y, z) => { seat = null; hero.seated = false; fishing.cancel(); mount.dismount(true); place(x, y, z); hero.push.set(0, 0, 0); stream(25); lightMap(); }, aloft: () => flying, dry: (x, z) => freeSpot(x, z), sweep: () => { for (const l of loot) if (W.inAbyss(l.m.position.x, l.m.position.z)) { scene.remove(l.m); g.give(l.id, l.n); } loot = loot.filter(l => !W.inAbyss(l.m.position.x, l.m.position.z)); } });
 const cheat = { time: g.time, freeze: false, weather: 'clear', monsters: false, elite: false, season: '' as SeasonId | '' }; let flying = false;
-story.rites = rites; let hurtFx = 0, lastHurt = -99, god = false, heldKey = '', dying = false, playing = false;
-function changed() { const s = g.held(), k = s ? s.id + (s.core || '') : ''; if (k !== heldKey) { heldKey = k; hero.equip(s); } hero.setArmor(save.inv.armor); ui.refresh(); }
+story.rites = rites; let hurtFx = 0, lastHurt = -99, god = false, wornKey = '', dying = false, playing = false;
+/** The bag changed in any way: the hero, the numbers and the screen follow. Everybody who touches slots or armour ends up here. */
+function changed() { hero.equip(g.held()); hero.setArmor(save.inv.worn, save.inv.bare); const w = SLOTS4.map(s => save.inv.worn[s]).join(); if (w !== wornKey) { wornKey = w; stars.apply(); } ui.refresh(); }
+ui.onBag = () => changed();
 function hearts() { g.maxHp = Math.min(40, Math.min(24, 10 + save.lit.length * 2 + (save.flags.heart || 0) * 2) + stars.rank('heart') * 2 + dream.hearts); if (g.hp > g.maxHp) g.hp = g.maxHp; }
 
 function store() {
@@ -214,7 +222,7 @@ async function kindle(s: Structure) {
 
 /* ---------- loot on the ground ---------- */
 interface Loot { m: THREE.Object3D; id: ItemId; n: number; vx: number; vy: number; vz: number; t: number }
-let loot: Loot[] = []; const PRECIOUS = new Set<ItemId>(['shadowbane', 'widow_cutlass', 'dragon_scale', 'diamond']);
+let loot: Loot[] = []; const PRECIOUS = new Set<ItemId>(['shadowbane', 'widow_cutlass', 'heatstrike', 'skyreach', 'ashura', 'dawnpiercer', 'warden_link', 'drowned_pearl', 'dragon_heart', 'first_light', 'dragon_scale', 'diamond']);
 function drop(x: number, y: number, z: number, id: ItemId, n = 1, t = 0) {
   if (dream.active && (id === 'shadowbane' || id === 'widow_cutlass')) { id = 'light_shard'; n = 3; } if (id === 'coin' && stars.has('coin')) n = Math.ceil(n * 1.33);
   if (loot.length > 60) { const o = loot.splice(Math.max(0, loot.findIndex(q => !PRECIOUS.has(q.id))), 1)[0]; scene.remove(o.m); }
@@ -357,6 +365,7 @@ function hitProp(p: Prop) {
   if (isCrop(type)) { farm.pull(p); return; } if ((type === 'chest' || FIXED.has(type)) && !isPlaced(p)) return; const mine = PLACED.has(type) && isPlaced(p);
   p.hp -= (right ? 1 + ((def?.tier || 1) - 1) * 0.4 : 0.5) * g.stats.gather; if (soft || mine) p.hp -= 1; p.shake = 1; world.touchProp(p); shaking.add(p); if (!soft) { stop = 0.045; shake = Math.max(shake, 0.06); }
   bits.burst(p.x + 0.5, p.y + (tree ? 1.1 : 0.4), p.z + 0.5, wild?.bits ?? (tree || soft ? LEAF : ROCK), soft ? 5 : 7, 2.4); g.sfx(tree ? 'chop' : soft ? 'step_grass' : 'mine', 0.8);
+  { const rock = type === 'rock' || type === 'boulder' || type === 'crystal' || !!wild?.rock; combat.work(p.x + 0.5, p.y + (tree ? 0.85 : soft ? 0.3 : 0.5), p.z + 0.5, soft ? 'soft' : rock ? 'rock' : 'wood', p.hp <= 0.01, tree ? undefined : wild?.bits); }
   if (p.hp > 0.01) return;
   world.removeProp(p); shaking.delete(p); const X = p.x + 0.5, Z = p.z + 0.5; if (tree) { bits.burst(X, p.y + 1.8, Z, LEAF, 26, 4); g.sfx('fell'); shake = Math.max(shake, 0.12); } else g.sfx('break', 0.6);
   if (soft && !mine && Math.random() < 0.13 * g.stats.luck) drop(X, p.y + 0.6, Z, `seed_${(['puffwheat', 'sunroot', 'emberpepper', 'moonmelon'] as const)[Math.min(3, Math.floor(Math.random() ** 1.5 * 4))]}` as ItemId);
@@ -372,7 +381,7 @@ function useOnWorld() {
   const a = aim(); if (!a) return; if (dream.active) { g.sfx('deny', 0.4); g.say('Lumi: You cannot take a dream apart. I tried.', 2.5); return; } if (a.kind === 'prop') { hitProp(a.p); return; }
   if (a.kind === 'dig') build.strike(a.x, a.y, a.z);
 }
-const build = new Build(g, { ward: (x, y, z) => rites.ward(x, y, z), front: aim, blocked, hitProp, plant: (id, x, y, z) => farm.plant(id, x, y, z), changed: () => { lightMap(); ui.refresh(); showBuild(); },
+const build = new Build(g, { work: (x, y, z, m, broke, cols) => combat.work(x, y, z, m, broke, cols), ward: (x, y, z) => rites.ward(x, y, z), front: aim, blocked, hitProp, plant: (id, x, y, z) => farm.plant(id, x, y, z), changed: () => { lightMap(); ui.refresh(); showBuild(); },
   refuse: (x, y, z) => { const id = g.held()?.id ?? ''; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { const q = world.propAt(x + i, z + j, y); if (q?.type === 'beacon' && Math.abs(q.y - y) < 5) return 'Lumi: Not on the beacon, silly.'; } return id.startsWith('seed_') && build.tool === 'put' ? farm.refuse(x, y, z) : null; } });
 /** Fruit that can be taken without hurting the plant; it grows back. */
 function wildPick(): Use {
@@ -462,7 +471,7 @@ function freeSpot(x: number, z: number): [number, number, number] { for (let r =
 world.onLost = p => { const id = `${p.x},${p.y},${p.z}`; if (creative) return; const it = PLACED.has(p.type) && itemOfProp(p.type); if (it) drop(p.x + 0.5, p.y + 0.6, p.z + 0.5, it); for (const q of save.chests[id] || []) if (q) drop(p.x + 0.5, p.y + 0.8, p.z + 0.5, q.id, q.n); };
 dream.onMove = (x, y, z) => { place(x, y, z); hero.push.set(0, 0, 0); hero.yaw = Math.PI; view.yaw = view.yawTo; stream(25); lightMap(); }; dream.onBoss = (x, y, z) => { arenaAt.set(x, y, z); };
 ui.onSky = () => { ui.closeAll(); stars.show(); }; ui.onJournal = () => { ui.closeAll(); journal.show(); }; ui.onPower = () => { if (playing) powers.cast(); }; ui.onPowerNext = () => powers.next();
-ui.lookFace = l => journal.face(l); ui.onTeleport = s => { ui.closeAll(); place(...freeSpot(s.x, s.z)); stream(25); lightMap(); g.sfx('lumi'); };
+ui.gauge = () => (playing ? combat.extreme.gauge : null); ui.lookFace = l => journal.face(l); ui.heroFace = () => journal.dressed(); ui.onTeleport = s => { ui.closeAll(); place(...freeSpot(s.x, s.z)); stream(25); lightMap(); g.sfx('lumi'); };
 ui.picture = id => ['warden', 'widow', 'dragon', 'dark'].includes(id) ? journal.picture(id, true) : FAUNA.some(f => f.id === id) ? journal.animal(id) : journal.picture(id, false);
 let dressing = false; ui.editLook = async () => { dressing = true; let l; try { l = await openEditor(playing || loaded || fresh ? save.look : DEFAULT_LOOK); } finally { dressing = false; } if (l && playing) { save.look = l; hero.setLook(l); store(); } return l; };
 /** A dry, open cell beside a marker, at about its height. */
@@ -502,13 +511,14 @@ ui.cheats = cheat; ui.onCheat = (k, v) => {
   else if (k === 'spawn') { const x = hero.pos.x + Math.sin(hero.yaw) * 4, z = hero.pos.z + Math.cos(hero.yaw) * 4; if (cheat.elite) enemies.spawnElite(v as EnemyId, x, z); else enemies.spawn(v as EnemyId, x, z); }
 };
 ui.onBuild = (k, v) => { if (k === 'brush') brush(v!); else if (k === 'undo') build.undo(); else if (k === 'redo') build.redo(); else if (k === 'fly') fly(!flying); else if (k === 'catalog') ui.catalog(); showBuild(); };
-let photoZoom = 0; ui.onPhoto = (k, v) => { if (k === 'zoom') photoZoom = v ?? 1; else if (k === 'close') { photoZoom = 0; ui.photo(false); } else { view.render(scene); const a = document.createElement('a'); a.download = `solace-day-${g.day}.png`; a.href = ($('game') as HTMLCanvasElement).toDataURL('image/png'); a.click(); g.sfx('click'); flash = 0.7; } };
+let photoZoom = 0; ui.onPhoto = (k, v) => { if (k === 'zoom') photoZoom = v ?? 1; else if (k === 'close') { photoZoom = 0; ui.photo(false); } else { view.render(scene); const a = document.createElement('a'); a.download = `solace-day-${g.day}.png`; a.href = view.shot().toDataURL('image/png'); a.click(); g.sfx('click'); flash = 0.7; } };
 function showBuild() { const on = playing && !dream.active && (creative || (!!build.tool && build.tool === 'put')); ui.build(on ? { creative, brush: build.brush, flying, canUndo: build.canUndo, canRedo: build.canRedo, note: build.held ? build.note : '' } : null); }
 ui.onOptions = () => { view.glowOn = ui.options.glow; if (view.rows !== ui.options.rows) { view.rows = ui.options.rows; view.resize(); } }; ui.onOptions();
 ui.saveText = () => { store(); return btoa(unescape(encodeURIComponent(JSON.stringify(save)))); };
 ui.loadText = t => { try { const s = grown(JSON.parse(decodeURIComponent(escape(atob(t.replace(/\s+/g, '')))))); if (!s || !Array.isArray(s.lit) || !Array.isArray(s.inv.slots) || !Array.isArray(s.edits)) return false; playing = false; const id = 'w' + Date.now().toString(36); localStorage.setItem(keyOf(id), JSON.stringify(s)); localStorage.setItem(INDEX, JSON.stringify([infoOf(id, s), ...readWorlds()])); location.href = location.pathname; return true; } catch { return false; } };
 ui.onTravel = id => { const s = beaconById(id); if (!s) return; if (enemies.boss || rites.locked) { g.sfx('deny'); return; } ui.closeAll(); void ui.fade(1, 0.5, '#fff6e0').then(async () => { place(...freeSpot(s.x, s.z)); stream(25); lightMap(); g.sfx('lumi'); await ui.fade(0, 0.7, '#fff6e0'); store(); }); };
 ui.onQuit = () => { store(); location.reload(); };
+if (location.protocol === 'solace:' || (import.meta.env.DEV && url.get('app'))) ui.onExit = () => { if (playing) store(); window.close(); }; // the laptop app has no window frame to click away
 
 /* ---------- sun, moon, roofs ---------- */
 const tintA = new THREE.Color(), tintB = new THREE.Color(), dirV = new THREE.Vector3(), ax = new THREE.Vector3(), ay = new THREE.Vector3();
@@ -552,11 +562,22 @@ function step(dt: number) {
   const before = g.time; if (!dream.active && !abyss.on && !cheat.freeze) g.time = (g.time + dt / DAY * (events.hurry ? 45 : 1)) % 1; if (g.time < before) nextDay();
   move(dt); rites.shroud.hold(hero.pos, hero.push); if (mouse.down && !combat.busy && !fishing.active) facePointer(); combat.update(dt); farm.update(dt); wishes.update(dt); if (creative) { g.stamina = 1; powers.light = 1; } g.stamina = Math.min(1, g.stamina + dt * 0.38 * g.stats.breath);
   turnYear(); weather(dt);
-  abyss.update(dt); enemies.update(dt); if (!dream.active) { rites.update(dt); npcs.update(dt); if (!abyss.on) wildlife.update(dt); if (!creative) { story.update(dt); bosses(); } keepVigil(dt); } moveLoot(dt); stars.update(dt); events.update(dt); dream.update(dt); journal.update(dt);
+  abyss.update(dt); enemies.update(dt); if (!dream.active) { rites.update(dt); npcs.update(dt); if (!abyss.on) wildlife.update(dt); if (!creative) { story.update(dt); bosses(); relics(dt); } keepVigil(dt); } owed(dt); moveLoot(dt); stars.update(dt); events.update(dt); dream.update(dt); journal.update(dt);
   if (Math.hypot(hero.pos.x, hero.pos.z) < 4000) { if (world.chunks.size > 420) world.trim(Math.floor(hero.pos.x / CS), Math.floor(hero.pos.z / CS)); }
   for (const p of shaking) { p.shake *= -0.8; if (Math.abs(p.shake) < 0.06) { p.shake = 0; shaking.delete(p); } world.touchProp(p); }
   regen = g.t - lastHurt > 8 ? regen + dt : 0; if (regen > (stars.has('warm') ? 2.5 : 5)) { regen = 0; if (g.hp < g.maxHp) g.heal(1); }
   if ((saveIn -= dt) <= 0) { saveIn = 20; store(); }
+}
+/** What each lord leaves for an Extreme weapon. Handed over once per world, also to those who beat the lord before 4.6. */
+const RELIC: Record<BossId, ItemId> = { warden: 'warden_link', widow: 'drowned_pearl', dragon: 'dragon_heart', dark: 'first_light' }; let relicT = 4;
+let owedT = 2;
+function owed(dt: number) {
+  if (ui.open || (owedT -= dt) > 0) return; owedT = 0.4; const k = Object.keys(save.flags).find(q => q.startsWith('owed:') && save.flags[q] > 0); if (!k) { owedT = 20; return; } if (!save.inv.slots.some(s => !s)) return;
+  if (--save.flags[k] <= 0) delete save.flags[k]; addItem(save.inv, k.slice(5) as ItemId, 1); changed(); if (!save.flags['l:suits']) { save.flags['l:suits'] = 1; g.say('Lumi: Your armour came apart! In a GOOD way. Helmet, plate, leggings, boots. Look in your bag.', 6); }
+}
+function relics(dt: number) {
+  if (creative || dream.active || abyss.on || enemies.boss || ui.open || g.hp <= 0 || (relicT -= dt) > 0) return; relicT = 2.5;
+  for (const id of save.bosses) { const it = RELIC[id]; if (!it || save.flags['relic:' + id] || !save.inv.slots.some(s => !s)) continue; save.flags['relic:' + id] = 1; g.give(it); g.sfx('levelup', 0.6); bits.sparkle(hero.pos.x, hero.pos.y + 1, hero.pos.z, ['#ffffff', '#ffce5c', '#ff8a3c'], 40, 6); g.say(`Lumi: ${ITEMS[it].name}! A forge could make something terrible out of that. Terrible and WONDERFUL.`, 6); store(); return; }
 }
 const LAIR: Record<string, BossId> = { keep: 'warden', galleon: 'widow', nest: 'dragon', abyss: 'dark' };
 function bosses() { // stepping into an arena wakes its owner
@@ -591,7 +612,7 @@ let airs = { sight: 1, speed: 1, cold: 0, crops: 1 }, chill = 0, bite = 0, scald
 function weather(dt: number) {
   airs = dream.active || abyss.on || g.underground > 0.5 || covered ? { sight: 1, speed: 1, cold: 0, crops: 1 } : weatherEffect(g.weather, g.gale, { winter: g.seasons.winter, night: g.night }); enemies.sight = airs.sight; farm.sky = weatherEffect(g.weather, g.gale).crops / (1 + g.rain * 0.3); if (creative) return;
   if (hero.grounded && !dream.active && world.get(Math.floor(hero.pos.x), Math.floor(hero.pos.y - 0.1), Math.floor(hero.pos.z)) === B.lava) { if ((scald += dt) > 0.7) { scald = 0; g.hurtHero(1, hero.pos.x, hero.pos.z, 0); g.sfx('fire', 0.5); bits.burst(hero.pos.x, hero.pos.y + 0.2, hero.pos.z, ['#ffb648', '#ff6a1c'], 8, 3); } } else scald = 0.5;
-  const warm = save.inv.armor === 'armor_fur' || save.inv.armor === 'armor_dragon' || stars.buffs.some(b => b.id === 'soaked') || lamps.some(l => l.k >= 0 && l.k < 5 && l.r >= 5); chill = clamp(chill + (airs.cold > 0.45 && !warm ? dt / 28 : -dt / 6), 0, 1);
+  const warm = keepsWarm(save.inv.worn) || stars.buffs.some(b => b.id === 'soaked') || lamps.some(l => l.k >= 0 && l.k < 5 && l.r >= 5); chill = clamp(chill + (airs.cold > 0.45 && !warm ? dt / 28 : -dt / 6), 0, 1);
   if (chill > 0.5 && !save.flags['l:cold']) { save.flags['l:cold'] = 1; g.say('Lumi: Your nose is blue. Find a fire, or a roof, or something furry to wear. Not a live one.', 6); }
   if (chill >= 1 && g.hp > 4 && (bite += dt) > 9) { bite = 0; g.hp--; ui.hurt(); g.sfx('ice', 0.4); }
 }

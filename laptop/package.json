@@ -1,0 +1,51 @@
+{
+  "name": "solace",
+  "version": "4.8.0",
+  "description": "Solace: The Long Light",
+  "main": "main.js",
+  "author": "Evarick",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "ambil-game": "node scripts/ambil-game.js",
+    "build": "node scripts/ambil-game.js && electron-builder --win --publish never"
+  },
+  "build": {
+    "appId": "com.solace.thelonglight",
+    "productName": "Solace",
+    "files": [
+      "main.js",
+      "game/**/*",
+      "icon.png",
+      "package.json"
+    ],
+    "electronLanguages": [
+      "en-US",
+      "id"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Solace",
+      "artifactName": "Solace Setup ${version}.exe",
+      "deleteAppDataOnUninstall": false
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0"
+  }
+}

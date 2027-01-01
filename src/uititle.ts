@@ -3,7 +3,7 @@ import type { Look, Mode, TitleChoice, WorldInfo } from './api';
 import { portrait } from './icons';
 import { button, check, h, plural } from './uikit';
 
-export interface TitleHooks { editLook: (() => Promise<Look | null>) | null; face: ((look: Look | null) => HTMLElement) | null; settings: (back: () => void) => HTMLElement; sfx: (n: 'lumi' | 'click' | 'deny') => void }
+export interface TitleHooks { editLook: (() => Promise<Look | null>) | null; face: ((look: Look | null) => HTMLElement) | null; /** laptop app only */ exit?: (() => void) | null; settings: (back: () => void) => HTMLElement; sfx: (n: 'lumi' | 'click' | 'deny') => void }
 const FIRST = ['Lower', 'Mild', 'Damp', 'Greater', 'Sleepy', 'Upper', 'Slightly', 'Old', 'Little', 'Mostly', 'New', 'Far'], SECOND = ['Pudding', 'Lantern', 'Otter', 'Biscuit', 'Moss', 'Turnip', 'Goose', 'Kettle', 'Bramble', 'Mitten', 'Button', 'Gravy'], THIRD = ['on-Sea', 'Hollow', 'End', 'Regis', 'Fields', 'Without', 'Heath', 'Under Hill', 'Maybe', 'Parva'];
 const any = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 /** Suggests names no map-maker would accept. */
@@ -45,7 +45,7 @@ export function openTitle(worlds: WorldInfo[], on: TitleHooks, done: (c: TitleCh
   const main = () => {
     el.classList.remove('deep'); el.back = undefined; side.className = `tside${worlds.length ? '' : ' none'}`;
     const make = button(worlds.length ? 'btn' : 'btn gold big', worlds.length ? 'New world' : 'Begin a new world', form, worlds.length ? 'g_plus' : 'beacon_lit');
-    side.replaceChildren(...(worlds.length ? [h('div', 'worlds scroll', ...worlds.map((w, i) => card(w, !i)))] : [h('p', 'tline', 'The beacons went out. Somebody small and bright is waiting for you in the grass.')]), h('div', 'tfoot', make, settings)); focus(worlds.length ? '.btn.gold' : '.btn');
+    side.replaceChildren(...(worlds.length ? [h('div', 'worlds scroll', ...worlds.map((w, i) => card(w, !i)))] : [h('p', 'tline', 'The beacons went out. Somebody small and bright is waiting for you in the grass.')]), h('div', 'tfoot', make, settings, on.exit ? button('btn quiet', 'Exit the game', on.exit, 'g_power') : null)); focus(worlds.length ? '.btn.gold' : '.btn');
   };
   const form = () => {
     el.classList.add('deep'); el.back = main; side.className = 'tside form'; let mode: Mode = 'story', flat = false;

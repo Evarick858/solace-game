@@ -33,12 +33,12 @@ export function check(label: string, on: boolean, go: (v: boolean) => void, ic?:
 /** One pocket that shows a stack. Only repaints when the stack changes. */
 export class Slot {
   el = h('button', 'slot'); private key = '?';
-  constructor(public hold: () => Stack | null, private name = 'Empty pocket', num?: number) { this.el.type = 'button'; if (num) this.el.append(h('em', '', String(num))); this.paint(); }
+  constructor(public hold: () => Stack | null, private name = 'Empty pocket', num?: number, /** faint picture of what belongs here */ private want?: string) { this.el.type = 'button'; if (num) this.el.append(h('em', '', String(num))); this.paint(); }
   paint() {
     const s = this.hold(), key = s ? `${s.id}|${s.n}|${s.core ?? ''}` : ''; if (key === this.key) return;
     const grew = s && this.key.startsWith(s.id + '|') && s.n > +this.key.split('|')[1]; this.key = key;
     this.el.querySelectorAll('.pxi,b,s').forEach(e => e.remove()); this.el.classList.toggle('has', !!s); const d = s && ITEMS[s.id]; this.el.style.setProperty('--hem', d?.tier ? TIER_COLOR[d.tier] : '');
-    if (s) { this.el.append(pic(s.id, 2)); if (s.n > 1) this.el.append(h('b', '', String(s.n))); if (s.core) { const q = h('s'); q.style.background = CORE_COLOR[s.core]; this.el.append(q); } }
+    if (s) { this.el.append(pic(s.id, 2)); if (s.n > 1) this.el.append(h('b', '', String(s.n))); if (s.core) { const q = h('s'); q.style.background = CORE_COLOR[s.core]; this.el.append(q); } } else if (this.want) this.el.append(pic(this.want, 2));
     this.el.ariaLabel = s ? `${d?.name ?? s.id}${s.n > 1 ? ', ' + s.n : ''}` : this.name; if (grew) replay(this.el, 'bump');
   }
 }

@@ -71,7 +71,7 @@ const LOUD: Partial<Record<Sfx, number>> = { swing: 3, chop: 4, mine: 4, hit: 3.
 const HAND: Partial<Record<Sfx, string>> = { hit: 'flesh', crit: 'crit' };
 /** small moments that borrow a neighbour's voice */ const LIKE: Record<string, string> = { dragon_tired: 'dragon_hurt', dragon_gust_rim: 'dragon_gust_hit', dragon_burn: 'dragon_strafe_hit', dark_dash: 'dark_swarm', dark_tired: 'dark_hurt', dark_eclipse_bite: 'dark_bite_hit' };
 /** what to play in the first moments, before the made ones exist */
-const FALL: Record<string, Sfx> = { blade_0: 'swing', blade_1: 'swing', blade_2: 'heavy', axe: 'heavy', spear: 'swing', dagger: 'swing', hammer_hit: 'boss_slam', flesh: 'hit', armor: 'hit', crit: 'crit', perfect: 'parry' };
+const FALL: Record<string, Sfx> = { blade_0: 'swing', heat_slam: 'boss_slam', heat_molten: 'boss_slam', sky_thrust: 'swing', sky_crush: 'boss_slam', ashura_chain: 'swing', ashura_slam: 'heavy', dawn_shot: 'bow', dawn_great: 'bow', blade_1: 'swing', blade_2: 'heavy', axe: 'heavy', spear: 'swing', dagger: 'swing', hammer_hit: 'boss_slam', flesh: 'hit', armor: 'hit', crit: 'crit', perfect: 'parry' };
 
 export class Sound implements SoundApi {
   private ctx: BaseAudioContext | null = null;

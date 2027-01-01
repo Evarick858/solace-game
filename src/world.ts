@@ -121,6 +121,16 @@ export class World {
   /** Lands are twice as long and twice as wide from 4.4 on (gen 4): climate and the slow swell of the ground are read at half pace. */
   private get k() { return this.gen < 4 ? 1 : 0.5; }
 
+  /** From 4.7 on (gen 5) a land covers about eight times the ground: only the climate is read slower, hills, rivers and places keep the pace of gen 4. */
+  private get kb() { return this.gen < 5 ? this.k : 0.14; }
+  /** Slow climate alone draws long, smooth borders; gen 5 bends them. Shared by everything that asks for the land at a spot. */
+  private bx = 0; private bz = 0;
+  private bend(x: number, z: number) { if (this.gen < 5) { this.bx = x; this.bz = z; } else { this.bx = x + this.noise(x * 0.016, z * 0.016, 21) * 38 + this.noise(x * 0.055, z * 0.055, 23) * 9; this.bz = z + this.noise(x * 0.016, z * 0.016, 22) * 38 + this.noise(x * 0.055, z * 0.055, 24) * 9; } }
+  /** gen 5: distance from home as the lands see it. Wobbles, so the home meadow has bays and tongues instead of a round edge. */
+  private away(x: number, z: number) { return Math.hypot(this.bx - HOME, this.bz - HOME) / (1 + this.noise(x * 0.0055, z * 0.0055, 26) * 0.6); }
+  /** gen 5: how much of a marsh lies here, 0..1. The ground sinks with it. */
+  private bog(x: number, z: number) { const k = this.kb, f = this.noise(x * k * 0.0058, z * k * 0.0058, 4); return f > -0.07 ? 0 : smooth(-0.07, -0.1, f) * smooth(0.0, -0.04, this.noise(x * k * 0.009, z * k * 0.009, 25)); }
+
   noise(x: number, z: number, s: number): number { // gradient noise, about -0.7..0.7
     const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi, sd = this.seed + s;
     const a = (hash(xi, zi, sd) * 256) | 0, b = (hash(xi + 1, zi, sd) * 256) | 0, c = (hash(xi, zi + 1, sd) * 256) | 0, d = (hash(xi + 1, zi + 1, sd) * 256) | 0;
@@ -135,10 +145,10 @@ export class World {
   /** The five lands of 3.0, exactly as they always were. Buildings choose their ground by this, so nothing old ever moves. */
   baseBiome(x: number, z: number): Biome {
     if (this.flat) return 'meadow';
-    const k = this.k, jitter = (hash(x, z, 77) - 0.5) * 0.018, o = this.home(x, z);
-    const t = lerp(this.noise(x * k * 0.0062, z * k * 0.0062, 1), 0, o) + jitter, m = lerp(this.noise(x * k * 0.0085, z * k * 0.0085, 2), -0.12, o) + jitter;
+    const k = this.kb, wide = this.gen > 4, jitter = (hash(x, z, 77) - 0.5) * (wide ? 0.008 : 0.018), far = wide ? (this.bend(x, z), this.away(x, z)) : 0, o = wide ? (far > 235 ? 0 : smooth(235, 130, far)) : this.home(x, z), om = wide ? (far > 150 ? 0 : smooth(150, 70, far)) : o; if (!wide) this.bend(x, z); const X = this.bx, Z = this.bz;
+    const t = lerp(this.noise(X * k * 0.0062, Z * k * 0.0062, 1), 0, o) + jitter, m = lerp(this.noise(X * k * 0.0085, Z * k * 0.0085, 2), -0.12, om) + jitter;
     if (t < -0.17) return 'snow'; if (t > 0.2) return 'desert';
-    if (o <= 0 && this.noise(x * k * 0.0078, z * k * 0.0078, 3) + jitter > 0.17) return 'blossom'; // carved out of meadow and forest, never near home
+    if (o <= 0 && this.noise(X * k * 0.0078, Z * k * 0.0078, 3) + jitter > 0.17) return 'blossom'; // carved out of meadow and forest, never near home
     return m > 0.02 ? 'forest' : 'meadow';
   }
   /** Is this far enough out for things that came with 4.0? */
@@ -146,14 +156,14 @@ export class World {
   private hearts: [number, number, number, Biome][] | null = null; private heartGen = 0;
   /** One generous patch of every new land at a fair distance on every seed: x, z, radius, land. The rest grows wherever the climate suits it. */
   newLands(): [number, number, number, Biome][] {
-    if (this.hearts && this.heartGen === this.gen) return this.hearts; const out: [number, number, number, Biome][] = [], far = this.gen === 1 ? NEW_FAR + 90 : this.gen < 4 ? 170 : 290, wide = this.gen < 4 ? 110 : 190, k = this.k; this.heartGen = this.gen;
+    if (this.hearts && this.heartGen === this.gen) return this.hearts; const out: [number, number, number, Biome][] = [], far = this.gen === 1 ? NEW_FAR + 90 : this.gen < 4 ? 170 : this.gen < 5 ? 290 : 560, wide = this.gen < 4 ? 110 : this.gen < 5 ? 190 : 340, k = this.gen < 5 ? this.k : 0.25, c5 = this.kb; this.heartGen = this.gen;
     for (const [i, b] of (['jungle', 'glowwood', 'savanna', 'marsh', 'crystal', 'ash'] as Biome[]).entries()) {
       let best: [number, number, number] = [0, 0, 1e9];
-      for (let n = 0; n < 90; n++) {
+      for (let n = 0; n < (this.gen < 5 ? 90 : 160); n++) {
         const a = hash(n, i, this.seed + 851) * 6.2832, d = far + hash(n, i, this.seed + 852) * wide, x = Math.round(HOME + Math.cos(a) * d), z = Math.round(HOME + Math.sin(a) * d); let c = 0;
-        for (const o of out) c += Math.max(0, 155 / k - Math.hypot(o[0] - x, o[1] - z)) * 0.03 * k;
+        for (const o of out) c += Math.max(0, 155 / k - Math.hypot(o[0] - x, o[1] - z)) * (this.gen < 5 ? 0.03 * k : 0.04);
         for (const [p, q, w] of [[0, 0, 2], [34, 0, 1], [-34, 0, 1], [0, 34, 1], [0, -34, 1]]) {
-          const X = x + p / k, Z = z + q / k, t = this.noise(X * k * 0.0062, Z * k * 0.0062, 1), m = this.noise(X * k * 0.0085, Z * k * 0.0085, 2), h = this.genHeight(X, Z) - SEA;
+          const X = x + p / k, Z = z + q / k, t = this.noise(X * c5 * 0.0062, Z * c5 * 0.0062, 1), m = this.noise(X * c5 * 0.0085, Z * c5 * 0.0085, 2), h = this.genHeight(X, Z) - SEA;
           c += w * (b === 'jungle' ? Math.max(0, 0.14 - t) * 6 + Math.max(0, 0.08 - m) * 4 + (h < 1 ? 0.7 : 0) : b === 'savanna' ? Math.abs(t - 0.17) * 6 + Math.max(0, m) * 3 + (h < 1 ? 1 : h > 9 ? 0.6 : 0) : b === 'marsh' ? Math.abs(h) * 0.35 + Math.max(0, Math.abs(t) - 0.12) * 5 + Math.max(0, -m) * 2 : b === 'glowwood' ? Math.max(0, 0.08 - m) * 7 + Math.max(0, Math.abs(t) - 0.12) * 7 + (h < 1 ? 1 : h > 10 ? 0.5 : 0) : b === 'crystal' ? Math.max(0, t + 0.14) * 7 + (h < 1 ? 1 : 0) - Math.min(h, 14) * 0.03 : Math.max(0, 0.22 - t) * 7 + (h < 1 ? 1 : 0) - Math.min(h, 14) * 0.03);
         }
         if (c < best[2]) best = [x, z, c];
@@ -164,16 +174,17 @@ export class World {
   }
 
   biome(x: number, z: number): Biome {
-    if (inAbyss(x, z)) return 'ash'; const old = this.baseBiome(x, z); if (!this.fresh(x, z)) return old;
-    const k = this.k, j = (hash(x, z, 78) - 0.5) * 0.02;
-    for (const L of this.newLands()) { const d = Math.hypot(x - L[0], z - L[1]); if (d < L[2] * 1.5 && d < L[2] * (1 + this.noise(x * k * 0.021, z * k * 0.021, 5) * 0.62 + j * 1.6)) return L[3]; }
-    const t = this.noise(x * k * 0.0062, z * k * 0.0062, 1) + j, m = this.noise(x * k * 0.0085, z * k * 0.0085, 2) + j, f = this.noise(x * k * 0.0058, z * k * 0.0058, 4) + j; // f: where the odd lands lie
+    if (inAbyss(x, z)) return 'ash'; const old = this.baseBiome(x, z); if (!this.fresh(x, z)) return old; if (this.gen > 4 && this.away(x, z) < 215) return old;
+    const wide = this.gen > 4, k = this.kb, j = (hash(x, z, 78) - 0.5) * (wide ? 0.009 : 0.02); this.bend(x, z); const X = this.bx, Z = this.bz;
+    for (const L of this.newLands()) { const d = Math.hypot(X - L[0], Z - L[1]); if (d < L[2] * 1.5 && d < L[2] * (1 + this.noise(X * k * 0.021, Z * k * 0.021, 5) * 0.62 + j * 1.6)) return L[3]; }
+    const t = this.noise(X * k * 0.0062, Z * k * 0.0062, 1) + j, m = this.noise(X * k * 0.0085, Z * k * 0.0085, 2) + j, f = this.noise(X * k * 0.0058, Z * k * 0.0058, 4) + j; // f: where the odd lands lie
     if (t > 0.2) return f > 0.17 ? 'ash' : m > 0.1 ? 'jungle' : t < 0.25 ? 'savanna' : old;
     if (t < -0.13) return f > 0.16 ? 'crystal' : old;
     if (old === 'blossom') return old;
     if (t > 0.09) return m > 0.04 ? 'jungle' : m < -0.03 ? 'savanna' : old;
     if (old === 'forest' && f > 0.15) return 'glowwood';
-    if (f < -0.085 && m > -0.16 && this.noise(x * k * 0.009, z * k * 0.009, 10) < -0.02) return 'marsh'; // the same slow swell that makes the land low there
+    if (wide) return m > -0.16 && this.bog(X, Z) > 0.5 ? 'marsh' : old;
+    if (f < -0.085 && m > -0.16 && this.noise(X * k * 0.009, Z * k * 0.009, 10) < -0.02) return 'marsh'; // the same slow swell that makes the land low there
     return old;
   }
 
@@ -181,7 +192,8 @@ export class World {
   genHeight(x: number, z: number): number {
     if (this.flat) return SEA + 3;
     const k = this.k, mid = this.noise(x * 0.028, z * 0.028, 11), fine = this.noise(x * 0.07, z * 0.07, 12) * 0.9, o = this.home(x, z);
-    let h = SEA + 2.6 + this.noise(x * k * 0.009, z * k * 0.009, 10) * 7 + mid * 3.4 + fine;
+    let swell = this.noise(x * k * 0.009, z * k * 0.009, 10); if (this.gen > 4) { this.bend(x, z); const w = this.bog(this.bx, this.bz); if (w > 0) swell = lerp(swell, Math.min(swell, -0.24), w); }
+    let h = SEA + 2.6 + swell * 7 + mid * 3.4 + fine;
     const mask = smooth(0.1, 0.42, this.noise(x * 0.008, z * 0.008, 13));
     if (mask > 0) h += mask * (7 + Math.max(0, 1 - Math.abs(this.noise(x * 0.022, z * 0.022, 14)) * 2.4) * 13);
     const river = Math.abs(this.noise(x * 0.0075, z * 0.0075, 15) + this.noise(x * 0.03, z * 0.03, 16) * 0.12);

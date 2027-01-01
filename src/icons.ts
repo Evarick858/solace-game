@@ -1,6 +1,7 @@
 // Pixel icons (16x16) and portraits (32x32), all painted by code. Shapes are filled with shaded colour ramps, then outlined automatically.
-import type { ItemId, WeaponClass } from './api';
-import { TIER_KEY } from './api';
+import type { ItemId } from './api';
+import { armorBitmap } from './armor-icons';
+import { weaponBitmap } from './weapon-icons';
 
 const INK = '#1b1a2b';
 type Ramp = string[]; // light, mid, dark, deep
@@ -14,7 +15,6 @@ const R = {
   fire: ['#fff6c9', '#ffce5c', '#ff8a3c', '#d8472f'], cream: ['#fffdf2', '#f7ead0', '#d8c1a0', '#a78c74'], purple: ['#e4c6ff', '#a674e0', '#6c43a6', '#422a6e'],
   light: ['#ffffff', '#fff3b0', '#ffd45e', '#e0a13f'], teal: ['#c8fff4', '#69d9cf', '#36979c', '#235f70'], crust: ['#ffe0a0', '#e0a354', '#b27238', '#7c4a2a'], paper: ['#fff6e0', '#efdcb2', '#cdb285', '#957a58'],
 } satisfies Record<string, Ramp>;
-const METAL: Ramp[] = [R.stone, R.stone, R.copper, R.iron, R.obsidian, R.diamond];
 
 class Paint {
   p: (string | null)[];
@@ -53,80 +53,12 @@ class Paint {
   canvas() { const cv = document.createElement('canvas'); cv.width = cv.height = this.n; const x = cv.getContext('2d')!; this.p.forEach((c, i) => { if (c) { x.fillStyle = c; x.fillRect(i % this.n, Math.floor(i / this.n), 1, 1); } }); return cv; }
 }
 
-/* ---------- weapons: painted along the diagonal. u runs from the grip (2) to the tip (28), v is the sideways offset, negative = lit side ---------- */
+/* ---------- things painted along the diagonal (weapons are in weapon-icons.ts). u runs from the grip (2) to the tip (28), v is the sideways offset, negative = lit side ---------- */
 type Slant = (u: number, v: number) => string | null | undefined;
 function slant(p: Paint, f: Slant) { for (let y = 1; y < 15; y++) for (let x = 1; x < 15; x++) { const c = f(x + 15 - y, x - 15 + y); if (c) p.set(x, y, c); } }
 const edge = (v: number, w: number, r: Ramp) => (v <= -w + 1 && w > 1 ? r[0] : v < 1 ? r[1] : v < w ? r[2] : r[3]);
-function weapon(p: Paint, cls: WeaponClass, t: number) {
-  const m = METAL[t], grip: Ramp = t === 5 ? R.navy : t === 4 ? R.coal : R.wood, trim: Ramp = t >= 3 ? R.gold : t === 2 ? R.copper : R.wood;
-  const haft = (to: number): Slant => (u, v) => (u >= 2 && u <= to && Math.abs(v) <= 1 ? (v < 0 ? grip[0] : v === 0 ? grip[1] : grip[2]) : null);
-  if (cls === 'sword' || cls === 'dagger') {
-    const D = cls === 'dagger', g0 = D ? 11 : 9, end = D ? [0, 21, 23, 24, 25, 25][t] : [0, 23, 27, 28, 28, 28][t], s = D ? 5 : 2;
-    const wide = (u: number) => { // half width of the blade for each tier
-      const k = (u - g0 - 2) / (end - g0 - 2), tip = (end - u) * (t === 2 ? 0.55 : 1) + 0.4;
-      const w = t === 1 ? (u % 6 === 3 ? 1.1 : 2.2) : t === 2 ? 1.2 + Math.sin(k * Math.PI) * (D ? 1.6 : 2.4) : t === 3 ? 2 : t === 4 ? (u % 5 < 2 ? 3.4 : 1.4) : 3;
-      return Math.min(w * (D && t > 2 ? 0.8 : 1), tip);
-    };
-    slant(p, (u, v) => {
-      const a = Math.abs(v);
-      if (u > g0 + 1 && u <= end && a <= wide(u)) return t === 3 && v === 0 && u < end - 5 ? m[2] : t === 5 && (u + v) % 8 === 0 ? m[0] : edge(v, wide(u), m);
-      if (t === 5 && a <= 7 && Math.abs(u - g0 - a * 0.45) <= 1) return trim[a > 5 ? 0 : 1];
-      if (t === 4 && a <= 5 && Math.abs(u - g0 + a * 0.4) <= 1) return m[v < 0 ? 1 : 2];
-      if (u >= g0 && u <= g0 + 1 && a <= (t === 1 ? 2 : t === 2 ? 4 : 6) - (D ? 1 : 0)) return trim[v < 0 ? 1 : 2];
-      if (u >= s && u < s + 2 && a <= 1) return t === 1 ? grip[2] : trim[1];
-      return u >= s + 2 && u < g0 && a <= 1 ? (u % 3 === 0 ? grip[2] : grip[v < 0 ? 0 : 1]) : null;
-    });
-    if (t === 5) p.dots(D ? '6,9' : '5,10', '#ff7fa0');
-  } else if (cls === 'axe') {
-    slant(p, haft([0, 24, 25, 26, 26, 26][t]));
-    slant(p, (u, v) => {
-      const c = 20, d = Math.abs(u - c), side = v < 0 ? 1 : -1, a = Math.abs(v);
-      if (a < 1 && d <= 3) return t > 1 ? m[2] : R.crust[0]; // the binding
-      const max = [0, 6, 7, 8, 8, 9][t], flare = [0, 3, 1.6 + a * 0.42, 2 + a * 0.36, 1.5 + a * 0.55, 1.2 + a * 0.62][t];
-      if (t === 3 && side > 0 && u < c && a >= 4 && a <= max && d <= 7) return a >= max - 1 ? m[0] : m[1]; // bearded edge
-      if (side < 0 && t < 4) return t === 3 && a <= 3 && d <= 1 ? m[2] : null;
-      const reach = side < 0 ? (t === 4 ? 5 : max) : max;
-      if (a > reach || d > flare || (t === 4 && a === reach && d % 4 > 1)) return null;
-      return a >= reach - 1 ? m[0] : side < 0 ? m[2] : u > c ? m[1] : m[2];
-    });
-  } else if (cls === 'spear') {
-    slant(p, haft(20));
-    slant(p, (u, v) => {
-      const a = Math.abs(v);
-      if (t === 1) return u >= 19 && u <= 27 && a <= Math.min(3, (28 - u) * 0.7) ? edge(v, 3, m) : u >= 16 && u < 19 && a <= 1 ? R.crust[u % 2] : null;
-      if (t === 2) return u >= 18 && u <= 28 && a <= Math.min((u - 16) * 0.8, 3.2, (29 - u) * 0.6) ? edge(v, 3, m) : u === 17 && a <= 1 ? R.red[1] : null;
-      if (t === 3) return (u >= 18 && u <= 28 && a <= Math.min(2.2, 28.4 - u)) || (u >= 17 && u <= 18 && a <= 6) ? edge(v, 3, m) : null;
-      if (t === 4) return u >= 15 && u <= 28 && a <= Math.min(4.4 - ((u - 15) % 5) * 0.9, (29 - u) * 0.9) ? edge(v, 3, m) : null;
-      const prong = a >= 5 && a <= 6 && u >= 18 && u <= 25; // trident
-      return prong ? m[v < 0 ? 0 : 1] : u >= 16 && u <= 18 && a <= 6 ? R.gold[v < 0 ? 0 : 1] : u > 18 && u <= 28 && a <= Math.min(2.2, 28.5 - u) ? edge(v, 2.2, m) : null;
-    });
-  } else if (cls === 'pick') {
-    slant(p, haft([0, 23, 23, 24, 24, 24][t]));
-    slant(p, (u, v) => {
-      const a = Math.abs(v), max = [0, 8, 10, 12, 12, 12][t], bend = [0, 0.02, 0.035, 0.045, 0.05, 0.055][t], c = 23 - a * a * bend;
-      let w = t === 1 ? 2.4 : t === 2 ? 1.7 - a * 0.04 : t === 3 ? 2.2 - a * 0.1 : t === 4 ? 2.3 + (a % 4 < 2 ? 0.7 : -0.7) - a * 0.08 : 2.6 - a * 0.12;
-      if (t === 1 && v > 0 && a > 5) w = 0; // stone: a hammer on one side
-      if (a > max || Math.abs(u - c) > w) return null;
-      if (a <= 1 && t >= 3) return R.gold[u > c ? 1 : 2];
-      return u - c > w - 1.4 ? m[0] : a >= max - 2 ? (t === 5 ? '#ffffff' : m[1]) : u >= c ? m[1] : m[2];
-    });
-  } else { // bow: a curved limb and a straight string
-    const limb: Ramp = t < 3 ? R.wood : m, half = [0, 9, 11, 12, 12, 13][t];
-    slant(p, (u, v) => {
-      const a = Math.abs(v); if (a > half) return null;
-      const re = t >= 3 && a > half - 4 ? (a - half + 4) * 0.9 : 0, c = 22 - (a * a) / (t === 1 ? 16 : 13) + re, w = t === 4 && a % 5 === 3 ? 2.4 : a < 3 ? 1.6 : 1.1;
-      if (Math.abs(u - c) <= w) return a <= 2 ? (t === 2 ? R.copper[1] : t >= 3 ? R.gold[1] : R.crust[0]) : t === 2 && a > half - 3 ? R.copper[0] : u > c ? limb[0] : limb[v < 0 ? 1 : 2];
-      const s = 22 - (half * half) / (t === 1 ? 16 : 13) + (t >= 3 ? 3 : 0);
-      return Math.abs(u - s) <= 0.5 && a < half ? (t === 5 ? '#fff3b0' : t === 4 ? '#e4c6ff' : '#efe6d0') : null;
-    });
-  }
-}
-
 /* ---------- everything else ---------- */
 type Draw = (p: Paint) => void;
-const plate = (r: Ramp, spread = 0): Draw => p => { // the body all armour shares
-  p.poly([3 - spread, 2, 6, 2, 7, 4, 9, 4, 10, 2, 13 + spread, 2, 14, 7, 12, 8, 12, 14, 4, 14, 4, 8, 2, 7], (x, y) => (x < 5 || y < 4 ? r[0] : x > 10 ? r[2] : r[1]));
-};
 const cube = (top: string, topD: string, side: Ramp): Draw => p => { // a small block in the game's own view
   p.poly([8, 1, 15, 4.6, 8, 8.4, 1, 4.6], (x, y) => ((x * 7 + y * 5) % 6 === 0 ? topD : top)); p.poly([1, 4.6, 8, 8.4, 8, 15, 1, 11.4], side[1]); p.poly([15, 4.6, 8, 8.4, 8, 15, 15, 11.4], side[2]);
 };
@@ -171,6 +103,11 @@ const ART: Record<string, Draw> = {
   wool: p => { const w = ["#ffffff", "#f7f1ea", "#dccfc4", "#b8a7a4"]; for (const [x, y, s] of [[10.6, 6, 3.3], [4.4, 6.4, 3], [7.4, 5, 3.4], [11.2, 9.8, 3], [3.8, 10, 2.8], [7.5, 9.6, 4.4]]) p.ell(x, y, s, s, w); p.dots("6,9 7,8 8,8 9,9 9,10 8,11 7,10", "#c9b8b2"); },
   shadow_dust: p => { p.poly([2, 14, 5, 9, 8, 7.5, 11, 9, 14.5, 14], (x, y) => (x + y < 16 ? R.purple[1] : x > 9 ? R.purple[3] : R.purple[2])); p.dots('8,8 6,10', R.purple[0]); p.fill(4, 4, 2, 2, R.purple[2]).fill(9, 2, 2, 2, R.purple[1]).fill(12, 5, 1, 2, R.purple[2]).set(7, 5, R.purple[0]); },
   light_shard: p => { const l = R.light; p.poly([8.5, 0.8, 12, 6, 9.5, 14.8, 7, 14.8, 4, 7], x => (x < 7 ? l[0] : x < 9 ? l[1] : l[2])); p.poly([12, 9, 14.5, 11, 12.5, 14.5, 10.8, 12], l[2]); p.poly([3, 9, 4.6, 12, 3.6, 14, 1.6, 12], l[1]); p.dots('2,4 13,3', '#fff3b0'); },
+  // what the four lords leave behind
+  dragon_heart: p => { p.fill(4, 2, 3, 3, R.red[3]).fill(9, 1, 3, 4, R.red[3]).fill(4, 2, 1, 2, R.red[2]).fill(9, 1, 1, 3, R.red[2]); p.poly([8, 14.6, 2, 9, 1.6, 6, 4, 3.6, 7, 4, 8, 5.4, 9.6, 4, 12.4, 4, 14.4, 6.4, 13.6, 9.4], (x, y) => (x + y < 9 ? R.red[1] : x > 10 || y > 11 ? R.red[3] : R.red[2])); p.dots('4,5 3,6', '#ff9c86'); p.poly([8, 12.4, 5, 9.6, 5.4, 7, 8, 7.8, 10.4, 7, 10.6, 9.6], R.fire[2]).poly([8, 11, 6.4, 9.4, 8, 8.2, 9.4, 9.4], R.fire[1]).dots('7,9 8,9', '#ffffff'); p.dots('4,8 12,7 11,11 5,11 10,5', R.fire[2]).dots('6,2 11,2', R.fire[1]); },
+  drowned_pearl: p => { const s = ['#c4ecec', '#8fbcc2', '#4a7e88', '#1f4a54']; p.poly([3, 9, 1, 5, 3, 2, 6, 1, 10, 1, 13, 2, 15, 5, 13, 9], (x, y) => (y < 2 || x < 2 ? s[0] : x === 4 || x === 7 || x === 8 || x === 11 ? s[2] : s[1])); p.poly([1, 9, 15, 9, 14, 12, 11, 14.6, 5, 14.6, 2, 12], (x, y) => (y < 10 ? s[0] : x > 11 || y > 13 ? s[3] : s[2])); p.fill(3, 8, 10, 2, s[3]); p.ell(7.5, 7.5, 3.4, 3.4, ['#f4fffb', '#9ffbe4', '#35d0b4', '#127a80']); p.fill(6, 5, 2, 2, '#ffffff').dots('9,9', '#9ffbe4'); p.fill(4, 11, 8, 1, s[1]); },
+  warden_link: p => { const s: Ramp = ['#d08a5c', '#8a5a44', '#5e4038', '#3c2a2c']; slant(p, (u, v) => { const a = Math.abs(v), d = Math.max(Math.abs(u - 15) - 5, 0), q = Math.hypot(d, a); if (q > 6.6) return null; if (q < 2.6) return null; if (q < 3.7) return v < 0 ? '#ff4a1c' : '#ffb03a'; return v < -4.6 ? s[0] : v < 0 ? ((u * 3) % 7 === 0 ? s[2] : s[1]) : v < 4.6 ? s[2] : s[3]; }); p.dots('3,8 4,7', '#ffd0a0').dots('6,3 12,8', '#b87850'); },
+  first_light: p => { p.poly([8, 0.4, 9.6, 6.4, 15.6, 8, 9.6, 9.6, 8, 15.6, 6.4, 9.6, 0.4, 8, 6.4, 6.4], (x, y) => (x + y < 14 ? R.light[1] : R.light[2])); p.poly([8, 3.6, 12.4, 8, 8, 12.4, 3.6, 8], (x, y) => (x + y < 14 ? '#ffffff' : R.light[1])); p.fill(7, 7, 2, 2, '#ffffff'); p.dots('3,3 12,12', '#ffb48a').dots('12,3 3,12', R.light[2]); },
   dragon_scale: p => { p.poly([8, 15, 2, 8, 3, 3, 8, 1, 13, 3, 14, 8], x => (x < 5 ? R.red[0] : x < 9 ? R.red[1] : R.red[2])); p.line(8, 3, 8, 13, R.red[3]); p.line(5, 5, 8, 8, R.red[2]); p.line(11, 5, 8, 8, R.red[3]); p.dots('4,4 5,3', '#ffe0c0'); p.dots('8,14 7,13', R.gold[1]); },
   coin: p => { p.ell(7.5, 7.5, 6, 6, R.gold); p.ell(7.5, 7.5, 3.9, 3.9, [R.gold[2], R.gold[1], R.gold[1], R.gold[0]]); p.fill(7, 5, 2, 6, R.gold[3]).dots('6,6 6,10 9,10', R.gold[3]); p.dots('3,4 4,3', '#ffffff'); },
   berries: p => { p.line(8, 1, 5, 6, R.green[2]); p.line(8, 1, 11, 6, R.green[2]); p.fill(9, 1, 4, 2, R.green[1]).fill(9, 1, 3, 1, R.green[0]); p.ell(4.6, 8.6, 3, 3, R.pink); p.ell(10.8, 8, 3, 3, R.red); p.ell(7.8, 12, 2.7, 2.7, R.pink); p.dots('3,7 10,6 7,11', '#ffffff'); },
@@ -204,17 +141,10 @@ const ART: Record<string, Draw> = {
   chest: p => { p.poly([1, 7, 3, 3, 7, 1.6, 9, 1.6, 13, 3, 15, 7], (x, y) => (y < 4 ? '#7fd0c4' : '#4fa39c')); p.fill(1, 8, 14, 6, '#3f8f8c').fill(1, 13, 14, 1, '#2f6f76').fill(1, 7, 14, 1, R.gold[1]); for (const x of [3, 11]) p.fill(x, 3, 2, 11, '#a5674e').fill(x, 3, 1, 11, '#c98f5f'); p.box(7, 6, 2, 4, R.gold); p.dots('2,14 13,14', '#5a3b48'); },
   bed: p => { p.ell(3.4, 6.4, 3, 5, ['#d6a264', '#a5674e', '#834b47', '#6e4444']); p.fill(1, 10, 6, 4, null); p.fill(2, 5, 2, 2, R.gold[1]); p.poly([1, 9, 15, 9, 15, 13, 1, 13], '#a5674e'); p.fill(1, 12, 14, 1, '#6e4444'); p.fill(4, 7, 4, 3, '#fffaf0'); for (let i = 0; i < 7; i++) p.fill(8 + i, 7 + (i > 5 ? 1 : 0), 1, 4, ['#d9654f', '#d9654f', '#f3b25c', '#f3b25c', '#3f9c94', '#3f9c94', '#7d63b4'][i]); p.fill(8, 7, 6, 1, '#fff0d2'); p.dots('2,14 13,14 14,14', '#6e4444'); },
   fence: p => { for (const x of [2, 7, 12]) p.line(x, 14, x + 1, 2, '#8a5650').line(x + 1, 14, x + 2, 3, '#6e4444'); for (let j = 0; j < 4; j++) for (let x = 1; x < 15; x++) p.set(x, 4 + j * 3 + ((x + j * 5) % 10 < 5 ? 0 : 1), j & 1 ? '#c08a58' : '#e0b074').set(x, 5 + j * 3 + ((x + j * 5) % 10 < 5 ? 0 : 1), j & 1 ? '#a5674e' : '#c08a58'); },
-  armor_leather: p => { plate(R.wood)(p); p.fill(5, 2, 6, 2, null); p.fill(4, 2, 2, 3, '#f5efe6').fill(10, 2, 2, 3, '#dccfc4').fill(6, 4, 4, 2, '#f5efe6'); p.fill(4, 13, 8, 1, '#dccfc4'); p.dots('8,8 8,10', R.gold[1]); p.line(7, 6, 7, 12, R.wood[3]); },
-  armor_copper: p => { plate(R.copper)(p); for (let y = 6; y < 14; y += 2) for (let x = 4; x < 12; x++) p.set(x, y, (x + y / 2) % 2 ? R.copper[2] : R.copper[0]); p.fill(4, 11, 8, 1, R.wood[2]).set(8, 11, R.gold[0]); },
-  armor_iron: p => { plate(R.iron, 1)(p); p.fill(2, 5, 3, 1, R.iron[3]).fill(11, 5, 3, 1, R.iron[3]); p.line(8, 5, 8, 10, R.iron[0]); p.line(9, 5, 9, 10, R.iron[3]); p.fill(4, 11, 8, 1, R.iron[3]); p.fill(4, 12, 8, 1, R.blue[2]); },
-  armor_obsidian: p => { plate(R.obsidian)(p); p.poly([1, 7, 1, 1, 5, 3, 5, 7], R.obsidian[1]).poly([15, 7, 15, 1, 11, 3, 11, 7], R.obsidian[2]); p.dots('1,2 2,3 3,3', R.obsidian[0]); p.line(6, 7, 8, 10, R.obsidian[3]).line(10, 7, 8, 10, R.obsidian[3]); p.fill(7, 6, 2, 2, '#ff7fd0'); p.fill(4, 12, 8, 1, R.obsidian[3]); },
-  armor_dragon: p => { plate(R.red)(p); for (let y = 5; y < 14; y += 3) for (let x = 5; x < 12; x += 2) p.dots(`${x + (y % 2)},${y} ${x + (y % 2)},${y + 1}`, y % 2 ? R.red[0] : R.red[3]); p.poly([1, 6, 1, 1, 5, 4, 5, 7], R.gold[1]).poly([15, 6, 15, 1, 11, 4, 11, 7], R.gold[2]); p.fill(4, 11, 8, 1, R.gold[2]).fill(7, 10, 2, 3, R.gold[0]); },
   core_ember: orb(R.fire, '8,4 7,6 8,6 6,8 7,8 8,8 9,8 6,10 7,10 8,10 9,10 7,5 7,7 8,7 9,7 6,9 7,9 8,9 9,9'), core_frost: orb(R.blue, '8,4 8,5 8,6 8,7 8,8 8,9 8,10 8,11 5,6 6,7 10,8 11,9 11,6 10,7 6,8 5,9'),
   core_storm: orb(R.gold, '9,4 8,5 7,6 6,7 7,8 8,8 9,8 8,9 7,10 6,11 7,7'), core_soul: orb(R.purple, '7,5 8,5 6,6 7,6 8,6 9,6 6,7 9,7 6,8 7,8 8,8 9,8 6,9 7,9 8,9 9,9 6,10 8,10 5,11'),
   arrow: p => slant(p, (u, v) => { const a = Math.abs(v); return u >= 23 && u <= 28 && a <= Math.min(3, 28.5 - u) ? edge(v, 3, R.stone) : u >= 6 && u < 23 && a <= 0.5 + (u % 2) * 0.6 ? R.crust[v < 0 ? 0 : 1] : u >= 3 && u <= 9 && a <= 4 && a >= 1 ? (v < 0 ? '#fff6e0' : R.red[1]) : null; }),
   glider: p => { p.poly([8, 1, 15, 8, 12, 7, 10, 9, 8, 7, 6, 9, 4, 7, 1, 8], x => (x < 8 ? (x < 5 ? R.red[0] : R.red[1]) : x > 11 ? R.red[2] : '#fff6e0')); p.line(4, 7, 7, 13, R.wood[1]).line(12, 7, 9, 13, R.wood[2]).line(6, 13, 10, 13, R.wood[0]); p.line(8, 1, 8, 7, R.wood[2]); },
-  shadowbane: p => { slant(p, (u, v) => { const a = Math.abs(v), w = u < 14 ? 2 : u < 24 ? 3.2 : (28.5 - u) * 0.8; if (u > 10 && u <= 28 && a <= w) return v === 0 ? '#ffd45e' : v < 0 ? '#ffffff' : v < 3 ? '#fff3b0' : '#ffd45e'; if (a <= 8 && Math.abs(u - 9 - (a > 4 ? (a - 4) * 0.9 : 0)) <= 1) return R.gold[v < 0 ? 1 : 2]; return u >= 4 && u < 9 && a <= 1 ? R.navy[v < 0 ? 0 : 1] : u >= 2 && u < 4 && a <= 1 ? R.gold[0] : null; }); p.dots('5,10', '#6bc7f0'); p.dots('4,2 13,12 2,5', '#ffce5c'); },
-  widow_cutlass: p => { slant(p, (u, v) => { const o = v - 3.4 + (u - 19) ** 2 / 22, a = Math.abs(v); if (u > 10 && u <= 27 && Math.abs(o) <= Math.min(2.6, 1.3 + (u - 11) * 0.12, (28 - u) * 1.2)) return o < -1 ? R.teal[1] : o < 1 ? '#eafffb' : o < 2 ? R.teal[1] : R.teal[2]; if (u >= 4 && u <= 10 && v >= 4 && v <= 6) return R.gold[2]; return (u >= 9 && u <= 10 && a <= 5) || (u >= 3 && u <= 4 && v <= 5 && v >= -1) ? R.gold[1] : u > 4 && u < 9 && a <= 1 ? R.navy[v < 0 ? 0 : 1] : null; }); p.dots('11,9 13,12', '#c8fff4'); },
 
   /* 3.0 building blocks */
   plaster_cream: soft(['#fff6e2', '#efddc0', '#d3bda2'], p => p.dots('2,9 3,10 4,9 5,11 6,12 7,11 9,11 10,12 11,10 12,10 13,9', '#d9785c')), plaster_rose: soft(['#f8cdbd', '#e2a99a', '#c48a84'], p => p.dots('2,9 3,10 4,9 5,11 6,12 7,11 9,11 10,12 11,10 12,10 13,9', '#a84f6c')),
@@ -304,9 +234,6 @@ const ART: Record<string, Draw> = {
   crystal_lamp: p => { p.fill(4, 13, 8, 2, '#5a4a6a').fill(5, 12, 6, 1, '#8593b4'); p.poly([8, 1, 11, 5, 10, 12, 6, 12, 5, 5], x => (x < 7 ? '#ffffff' : x < 9 ? '#a9f0ff' : '#7f9af0')); p.poly([3, 6, 5, 8, 5, 12, 3, 12], '#c0a8ff').poly([13, 6, 11, 8, 11, 12, 13, 12], '#8fe0ff'); },
   silk_net: p => { p.fill(1, 1, 14, 2, '#a5674e'); for (const x of [2, 5, 8, 11, 13]) p.line(x, 3, x, 12 + (x % 3), '#dfe4f4'); for (const y of [5, 8, 11]) p.line(2, y, 13, y + 1, '#b9c0dc'); p.dots('5,6 8,9 11,6', '#a9f0ff'); },
   skull_post: p => { p.fill(7, 9, 2, 6, '#8a5650').fill(5, 14, 6, 1, '#7484a8'); p.fill(4, 1, 8, 6, '#f4ecd8').fill(5, 7, 6, 2, '#d8c8ac').fill(5, 3, 2, 2, '#3a2a40').fill(9, 3, 2, 2, '#3a2a40').fill(7, 6, 2, 1, '#3a2a40'); p.line(2, 10, 13, 10, '#e0c8a0').dots('5,3 9,3', '#ffb648'); },
-  armor_fur: p => { p.poly([1, 4, 4, 2, 6, 3, 9, 3, 11, 2, 14, 4, 13, 8, 11, 7, 11, 14, 4, 14, 4, 7, 2, 8], x => (x < 6 ? '#b08a68' : x > 9 ? '#5a4034' : '#8a6a50')); p.fill(7, 4, 1, 9, '#f2e6d4').fill(4, 11, 7, 1, '#5a4034').fill(5, 2, 5, 2, '#f2e6d4'); },
-  armor_royal: p => { p.poly([1, 4, 4, 2, 6, 3, 9, 3, 11, 2, 14, 4, 13, 8, 11, 7, 11, 14, 4, 14, 4, 7, 2, 8], x => (x < 6 ? '#ffffff' : x > 9 ? '#b9c4d8' : '#e9edf6')); p.fill(7, 4, 1, 9, '#ffd866').fill(5, 7, 5, 1, '#ffd866').fill(4, 12, 7, 2, '#2f5cb0').fill(1, 4, 3, 1, '#ffd866').fill(12, 4, 3, 1, '#ffd866'); },
-  armor_crystal: p => { p.poly([1, 4, 4, 2, 6, 3, 9, 3, 11, 2, 14, 4, 13, 8, 11, 7, 11, 14, 4, 14, 4, 7, 2, 8], x => (x < 6 ? '#dff4ff' : x > 9 ? '#3f4a9a' : '#7f9af0')); p.fill(7, 4, 1, 9, '#a9f0ff').fill(4, 11, 7, 1, '#3f4a9a').fill(5, 2, 5, 2, '#a9f0ff'); },
   s_spring: p => { for (const [x, y] of [[8, 3], [4, 6], [12, 6], [6, 11], [10, 11]] as const) p.fill(x - 2, y - 1, 4, 4, '#ff9ac0').fill(x - 1, y - 1, 2, 1, '#ffd0de'); p.fill(6, 6, 4, 4, '#ffe08a') },
   s_summer: p => { p.fill(4, 4, 8, 8, '#ffce5c').fill(5, 5, 4, 3, '#fff6c9'); p.fill(7, 0, 2, 2, '#ffb04a').fill(7, 14, 2, 2, '#ffb04a').fill(0, 7, 2, 2, '#ffb04a').fill(14, 7, 2, 2, '#ffb04a').fill(2, 2, 2, 2, '#ff9a3c').fill(12, 2, 2, 2, '#ff9a3c').fill(2, 12, 2, 2, '#ff9a3c').fill(12, 12, 2, 2, '#ff9a3c') },
   s_autumn: p => { p.poly([8, 1, 11, 4, 14, 4, 13, 8, 15, 10, 9, 12, 7, 12, 1, 10, 3, 8, 2, 4, 5, 4], (x, y) => (x + y < 13 ? '#ffb04a' : '#d8582a')); p.line(8, 4, 8, 15, '#8a3a24').line(8, 9, 12, 6, '#8a3a24').line(8, 9, 4, 6, '#8a3a24') },
@@ -370,22 +297,25 @@ const ART: Record<string, Draw> = {
   galleon: p => { p.poly([1, 10, 15, 10, 12.4, 14, 3.4, 14], (_x, y) => (y < 11 ? R.wood[0] : R.wood[1])); p.line(8, 1, 8, 9, R.wood[2]); p.poly([9, 2, 14, 6, 9, 9], '#cfd6e8').poly([7, 2, 7, 9, 2, 8], '#ffffff'); p.dots('8,0 9,0', R.red[1]); },
   greattree: p => { p.box(6, 9, 4, 5, R.wood); p.dots('5,14 10,14', R.wood[2]); p.ell(7.5, 5.6, 6.2, 4.8, R.green); p.ell(4.4, 8, 3, 2.4, R.green); p.ell(11, 8, 3, 2.4, R.green); p.dots('5,4 10,5 7,7', '#ffce5c'); },
   cavemouth: p => { p.ell(7.5, 9, 6.6, 6.6, R.stone); p.fill(0, 14, 16, 2, null); p.poly([8, 5.4, 12, 9, 12, 14, 4, 14, 4, 9], INK); p.dots('6,9 9,9', '#ffce5c'); },
+  g_eye: p => { p.poly([0.6, 8, 4, 4.4, 8, 3, 12, 4.4, 15.4, 8, 12, 11.6, 8, 13, 4, 11.6], (_x, y) => (y > 10 ? '#cdb285' : '#fbf0d9')); p.fill(6, 5, 4, 6, '#3f86c4').fill(5, 6, 6, 4, '#3f86c4').fill(6, 5, 3, 2, '#8fe3ff').fill(7, 7, 2, 2, INK); },
+  g_eye_off: p => { p.poly([0.6, 8, 4, 4.4, 8, 3, 12, 4.4, 15.4, 8, 12, 11.6, 8, 13, 4, 11.6], (_x, y) => (y > 10 ? '#5f6d78' : '#8b98a5')); p.fill(6, 5, 4, 6, '#4a5d68').fill(5, 6, 6, 4, '#4a5d68').fill(7, 7, 2, 2, INK); for (const [d, c] of [[-1, INK], [2, INK], [0, '#ef6f5e'], [1, '#a93c3c']] as const) p.line(2 + d, 2, 13 + d - (d > 1 ? 1 : 0), 13, c); },
+  g_power: p => { const c = '#ef6f5e', d = '#a93c3c'; p.fill(4, 3, 2, 2, c).fill(3, 4, 2, 2, c).fill(2, 5, 2, 6, c).fill(3, 10, 2, 2, c).fill(4, 11, 2, 2, d).fill(5, 12, 6, 2, d).fill(10, 11, 2, 2, d).fill(11, 10, 2, 2, d).fill(12, 5, 2, 6, d).fill(11, 4, 2, 2, c).fill(10, 3, 2, 2, c).fill(7, 1, 2, 7, '#fbf0d9').fill(7, 7, 2, 1, '#cdb285'); },
 };
 
 const cache = new Map<string, HTMLCanvasElement>();
-/** The shared 16x16 bitmap, for drawImage. */
+/** The shared bitmap, for drawImage: 32x32 for weapons and armour, 16x16 for everything else. Always give drawImage a size. */
 export function iconBitmap(id: ItemId | string): HTMLCanvasElement {
   let cv = cache.get(id);
   if (!cv) {
-    const p = new Paint(16), m = /^(sword|dagger|axe|spear|bow|pick)_(\w+)$/.exec(id), t = m ? TIER_KEY.indexOf(m[2] as 'stone') : -1;
-    if (ART[id]) ART[id](p); else if (m && t > 0) weapon(p, m[1] as WeaponClass, t); else if (/^(sword|dagger|axe|spear|bow|pick)$/.test(id)) weapon(p, id as WeaponClass, 3); else p.box(3, 3, 10, 10, R.purple).fill(7, 5, 2, 4, '#fff6e0').fill(7, 10, 2, 1, '#fff6e0');
-    cv = p.outline().canvas(); cache.set(id, cv);
+    cv = weaponBitmap(/^(sword|dagger|axe|spear|bow|pick)$/.test(id) ? id + '_iron' : id) ?? armorBitmap(id) ?? undefined;
+    if (!cv) { const p = new Paint(16); if (ART[id]) ART[id](p); else p.box(3, 3, 10, 10, R.purple).fill(7, 5, 2, 4, '#fff6e0').fill(7, 10, 2, 1, '#fff6e0'); cv = p.outline().canvas(); }
+    cache.set(id, cv);
   }
   return cv;
 }
-const copy = (src: HTMLCanvasElement, scale: number) => { const cv = document.createElement('canvas'); cv.width = src.width; cv.height = src.height; cv.className = 'pxi'; cv.style.width = cv.style.height = src.width * scale + 'px'; cv.style.imageRendering = 'pixelated'; cv.getContext('2d')!.drawImage(src, 0, 0); cv.setAttribute('aria-hidden', 'true'); return cv; };
-/** A fresh canvas element, shown at 16 x scale CSS pixels. */
-export const icon = (id: ItemId | string, scale = 2): HTMLCanvasElement => copy(iconBitmap(id), scale);
+const copy = (src: HTMLCanvasElement, css: number) => { const cv = document.createElement('canvas'); cv.width = src.width; cv.height = src.height; cv.className = 'pxi'; cv.style.width = cv.style.height = css + 'px'; cv.style.imageRendering = src.width > css * (devicePixelRatio || 1) ? 'auto' : 'pixelated'; cv.getContext('2d')!.drawImage(src, 0, 0); cv.setAttribute('aria-hidden', 'true'); return cv; };
+/** A fresh canvas element, shown at 16 x scale CSS pixels whatever the bitmap holds. */
+export const icon = (id: ItemId | string, scale = 2): HTMLCanvasElement => copy(iconBitmap(id), 16 * scale);
 
 /* ---------- portraits ---------- */
 interface Face { skin: Ramp; hair: Ramp; cloth: Ramp; style: 'short' | 'long' | 'bun' | 'bald' | 'wild' | 'hood'; beard?: 'short' | 'full' | 'braid'; hat?: 'straw' | 'crown' | 'goggles' | 'cap' | 'tricorn'; brow?: boolean; old?: boolean; mouth?: 'smile' | 'flat' | 'grin'; extra?: Draw; eye?: string }
@@ -459,7 +389,7 @@ export function portrait(name: string, scale = 1): HTMLCanvasElement {
     else { const h = strHash(key), pick = <T,>(a: T[], s: number) => a[(h >>> s) % a.length]; face(p, { skin: pick(SKIN, 0), hair: pick(HAIR, 4), cloth: pick([R.blue, R.green, R.red, R.gold, R.purple, R.teal, R.pink], 8), style: pick<Face['style']>(['short', 'long', 'bun', 'wild', 'short', 'hood'], 12), beard: pick<Face['beard']>([undefined, undefined, undefined, 'short', undefined, 'full'], 16), hat: pick<Face['hat']>([undefined, undefined, 'cap', undefined, 'straw', undefined, undefined], 20), mouth: pick<Face['mouth']>(['smile', 'grin', 'smile', 'flat'], 24) }); }
     cv = p.outline().canvas(); faces.set(key, cv);
   }
-  return copy(cv, scale);
+  return copy(cv, 32 * scale);
 }
 export const GLYPHS = ['heart', 'heart_half', 'heart_empty', 'stamina', 'beacon', 'beacon_lit', 'village', 'camp', 'ruin', 'keep', 'nest', 'galleon', 'greattree', 'cavemouth', 'sword', 'hand', 'dodge', 'jump', 'bag', 'map', 'turn', 'quest', 'lock', 'sun', 'moon', 'point', 'close', 'settings', 'shield', 'hammer', 'skull', 'star', 'music', 'speaker', 'exit'];
 export const PORTRAITS = Object.keys(PEOPLE);

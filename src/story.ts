@@ -117,8 +117,8 @@ export class Story {
   private tree(): Target {
     const p = this.g.hero.pos; let b: Target = null, bd = 1e9; try { for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) for (const q of this.g.world.chunk(Math.floor(p.x / CS) + i, Math.floor(p.z / CS) + j).props) if (/^(oak|birch|pine|autumn|snowpine)$/.test(q.type)) { const d = Math.hypot(q.x + 0.5 - p.x, q.z + 0.5 - p.z); if (d < bd) { bd = d; b = { x: q.x + 0.5, z: q.z + 0.5 }; } } } catch { /* no trees, no arrow */ } return b;
   }
-  private has(re: RegExp) { return (this.g.save.inv?.slots ?? []).some(s => !!s && re.test(s.id)) || re.test(this.g.save.inv?.armor ?? ''); }
-  private copper() { return !!this.flag('copper') || this.has(/^(sword|dagger|axe|spear|bow|pick|armor)_(copper|iron|obsidian|diamond|dragon)$/); }
+  private has(re: RegExp) { return (this.g.save.inv?.slots ?? []).some(s => !!s && re.test(s.id)) || Object.values(this.g.save.inv?.worn ?? {}).some(s => !!s && re.test(s)); }
+  private copper() { return !!this.flag('copper') || this.has(/^(sword|dagger|axe|spear|bow|pick|helm|armor|legs|boots)_(copper|iron|obsidian|diamond|dragon)$/); }
   private slime() { const p = this.g.hero.pos, w = this.g.world; for (let k = 0; k < 12; k++) { const a = this.g.hero.yaw + k * 0.55, x = p.x + Math.sin(a) * 7, z = p.z + Math.cos(a) * 7; if (w.isWater(Math.floor(x), Math.floor(z)) || Math.abs(w.floorAt(x, p.y + 4, z) - p.y) > 2) continue; this.g.enemies.spawn('slime', x, z); return; } this.g.enemies.spawn('slime', p.x + 5, p.z); }
 
   /** Scenes wait their turn: never over an open window, a fight in the air, or each other. */
