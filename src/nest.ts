@@ -193,7 +193,7 @@ function tick(r: Rites, s: Structure, dt: number) {
   const m = mem, C = [1, 0, -1, 0][m.rot], S = [0, 1, 0, -1][m.rot], dx = p.x - s.x, dz = p.z - s.z, u = dx * C - dz * S, v = dx * S + dz * C, X = (a: number, b: number) => s.x + a * C + b * S, Z = (a: number, b: number) => s.z - a * S + b * C;
   // the roof is not a door: whoever comes in over the rim is breathed out again, at the front
   if (p.y > s.y + 4.5 && Math.hypot(u, v) < NEST_R - 7 && g.hp > 0 && !g.enemies.boss) {
-    const d = s.spots.find(q => q.type === 'door'); if (d) { g.bits.burst(p.x, p.y + 0.5, p.z, ['#ff9a3c', '#ffd45e', '#3a3038'], 26, 6); p.set(d.x, d.y, d.z); g.hero.vy = 0; g.hero.push.set(0, 0, 0); g.hero.inv = Math.max(g.hero.inv, 1); g.flash(0.6); g.shake(0.7); g.sfx('boss_roar', 0.6); g.sfx('fire'); g.say('Lumi: It sneezed. We were in the nose. Front door, please.', 5); } return;
+    const d = s.spots.find(q => q.type === 'door'); if (d) { g.bits.burst(p.x, p.y + 0.5, p.z, ['#ff9a3c', '#ffd45e', '#3a3038'], 26, 6); p.set(d.x, d.y, d.z); g.hero.vy = 0; g.hero.push.set(0, 0, 0); g.hero.inv = Math.max(g.hero.inv, 1); g.flash(0.6); g.shake(0.7); g.sfx('fx:dragon_hurt', 0.8); g.sfx('fire'); g.say('Lumi: It sneezed. We were in the nose. Front door, please.', 5); } return;
   }
   if (!r.has(s, 'crossed') && Math.hypot(u - DEN.u, v - DEN.v) < 9.5) { r.set(s, 'crossed'); g.ui.toast('Far behind you, a flue falls open'); }
   // the heart plays its five stones, over and over, until somebody answers
@@ -207,7 +207,7 @@ function tick(r: Rites, s: Structure, dt: number) {
   } else { m.t = 0; m.step = -1; }
   /* the mother: once as an omen over the forecourt, then again and again along the gallery */
   const W = dragon(g), here = u > -15.6 && u < 23.9 && v > -9.8 && v < 13.9, open = here && v < 7.9 && !g.enemies.boss && g.hp > 0;
-  const send = (from: number, to: number, lane: number, burn: boolean) => { m.k = 0; m.dir = Math.sign(to - from); m.from = from; m.to = to; m.lane = lane; m.burn = burn; m.hit = false; g.sfx('boss_roar', burn ? 0.55 : 0.9); g.shake(burn ? 0.2 : 0.6); };
+  const send = (from: number, to: number, lane: number, burn: boolean) => { m.k = 0; m.dir = Math.sign(to - from); m.from = from; m.to = to; m.lane = lane; m.burn = burn; m.hit = false; g.sfx('fx:dragon_roar', burn ? 0.4 : 0.7); g.shake(burn ? 0.2 : 0.6); };
   if (m.k < 0) {
     if (!r.has(s, 'omen') && Math.abs(u) < 6 && v < 50 && v > 41) { r.set(s, 'omen'); r.snuff = 1; send(-34, 34, 46, false); }
     else if (open && !r.has(s, 'crossed')) { m.wait -= dt; if (m.wait <= 0) { m.wait = 3.4; const d = Math.random() < 0.5 ? 1 : -1, lane = clamp(v + (Math.random() - 0.5) * 2, -7, 5); send(d > 0 ? -16 : 24, d > 0 ? 24 : -16, lane, true); r.E.fx.mark('line', X(m.from, lane), s.y, Z(m.from, lane), Math.atan2(C * d, -S * d), 40, 5.4, WARN, '#ff7a2a'); } }

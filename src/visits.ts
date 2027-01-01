@@ -30,7 +30,7 @@ export class Visits {
     if (u.effect === 'wish' && f['wish:' + s.id] === g.day) return null; if (u.effect === 'stars' && g.night < 0.5) return null; return { label: u.label, go: () => void this.use(s, u.effect) };
   }
   private light(s: Structure, b: { x: number; y: number; z: number }) {
-    const g = this.g, w = g.world; w.addProp('torch', Math.floor(b.x), b.y, Math.floor(b.z)); g.sfx('beacon_charge', 0.7); g.bits.burst(b.x, b.y + 0.6, b.z, ['#ffb454', '#fff0b0', '#ff7a3c'], 16, 3);
+    const g = this.g, w = g.world; w.addProp('torch', Math.floor(b.x), b.y, Math.floor(b.z)); g.sfx('fire', 0.8); g.bits.burst(b.x, b.y + 0.6, b.z, ['#ffb454', '#fff0b0', '#ff7a3c'], 16, 3);
     const l = s.spots.filter(q => q.type === 'brazier'), n = l.filter(q => w.propAt(Math.floor(q.x), Math.floor(q.z), q.y)?.type === 'torch').length; if (n < l.length) { g.ui.toast(`${n} of ${l.length} fires`); return; }
     g.shake(0.4); g.sfx('boss_slam', 0.8); for (const q of s.spots) if (q.type === 'gate') { w.set(Math.floor(q.x), Math.floor(q.y), Math.floor(q.z), 0); g.bits.burst(q.x, q.y + 0.5, q.z, ['#8593b4', '#b4c0d6'], 5, 2); } g.say('Lumi: He is OPEN. Something behind the fires moved. Go and see! I am right behind you. Slightly further behind.', 5.5); g.log('temples');
   }

@@ -109,8 +109,8 @@ const g = {
   heal(n: number) { g.hp = Math.min(g.maxHp, g.hp + n); ui.refresh(); },
   useOnWorld, drop, say: (s: string, d = 4) => ui.say(s, d),
   sfx(n: Sfx, v = 1, x?: number, z?: number) {
-    let pan = 0; if (x !== undefined && z !== undefined) { const dx = x - hero.pos.x, dz = z - hero.pos.z, d = Math.hypot(dx, dz); if (d > 26) return; v *= 1 - d / 28; pan = clamp((dx * Math.cos(view.yaw) - dz * Math.sin(view.yaw)) / 14, -1, 1); }
-    sound.sfx(n, v, pan);
+    let pan = 0, far = 0; if (x !== undefined && z !== undefined) { const dx = x - hero.pos.x, dz = z - hero.pos.z, d = Math.hypot(dx, dz); if (d > 26) return; v *= 1 - d / 28; far = clamp((d - 3) / 23, 0, 1); pan = clamp((dx * Math.cos(view.yaw) - dz * Math.sin(view.yaw)) / 14, -1, 1); }
+    sound.sfx(n, v, pan, far);
   },
   shake(a: number) { if (ui.options.shake) shake = Math.max(shake, a); }, hitStop(s: number) { stop = Math.max(stop, s); },
   emit(e: GameEvent) { for (const f of listeners) f(e); }, on(f: (e: GameEvent) => void) { listeners.push(f); },
@@ -595,7 +595,7 @@ const XP: Record<string, number> = { slime: 4, shade: 5, skeleton: 6, spider: 5,
 const NAMES = BIOME_NAME;
 function slowly() { // a few times per second
   RADIUS = Math.min(3, Math.max(2, ui.options.range)); [far.reach, horizon.reach] = reachNow(); cheat.time = g.time; showBuild();
-  { const lord = rites.plan()?.boss; if (lord && rites.at && !rites.over(rites.at)) sound.made?.meet(lord); } // its voice is made while you walk through the rooms
+  { const lord = rites.plan()?.boss; if (lord && rites.at && !rites.over(rites.at)) sound.meet(lord); } // its voice is made while you walk through the rooms
   lightMap(); hearts(); save.log.level = stars.level; const pw = powers.now; ui.meter(pw ? { icon: POWER[pw].icon, frac: powers.light / powers.cost, cost: '' } : null, stars.level, stars.into / need(stars.level), stars.points); const p = hero.pos, foe = enemies.nearest(p.x, p.z, 11); g.danger += ((foe || vigil ? 1 : 0) - g.danger) * 0.25; if (!playing) return;
   if (save.flags.lumi && !save.flags['l:cam'] && !ui.open && !save.flags['l:look'] && g.t > 25) { save.flags['l:cam'] = 1; g.say(document.body.classList.contains('touch') ? 'Lumi: Drag the right side to look around. Pinch to come closer. Pinch a LOT and you see it like I do.' : 'Lumi: Hold the right mouse button and drag to look around. The wheel brings you closer. All the way, if you like.', 7); }
   court = !dream.active && world.structures(p.x, p.z, 4).some(s => s.kind === 'kingdom');
@@ -652,7 +652,7 @@ function tick(real: number) {
   if (!igniting) { const z = photoZoom || (playing ? ui.options.zoom * (1 - 0.13 * build.close * (ui.options.zoom > 0.5 ? 1 : 0)) * (enemies.boss?.id === 'dark' ? 1.4 : enemies.boss?.id === 'warden' ? 1.5 : enemies.boss ? 1.45 : rites.at && !dream.active ? 1.22 : court && !covered ? 1.18 : 1) : 1); view.setZoom(lerp(view.zoom, z, Math.min(1, real * 5))); }
   { const p = hero.pos, vx = Math.sin(view.yaw), vz = Math.cos(view.yaw), y = Math.floor(p.y + 0.05), hole = live && build.close > 0.3 && !flying && [0.8, 1.6].some(d => world.get(Math.floor(p.x + vx * d), y, Math.floor(p.z + vz * d))); uniforms.uPit.value += ((hole ? 1 : 0) - uniforms.uPit.value) * Math.min(1, real * 6); if (uniforms.uPit.value < 0.02) uniforms.uPit.value = 0; }
   hurtFx = Math.max(0, hurtFx - real * 2.5); view.hurt = Math.max(hurtFx, g.hp <= 2 && playing ? 0.35 + Math.sin(g.t * 5) * 0.15 : 0); flash = Math.max(0, flash - real * 1.1); view.flash = flash * flash; shake = Math.max(0, shake - real * 1.4);
-  ui.update(real); sound.update(real, { night: g.night, dark: heroDark, biome: world.biome(Math.floor(hero.pos.x), Math.floor(hero.pos.z)), danger: g.danger, boss: !!enemies.boss, underground: Math.max(g.underground, dream.active ? 0 : rites.dread), rain: g.rain, title: !playing, dream: dream.active, siege: g.siege > 0.4, season: g.season, weather: g.weather, gale: g.gale });
+  ui.update(real); sound.update(real, { night: g.night, dark: heroDark, biome: world.biome(Math.floor(hero.pos.x), Math.floor(hero.pos.z)), danger: g.danger, boss: !!enemies.boss, foe: enemies.boss?.id, down: g.hp <= 0, underground: Math.max(g.underground, dream.active ? 0 : rites.dread), rain: g.rain, title: !playing, dream: dream.active, siege: g.siege > 0.4, season: g.season, weather: g.weather, gale: g.gale });
   if (!playing) view.yaw = view.yawTo += real * 0.05;
   stream(1); { const away = dream.active || abyss.on; far.visible = horizon.visible = !away && g.underground < 0.98; if (!away) { far.update(focus.x, focus.z, playing ? 3 : 12, real); if (horizon.reach || horizon.size) horizon.update(focus.x, focus.z, playing ? 2 : 6, real); } } focus.lerp(hero.root.position, 1 - Math.exp(-real * 8)); eye.set(focus.x, focus.y + 0.7, focus.z); if (shake > 0.01) { eye.x += Math.sin(g.t * 71) * shake * 0.35; eye.y += Math.sin(g.t * 93) * shake * 0.35; }
   if (playing && !ui.open) { const q = (keys.has('KeyE') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0); if (q) view.yawTo += q * real * 2.4; } if (view.first) { eye.set(hero.pos.x, hero.root.position.y + 0.7, hero.pos.z); if (playing && !combat.busy && hero.speed < 0.2 && !hero.seated) hero.yaw = view.yaw + Math.PI; } hero.root.visible = !view.first || !playing; setNear(view.dist); if (!view.first) eye.y += 0.6 * smooth(0.7, 0.2, view.pitch);

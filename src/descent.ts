@@ -29,7 +29,7 @@ export class Abyss {
   /** The light is swallowed, and so is everybody near it. */
   async fall(s: Structure, still: () => boolean): Promise<void> {
     if (this.busy) return; this.busy = true; const g = this.g; try {
-      await wait(1500); if (!still()) return; const p = g.hero.pos; g.sfx('boss_roar', 0.6); g.sfx('soul'); g.shake(0.9); this.E.fx.ring(s.x, s.y + 0.4, s.z, 11, 0.3, 1.6, 1.1, ['#ffffff', '#a48cff', '#1b0f3a']); g.bits.sparkle(p.x, p.y + 1, p.z, VOID, 40, 6); await wait(700); if (!still()) return;
+      await wait(1500); if (!still()) return; const p = g.hero.pos; g.sfx('fx:dark_roar', 0.8); g.sfx('soul'); g.shake(0.9); this.E.fx.ring(s.x, s.y + 0.4, s.z, 11, 0.3, 1.6, 1.1, ['#ffffff', '#a48cff', '#1b0f3a']); g.bits.sparkle(p.x, p.y + 1, p.z, VOID, 40, 6); await wait(700); if (!still()) return;
       await g.ui.fade(1, 1.1, '#05020c'); if (!still()) { await g.ui.fade(0, 0.5, '#05020c'); return; }
       this.down(s); g.sfx('beacon_charge', 0.5); await wait(500); await g.ui.fade(0, 1.5, '#05020c'); if (!g.creative) g.save.flags['l:abyss'] = 1; g.ui.banner(this.site.name, 'The light went in. So did you');
     } finally { this.busy = false; }

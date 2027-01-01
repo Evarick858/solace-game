@@ -221,7 +221,7 @@ export class Wildlife {
   private goTo(a: Animal, x: number, z: number, then: Mood, t = 8) { a.mood = 'go'; a.tx = x; a.tz = z; a.then = then; a.t = t; a.stuck = 0; }
   private shore(a: Animal): boolean { const w = this.g.world, o = Math.random() * TAU; for (let i = 0; i < 8; i++) { const q = o + (i * TAU) / 8, s = Math.sin(q), c = Math.cos(q); for (let r = 1; r < 8; r++) if (w.isWater(Math.floor(a.x + s * r), Math.floor(a.z + c * r))) { const k = a.k.swim ? r + 0.8 : Math.max(0, r - 0.9); this.goTo(a, a.x + s * k, a.z + c * k, 'drink'); return true; } } return false; }
   /** A short flight to somewhere it can stand. */
-  private takeOff(a: Animal, dir: number, r: number): boolean { const g = this.g; for (let i = 0; i < 5; i++) { const q = dir + rnd(-0.7, 0.7) * (1 + i * 0.4), x = a.x + Math.sin(q) * r, z = a.z + Math.cos(q) * r, y = this.under(a, x, Math.min(H, a.y + 7), z); if (Math.abs(y - a.y) > 6 || !this.free(x, y, z, a) || (g.night > 0.5 && g.dark(x, z) > 0.6)) continue; a.mood = 'fly'; a.air = 0.01; a.ft = 0; a.fx = a.x; a.fy = a.y; a.fz = a.z; a.tx = x; a.tz = z; a.kz = a.kx = 0; a.step = y; a.away = false; a.aim = Math.atan2(x - a.x, z - a.z); if (Math.hypot(a.x - g.hero.pos.x, a.z - g.hero.pos.z) < 14) g.sfx('swing', 0.12, a.x, a.z); return true; } return false; }
+  private takeOff(a: Animal, dir: number, r: number): boolean { const g = this.g; for (let i = 0; i < 5; i++) { const q = dir + rnd(-0.7, 0.7) * (1 + i * 0.4), x = a.x + Math.sin(q) * r, z = a.z + Math.cos(q) * r, y = this.under(a, x, Math.min(H, a.y + 7), z); if (Math.abs(y - a.y) > 6 || !this.free(x, y, z, a) || (g.night > 0.5 && g.dark(x, z) > 0.6)) continue; a.mood = 'fly'; a.air = 0.01; a.ft = 0; a.fx = a.x; a.fy = a.y; a.fz = a.z; a.tx = x; a.tz = z; a.kz = a.kx = 0; a.step = y; a.away = false; a.aim = Math.atan2(x - a.x, z - a.z); if (Math.hypot(a.x - g.hero.pos.x, a.z - g.hero.pos.z) < 14) g.sfx('fx:wings', 0.35, a.x, a.z); return true; } return false; }
   private flyOff(a: Animal) { if (a.rec || a.dead) return; a.mood = 'fly'; a.away = true; a.air = Math.max(a.air, 0.01); a.ft = 0; a.aim = Math.random() * TAU; }
   private think(a: Animal, d: number) {
     const g = this.g, k = a.k, night = g.night > 0.6, q = Math.random(), home = a.rec, asleep = k.active === 'day' ? night : k.active === 'night' ? g.night < 0.35 && !g.underground : false;
@@ -251,7 +251,7 @@ export class Wildlife {
   /** It got where it was going. */
   private arrive(a: Animal) {
     const g = this.g; a.mood = a.then; a.t = a.then === 'sleep' ? rnd(8, 16) : a.then === 'climb' ? 3.4 : rnd(2, 4.5); a.work = a.work === 99 ? 99 : a.t; if (a.then === 'drink' || a.then === 'graze' || a.then === 'gnaw') a.aim = a.yaw;
-    if (a.work === 99) { a.work = 0; const l = this.loot?.(a.x, a.z, 1.4); if (l && g.def(l.id)?.kind === 'food') { l.take(); a.hold = l.id; a.holdT = rnd(9, 14); a.carry = LOOT; g.sfx('pickup', 0.5, a.x, a.z); g.sfx(a.k.sfx, 0.5, a.x, a.z); this.sign(a, 'note'); this.scare(a, 5); if (!g.save.flags['l:monkey']) { g.save.flags['l:monkey'] = 1; g.say('Lumi: It took your lunch! ...Honestly, it was very well done.', 4); } } }
+    if (a.work === 99) { a.work = 0; const l = this.loot?.(a.x, a.z, 1.4); if (l && g.def(l.id)?.kind === 'food') { l.take(); a.hold = l.id; a.holdT = rnd(9, 14); a.carry = LOOT; g.sfx('pickup', 0.5, a.x, a.z); g.sfx(a.k.sfx, a.k.vol + 0.1, a.x, a.z); this.sign(a, 'note'); this.scare(a, 5); if (!g.save.flags['l:monkey']) { g.save.flags['l:monkey'] = 1; g.say('Lumi: It took your lunch! ...Honestly, it was very well done.', 4); } } }
   }
   /** Small results of being busy. */
   private chores(a: Animal, dt: number) {
@@ -269,7 +269,7 @@ export class Wildlife {
       a.lunge -= dt; if (a.lunge <= 0) { a.cool = foe ? 1.1 : rnd(1.1, 1.7); const s = Math.sin(a.yaw), c = Math.cos(a.yaw); if (foe) { const dmg = 1 + a.k.dmg * 0.8; g.enemies.strike({ x: a.x, y: a.y, z: a.z, dirX: s, dirZ: c, reach: reach + 0.7, arc: 0.2, dmg: a.baby ? 1 : dmg, kb: 2.5 }); } else if (d < reach + 0.45 && Math.abs(ty - a.y) < 1.5 && (s * dx + c * dz) / (d || 1) > 0.3 && !g.creative) g.hurtHero(a.k.dmg, a.x, a.z, 5 + a.rad * 6); } return a.k.run * 0.9;
     }
     a.aim = Math.atan2(dx, dz); if (a.wind > 0) { a.wind -= dt; if (a.wind <= 0) { a.lunge = 0.2; g.sfx('bite', 0.4, a.x, a.z); } return 0; }
-    if (d < reach + 0.35 && a.cool <= 0) { a.wind = foe ? 0.3 : 0.5 + a.rad * 0.3; a.sq = 0.5; if (!foe) { g.sfx('enemy_growl', 0.35, a.x, a.z); this.sign(a, 'mark'); } return 0; } return d < reach ? 0 : a.cool > 0.6 && !foe ? a.k.speed : Math.min(a.k.run * 0.78, 4.6);
+    if (d < reach + 0.35 && a.cool <= 0) { a.wind = foe ? 0.3 : 0.5 + a.rad * 0.3; a.sq = 0.5; if (!foe) { g.sfx(a.k.sfx, a.k.vol + 0.15, a.x, a.z); this.sign(a, 'mark'); } return 0; } return d < reach ? 0 : a.cool > 0.6 && !foe ? a.k.speed : Math.min(a.k.run * 0.78, 4.6);
   }
 
   /* ---------- one animal, one frame ---------- */

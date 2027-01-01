@@ -176,7 +176,7 @@ export class HeroCombat {
     const first = this.ticks === 1, fin = st.act === 'spin' || st.act === 'spin2', id = s.id;
     let ox = p.x, oz = p.z;
     if (st.act === 'slam') { ox += sx * 0.9; oz += sz * 0.9; g.shake(0.34); g.sfx('fx:hammer_hit', 0.8); }
-    const rip = this.riposte > 0, dark = id === 'shadowbane' && this.veil > 0, near = dark ? this.near(st.reach + 1.5) : null; let dmg = this.damage() * st.mul * (rip || dark ? 1.6 : 1); // a perfect dodge and the dark do not add up if (st.act === 'spin2') dmg *= 0.8;
+    const rip = this.riposte > 0, dark = id === 'shadowbane' && this.veil > 0, near = dark ? this.near(st.reach + 1.5) : null; let dmg = this.damage() * st.mul * (rip || dark ? 1.6 : 1); /* a perfect dodge and the dark do not add up */ if (st.act === 'spin2') dmg *= 0.8;
     const hit: HitX = { x: ox, y: p.y, z: oz, dirX: sx, dirZ: sz, reach: st.reach, arc: st.arc, dmg, kb: st.kb, core: s.core || null, stun: st.stun, wide: st.wide, back: cls === 'dagger', crit: rip || (this.charged && cls === 'dagger'), heavy: st.heavy, pal: S.P };
     const n = g.enemies.strike(hit); if (rip && n) this.riposte = 0; this.worked = false;
     if (n) { g.hitStop(st.act === 'spin2' ? 0.035 : this.charged || st.act === 'slam' ? 0.1 : st.heavy ? 0.075 : cls === 'dagger' ? 0.03 : 0.05); g.shake(st.heavy ? 0.2 : 0.09); } else if (first) { this.inLand = true; g.useOnWorld(); this.inLand = false; }
@@ -225,7 +225,7 @@ export class HeroCombat {
         const list = cls ? STEPS[cls] : null, tool = cls === 'axe' || cls === 'pick', can = !!cls && !!list && this.combo === list.length - 1 && this.idle < 0.75 && (cls === 'pick' ? !!this.near(4) : !tool || !!this.near(7));
         if (h.charge > 0 && cls) { // winding up the finisher
           this.idle = 0; this.hold += dt * statsOf(g).haste; h.charge = Math.min(1, this.hold / 0.5); this.art.gather(this.style!, dt, h.charge, this.ready);
-          if (h.charge >= 1 && !this.ready) { this.ready = true; g.sfx('levelup', 0.15); this.flare(); }
+          if (h.charge >= 1 && !this.ready) { this.ready = true; g.sfx('fx:ready'); this.flare(); }
           if (!this.down || this.hold > 1.15) this.begin(cls, this.ready); else this.drag(0.5);
         } else if (this.queued) this.begin(cls);
         else if (this.down) { if (can && (u >= 1 || !st)) { h.charge = 0.01; this.hold = 0; this.ready = false; } else if (!can) this.begin(cls); }
@@ -244,7 +244,7 @@ export class HeroCombat {
     const g = this.g, h = g.hero; if (this.queued && h.charge <= 0) { this.queued = false; h.charge = 0.02; this.hold = 0; this.ready = false; this.fire = !this.down; }
     if (h.charge <= 0) { if (this.down && !this.queued && this.idle > 0.1) { h.charge = 0.02; this.hold = 0; this.ready = false; this.fire = false; } return; }
     this.idle = 0; this.hold += dt * statsOf(g).haste; h.charge = Math.min(1, 0.02 + this.hold / 0.55); this.drag(0.45); const S = this.style; if (S) this.art.draw(S, dt, h.charge, this.ready);
-    if (this.hold > 1 && !this.ready) { this.ready = true; g.sfx('levelup', 0.15); this.flare(); }
+    if (this.hold > 1 && !this.ready) { this.ready = true; g.sfx('fx:ready'); this.flare(); }
     if (this.hold > 1.7 && this.near(12)) this.fire = true; // a thumb that never lifts still shoots
     if (this.fire && this.hold > 0.16) this.loose(h.charge, this.ready);
   }

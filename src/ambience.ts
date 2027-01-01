@@ -192,7 +192,7 @@ export class Ambience {
     if (on.storm > 0.72 && this.under < 0.5 && (this.strikeT -= dt) < 0) { // most lightning is only light and a late rumble, sometimes you see it land
       this.strikeT = rnd(11, 30); if (Math.random() < 0.4) { const a = Math.random() * TAU, r = rnd(8, 12); this.bolt(g.hero.pos.x + Math.sin(a) * r, g.hero.pos.z + Math.cos(a) * r); } else { this.flashT = 0.5; this.boomT = rnd(0.5, 1.8); this.boomV = 0.55; }
     }
-    if (this.boomT > 0 && (this.boomT -= dt) <= 0) g.sfx('thunder', this.boomV);
+    if (this.boomT > 0 && (this.boomT -= dt) <= 0) g.sfx('fx:thunder_far', this.boomV);
     this.flashT = Math.max(0, this.flashT - dt); const f = this.flashT; this.flash.intensity = f <= 0 || this.under > 0.5 ? 0 : (f > 0.42 || (f < 0.34 && f > 0.24) ? 3.4 : f * 2.4);
   }
   /** everything the shaders need to know about the year and the sky */
@@ -324,11 +324,11 @@ export class Ambience {
       this.flockT = rnd(7, 18); const a = Math.random() * TAU, r = rnd(6, 10), x = h.x + Math.sin(a) * r, z = h.z + Math.cos(a) * r, n = 3 + Math.floor(Math.random() * 3), c = Math.floor(Math.random() * 4);
       for (let i = 0; i < n; i++) { const X = x + rnd(-1.6, 1.6), Z = z + rnd(-1.6, 1.6), y = this.top(X, Z); if (!this.water(X, Z) && Math.abs(y - h.y) < 4 && !g.world.propAt(Math.floor(X), Math.floor(Z))) B.arrive(X, y, Z, Math.random() < 0.7 ? c : i % 4); }
     }
-    if (B.l.length) { const near = B.scare(h.x, h.z, amt < 0.4 ? 99 : 3.1); if (near) { if (amt > 0.3) { B.scare(h.x, h.z, 5.5); g.sfx('bird', 0.7, h.x, h.z); for (let i = 0; i < 3; i++) this.speck(h.x + rnd(-2, 2), h.y + 1, h.z + rnd(-2, 2), rnd(-0.5, 0.5), 0.6, rnd(-0.5, 0.5), 1.4, 0.08, FEATHER[0], 1.2, h.y); } } else if (Math.random() < dt * 0.12 && amt > 0.4) { const b = pick(B.l); g.sfx('bird', 0.3, b.x, b.z); } B.update(dt, this.solid, h.y); }
+    if (B.l.length) { const near = B.scare(h.x, h.z, amt < 0.4 ? 99 : 3.1); if (near) { if (amt > 0.3) { B.scare(h.x, h.z, 5.5); g.sfx('bird', 0.7, h.x, h.z); for (let i = 0; i < 3; i++) this.speck(h.x + rnd(-2, 2), h.y + 1, h.z + rnd(-2, 2), rnd(-0.5, 0.5), 0.6, rnd(-0.5, 0.5), 1.4, 0.08, FEATHER[0], 1.2, h.y); } } else if (Math.random() < dt * 0.12 && amt > 0.4) { const b = pick(B.l); g.sfx('fx:chirp', 0.25, b.x, b.z); } B.update(dt, this.solid, h.y); }
   }
   /** a wedge of travellers high above, in autumn */
   private doGeese(dt: number, amt: number) {
-    const h = this.g.hero.pos; if (!this.geese) { if (amt > 0.5 && (this.geeseT -= dt) < 0) { this.geeseT = rnd(25, 60); this.geese = { x: h.x - 19, y: h.y + 8, z: h.z + rnd(-3, 9), t: 0 }; this.g.sfx('bird', 0.25, h.x - 8, h.z); } return; }
+    const h = this.g.hero.pos; if (!this.geese) { if (amt > 0.5 && (this.geeseT -= dt) < 0) { this.geeseT = rnd(25, 60); this.geese = { x: h.x - 19, y: h.y + 8, z: h.z + rnd(-3, 9), t: 0 }; this.g.sfx('fx:geese', 0.35, h.x - 8, h.z); } return; }
     const q = this.geese; q.t += dt; q.x += 4.6 * dt; q.z -= 1.4 * dt; if (q.x > h.x + 22 || q.t > 14) { this.geese = null; return; } const yaw = Math.atan2(4.6, -1.4), s = Math.sin(yaw), c = Math.cos(yaw);
     for (let i = 0; i < 9; i++) { const n = Math.ceil(i / 2), o = (i & 1 ? 1 : -1) * n * 0.85, x = q.x - s * n * 0.8 + c * o, z = q.z - c * n * 0.8 - s * o, y = q.y + Math.sin(q.t * 1.3 + i) * 0.12, f = Math.sin(q.t * 7 + i * 0.6) * 0.6; this.solid.add(x, y, z, 0.15, 0.13, 0.5, WINGS[0], 1, yaw); this.solid.add(x + s * 0.34, y + 0.03, z + c * 0.34, 0.09, 0.09, 0.26, WINGS[0], 1, yaw); for (const d of [-1, 1]) this.solid.add(x + c * d * 0.3 * Math.cos(f), y + Math.sin(f) * 0.2, z - s * d * 0.3 * Math.cos(f), 0.5, 0.05, 0.22, WINGS[1], 1, yaw, 0, f * d); }
   }

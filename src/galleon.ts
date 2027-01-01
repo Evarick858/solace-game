@@ -190,16 +190,16 @@ function tick(r: Rites, s: Structure, dt: number) {
   const dx = h.pos.x - s.x, dz = h.pos.z - s.z, u = dx * COS[now.rot] - dz * SIN[now.rot], v = dx * SIN[now.rot] + dz * COS[now.rot], y = s.y;
   // over the walls is not a way in: the wind puts you back at the door
   if (h.pos.y > y + 6.5 && Math.hypot(u, v) < 49) now.aloft = true; else if (h.grounded && h.pos.y < y + 5 && now.aloft) { now.aloft = false; if (owed(u, v).some(k => !r.has(s, k))) { const d = s.spots.find(q => q.type === 'door'); if (d) { h.pos.set(d.x, d.y, d.z); h.vy = 0; g.flash(0.4); g.sfx('splash'); g.bits.sparkle(d.x, d.y + 0.8, d.z, ['#4df0c8', '#bfeaf0'], 18, 3); g.say('Lumi: A wave came out of nowhere and put us back. I think we are meant to use the door. ...The mouth. The door-mouth.', 5); } } }
-  if ((now.groan -= dt) <= 0) { now.groan = 13 + Math.random() * 12; g.sfx('soul', 0.16); g.sfx('horn', 0.07); }
+  if ((now.groan -= dt) <= 0) { now.groan = 13 + Math.random() * 12; g.sfx('fx:ship_groan', 0.5); }
   // the throat breathes out, from the deep end to the teeth
   if (Math.abs(u) < 9 && v > 15 && v < 42) {
     if (now.front > 0) {
       now.front += dt * 19; const f = now.front; for (let k = 0; k < 5; k++) { const a = (Math.random() - 0.5) * 10; g.bits.spark(wx(s, a, f), y + 0.2 + Math.random() * 1.9, wz(s, a, f), SIN[now.rot] * 7, 0.8, COS[now.rot] * 7, k & 1 ? '#4df0c8' : k ? '#d8fff2' : '#1f7f88', 0.5, 0.2); }
       if (!now.bit && f > v) { now.bit = true; if (Math.abs(u) < 5.4) E.hitHero(2, wx(s, u, v - 3), wz(s, u, v - 3), 13, y, 3.2); } if (f > 42) { now.front = 0; now.breath = 3.6; }
-    } else if ((now.breath -= dt) <= 0) { now.breath = 99; E.fx.mark('line', wx(s, 0, 16), y, wz(s, 0, 16), Math.atan2(SIN[now.rot], COS[now.rot]), 25, 10.6, 1.1, '#35d8c0'); g.sfx('enemy_growl', 0.6); E.after(1.1, () => { now.front = 16; now.bit = false; g.sfx('boss_roar', 0.35); g.shake(0.25); }); }
+    } else if ((now.breath -= dt) <= 0) { now.breath = 99; E.fx.mark('line', wx(s, 0, 16), y, wz(s, 0, 16), Math.atan2(SIN[now.rot], COS[now.rot]), 25, 10.6, 1.1, '#35d8c0'); g.sfx('fx:widow_tide', 0.8); E.after(1.1, () => { now.front = 16; now.bit = false; g.sfx('fx:widow_tide_hit', 0.5); g.shake(0.25); }); }
   } else if (now.front > 0 || now.breath > 50) { now.front = 0; if (now.breath > 50) now.breath = 2.2; }
   // something lives in the harbour
-  if (u < -22 && v > -14 && v < 18 && h.pos.y < SEA - 0.2) { if ((now.under += dt) > 1.7) { now.under = -1.6; const x = h.pos.x, z = h.pos.z; E.fx.mark('circle', x, SEA - 0.2, z, 0, 1.9, 0, 0.85, '#2ad0b0'); g.sfx('soul', 0.5); E.after(0.85, () => { g.sfx('splash'); g.sfx('bite', 0.8); g.shake(0.25); for (let k = 0; k < 3; k++) g.bits.burst(x, SEA + 0.2 + k * 0.7, z, ['#bfeaf0', '#1f7f88', '#e8e0c8'], 9, 4 + k); E.fx.ring(x, SEA, z, 0.3, 2.6, 0.9, 0.4, ['#ffffff', '#4df0c8', '#1f7f88']); E.circle(x, z, 1.9, 2, 8); }); } } else now.under = Math.max(0, now.under);
+  if (u < -22 && v > -14 && v < 18 && h.pos.y < SEA - 0.2) { if ((now.under += dt) > 1.7) { now.under = -1.6; const x = h.pos.x, z = h.pos.z; E.fx.mark('circle', x, SEA - 0.2, z, 0, 1.9, 0, 0.85, '#2ad0b0'); g.sfx('soul', 0.5); E.after(0.85, () => { g.sfx('splash'); g.sfx('foe:mimic_bite', 0.8); g.shake(0.25); for (let k = 0; k < 3; k++) g.bits.burst(x, SEA + 0.2 + k * 0.7, z, ['#bfeaf0', '#1f7f88', '#e8e0c8'], 9, 4 + k); E.fx.ring(x, SEA, z, 0.3, 2.6, 0.9, 0.4, ['#ffffff', '#4df0c8', '#1f7f88']); E.circle(x, z, 1.9, 2, 8); }); } } else now.under = Math.max(0, now.under);
   // the guns, three beats in turn
   now.shot += dt; const b = Math.floor(now.shot / 1.3) % 3; if (b === now.beat) return; now.beat = b; if (!(u > 10 && v > -7 && (v > 11 || u > 31))) return;
   for (const [a, c, d, L, n] of GUNS) {

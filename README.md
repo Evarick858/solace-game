@@ -1,4 +1,4 @@
-# Solace 4.8: The Long Light
+# Solace 4.9: The Long Light
 
 Satu cahaya kecil melawan kegelapan yang sangat besar. Dunia balok 3D yang terlihat seperti pixel art, dilihat dari atas.
 
@@ -32,6 +32,14 @@ Pindah save ke HP atau laptop lain: Menu, Settings, Copy or load a save.
 Di HP, tombol sentuh muncul sendiri. Kiri bawah untuk jalan, geser bagian layar lain untuk memutar kamera, cubit untuk zoom (cubit terus sampai first person). Ketuk angka level untuk skill, ketuk gambar Lumi untuk kekuatannya (tahan untuk ganti).
 
 Gali dan pasang di HP: tahan tombol aksi, muncul tanda "+", geser jari yang sama untuk memindahkannya. Posisi dan ukuran tombol bisa diatur: Menu, Settings, Move the buttons.
+
+## Yang baru di 4.9: semua suara diganti
+- Tidak ada lagi suara buatan rumus komputer. Semua suara dan musik sekarang berasal dari rekaman asli (sumbernya di `docs/SOUND-CREDITS.md`, semuanya CC0 atau domain publik).
+- **Musik baru**: 32 potongan musik untuk judul, 11 biome, malam, kegelapan, gua, mimpi, pertarungan, keempat boss (tiga babak), dan saat mercusuar menyala. Dimainkan dengan rekaman harpa, strumstick, recorder, ocarina, psaltery, kalimba, biola, cello, horn, gendang, dan lainnya.
+- **Alam**: burung, serangga, katak, serigala, angin, dan hujan mengikuti tempat, jam, musim, dan cuaca. Kegelapan membuat alam diam; setelah mercusuar menyala, burung kembali satu per satu.
+- **Tiap hewan dan tiap musuh punya suara sendiri**, dan pukulan berbunyi sesuai bahannya: batu, tulang, lendir.
+- Suara terdengar dari arahnya, makin jauh makin redup, dan bergema di dalam gua.
+- Diperbaiki: pukulan yang kena musuh dulu tidak berbunyi sendiri; putaran kedua serangan berputar dulu terlalu sakit.
 
 ## Yang baru di 4.8: semua tentang armor
 - Armor sekarang empat bagian: **helm, chestplate, leggings, boots**. Ada **12 set lengkap** (48 bagian), termasuk Bone, Tidal, Spirit, dan Diamond yang diilhami Solace lama. Semua model dan ikon digambar ulang.
@@ -131,7 +139,7 @@ Gali dan pasang di HP: tahan tombol aksi, muncul tanda "+", geser jari yang sama
 - `game.ts` menghubungkan semuanya: simpan, gerak, mercusuar, siang-malam. `api.ts` adalah kontrak antarmodul.
 - `world.ts`, `structures.ts`, `mesh.ts`: dunia, bangunan, gua, gambar balok
 - `actors.ts`, `weapons.ts`, `enemies.ts`: pemain dan pertarungan. `boss.ts` (dasar semua bos), `warden.ts`, `widow.ts`, `dragon.ts`, `dark.ts`
-- `vfx.ts` (mesin efek piksel), `voices.ts` (pembuat suara bos dan senjata)
+- `vfx.ts` (mesin efek piksel)
 - `stars.ts` (level dan skill), `powers.ts` (kekuatan Lumi), `dream.ts` (Deep Dream), `events.ts` (bintang jatuh, Long Night), `journal.ts`
 - `rites.ts` (aturan ruang bos), `lairs.ts` (Hollow Keep), `galleon.ts` (Salt Widow), `nest.ts` (Ash Dragon), `abyss.ts` dan `descent.ts` (The Dark), `shroud.ts` (dinding kegelapan)
 - `kingdom.ts` (kota Highmere), `court.ts` (raja dan istana), `royal.ts` (tugas dan gelar), `far.ts` (pemandangan jauh)
@@ -141,7 +149,8 @@ Gali dan pasang di HP: tahan tombol aksi, muncul tanda "+", geser jari yang sama
 - `fishing.ts`, `mount.ts`: mancing dan rusa
 - `items.ts`, `icons.ts`, `ui.ts`, `uimap.ts`, `ui.css`: item, resep, tampilan, peta
 - `story.ts`, `npcs.ts`: cerita dan warga
-- `sound.ts`, `ambience.ts`, `wildlife.ts`, `beaconfx.ts`: musik, cuaca, hewan, cahaya mercusuar
+- `sound.ts` (mesin suara), `pack.ts` (paket rekaman `public/audio/solace.pack`), `cues.ts`, `cues-action.ts`, `cues-nature.ts` (suara tiap kejadian), `nature.ts` (suara alam), `score.ts` (musik)
+- `ambience.ts`, `wildlife.ts`, `beaconfx.ts`: musik, cuaca, hewan, cahaya mercusuar
 - `pixel.ts`: tampilan pixel, kegelapan, bloom
 
 Halaman uji ada di `dev/`. Cek kode: `npm run check`. Belum ada: co-op dan APK.

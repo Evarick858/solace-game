@@ -83,7 +83,7 @@ export class Rites {
   /** A flag is won: experience, and the banner when it was the last one. */
   won(s: Structure, name: string, xp = 40) { this.set(s, name); this.g.xp(xp); if (!this.left(s).length) { const [a, b] = this.plan(s)!.ready; setTimeout(() => { this.g.ui.banner(a, b); this.g.sfx('quest'); }, 2600); } }
   private touch(s: Structure, q: Spot, name: string, n: number) {
-    const g = this.g, w = g.world, O = this.plan(s)!.orders[name]; let next = 1; while (this.has(s, name + next)) next++; w.addProp('torch', Math.floor(q.x), q.y, Math.floor(q.z)); g.bits.burst(q.x, q.y + 0.6, q.z, ['#ffb454', '#fff0b0', '#ff7a3c'], 16, 3); g.sfx('beacon_charge', 0.6);
+    const g = this.g, w = g.world, O = this.plan(s)!.orders[name]; let next = 1; while (this.has(s, name + next)) next++; w.addProp('torch', Math.floor(q.x), q.y, Math.floor(q.z)); g.bits.burst(q.x, q.y + 0.6, q.z, ['#ffb454', '#fff0b0', '#ff7a3c'], 16, 3); g.sfx('fire', 0.8);
     if (n !== next) { g.say(O.wrong, 4); g.sfx('soul', 0.8); g.shake(0.3); this.snuff = 1; for (const b of s.spots) if (b.type.startsWith(`order:${name}:`)) { const t = w.propAt(Math.floor(b.x), Math.floor(b.z), b.y); if (t?.type === 'torch') w.removeProp(t); g.bits.burst(b.x, b.y + 0.5, b.z, ['#3a3546', '#6b6a80'], 10, 2); delete g.save.flags[this.key(s, name + b.type.split(':')[2])]; } this.wake(O.wake, q, 3); return; }
     this.set(s, name + n); if (n < O.n) { g.ui.toast(`${n} of ${O.n} ${O.step}`); return; } this.won(s, name); g.say(O.right, 5);
   }
