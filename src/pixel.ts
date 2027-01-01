@@ -11,7 +11,7 @@ const ROWS = 270; // target vertical resolution
 /** width of the column map uSky, in blocks */ export const SKY_N = 112;
 export const LIT_MAX = 14, LAMP_MAX = 10;
 export const uniforms = {
-  uTime: { value: 0 }, uPlayer: { value: new THREE.Vector3() }, uView: { value: new THREE.Vector3() }, uCut: { value: 1 }, uNight: { value: 0 }, uLumi: { value: new THREE.Vector3() },
+  /** what can be seen underground (cavesight.ts), and how much of it applies */ uSeen: { value: null as THREE.Texture | null }, uSeenOn: { value: 0 }, uTime: { value: 0 }, uPlayer: { value: new THREE.Vector3() }, uView: { value: new THREE.Vector3() }, uCut: { value: 1 }, uNight: { value: 0 }, uLumi: { value: new THREE.Vector3() },
   // the Dark: healed circles (x, z, radius), the travelling edge of a new one, and the height above which roofs are cut away
   uLit: { value: Array.from({ length: LIT_MAX }, (_, i) => new THREE.Vector4(0, 0, i ? -99 : 1e6, 0)) }, uLamp: { value: Array.from({ length: LAMP_MAX }, () => new THREE.Vector4(0, -99, 0, 0)) }, uWave: { value: new THREE.Vector4(0, 0, 0, 0) }, uRoof: { value: 999 }, uRoofR: { value: 999 }, uBlood: { value: 0 }, /** 0..1: the hero works in a hole, so cut the near rim away */ uPit: { value: 0 }, /** 1 inside a great fortress: walls between the camera and the hero open up */ uHall: { value: 0 }, /** 0..1: a place that swallows daylight, so its own fires count */ uDread: { value: 0 },
   // the year and the weather, set by ambience.ts. uSky: one texel per column around the hero: height of the highest block, warmth of lamps, how far the seasons colour it, how well snow lies
@@ -37,7 +37,7 @@ float bayer(vec2 p){ivec2 q=ivec2(p)&3;int i=q.x+q.y*4;float m[16]=float[16](0.,
 `;
 
 const DARK = `
-uniform vec4 uLit[${LIT_MAX}];uniform vec4 uWave;uniform vec4 uLamp[${LAMP_MAX}];uniform float uRoof,uRoofR,uPit,uHall,uDread;
+uniform vec4 uLit[${LIT_MAX}];uniform vec4 uWave;uniform vec4 uLamp[${LAMP_MAX}];uniform float uRoof,uRoofR,uPit,uHall,uDread,uSeenOn;uniform sampler2D uSeen;float seenAt(vec2 p,vec2 me){if(uSeenOn<.01)return 1.;float s=max(abs(p.x-me.x),abs(p.y-me.y))>31.?0.:texture2D(uSeen,(floor(p)+.5)/64.).r;return mix(1.,s,uSeenOn);}
 float darkAt(vec2 p){float w=(vn(p*.23)-.5)*7.,l=0.;for(int i=0;i<${LIT_MAX};i++){if(uLit[i].z<=0.)continue;l=max(l,smoothstep(0.,1.,(uLit[i].z-distance(p,uLit[i].xy)+w)/9.));}for(int i=0;i<${LAMP_MAX};i++)if(uLamp[i].w>0.)l=max(l,clamp((uLamp[i].w-distance(p,uLamp[i].xz))/3.,0.,1.));return 1.-l;}
 float lampAt(vec3 p){float a=0.;for(int i=0;i<${LAMP_MAX};i++)if(uLamp[i].w>0.){float d=distance(p,uLamp[i].xyz)/uLamp[i].w;a+=max(0.,1.-d)*max(0.,1.-d);}return min(a,1.3);}
 vec3 gloom(vec3 c,vec2 p,float t,float k){float y=dot(c,vec3(.3,.55,.15));float v=vn(p*.32+vec2(t*.05,-t*.04)),q=smoothstep(.52,.78,vn(p*.7+v*2.5+t*.06));
@@ -91,10 +91,11 @@ export function worldMaterial(ground: boolean, far = 0): THREE.MeshLambertMateri
         float g=sin(uTime*1.3+position.x*.35+position.z*.22)+.5*sin(uTime*2.9+position.x*.9);
         g*=1.+uWind*1.6;transformed.x+=(g+uWind*1.1)*sway;transformed.z+=(g+uWind*.6)*sway*.6;vW=transformed;vN=normal;${YEAR_VERTEX}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime,uCut,uNight;uniform vec3 uPlayer,uView;varying vec3 vW;varying vec3 vN;varying float vG;\n#define LEAFY ' + (ground ? '0.' : '1.') + '\n' + NOISE + DARK + (far ? SKYFAR + 'uniform sampler2D uNear,uNear2;' : SKYAT))
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=shine+vColor.rgb*smoothstep(1.,1.6,max(vColor.r,max(vColor.g,vColor.b)))*uNight*.75+vec3(1.,.78,.38)*waveAt(vW.xz)*1.6+diffuseColor.rgb*vec3(1.,.6,.26)*lampAt(vW)*(1.-.5*drift)*(.35+1.9*max(max(uNight,uDread*.95),uRoofR>90.&&uRoof<900.?1.:0.));')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=shine+vColor.rgb*smoothstep(1.,1.6,max(vColor.r,max(vColor.g,vColor.b)))*uNight*.75+vec3(1.,.78,.38)*waveAt(vW.xz)*1.6+diffuseColor.rgb*vec3(1.,.6,.26)*lampAt(vW)*(1.-.5*drift)*(.35+1.9*max(max(uNight,uDread*.95),uRoofR>90.&&uRoof<900.?1.:0.));totalEmissiveRadiance*=sn;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         ${giveway(far, 'vN.xz')}
         if(vW.y>uRoof+.01&&(uRoofR>90.||smoothstep(uRoofR-2.,uRoofR,distance(vW.xz,uPlayer.xz))<bayer(gl_FragCoord.xy)))discard;
+        float sn=seenAt(vW.xz+(abs(vN.y)>.5?vec2(0.):vN.xz*${ground ? '.45' : '0.'}),uPlayer.xz);if(sn*1.15<bayer(gl_FragCoord.xy)*.3+.02)discard;
         ${ground ? `if(uHall>.5&&vW.y>uPlayer.y+1.6&&dot(vW.xz-uPlayer.xz,normalize(uView.xz))<-2.-3.*bayer(gl_FragCoord.xy))discard;
         if(uPit>.01&&vW.y>uPlayer.y+.06){vec2 pd=vW.xz-uPlayer.xz,vd=normalize(uView.xz);float nr=-dot(pd,vd);if(nr>.35&&nr<3.4*uPit&&abs(pd.x*vd.y-pd.y*vd.x)<2.1&&vW.y<uPlayer.y+6.)discard;}
         vec2 q=abs(vN.y)>.5?vW.xz:abs(vN.x)>.5?vW.zy:vW.xy;
@@ -103,7 +104,7 @@ export function worldMaterial(ground: boolean, far = 0): THREE.MeshLambertMateri
         ${YEAR_FRAGMENT}
         float cl=smoothstep(.5,.68,vn(vW.xz*.055+uTime*vec2(.045,.02))*.7+vn(vW.xz*.15+uTime*vec2(.06,.03))*.3);
         diffuseColor.rgb*=1.-.24*cl*(1.-uNight);
-        diffuseColor.rgb=gloom(diffuseColor.rgb,vW.xz,uTime,darkAt(vW.xz));`);
+        diffuseColor.rgb=gloom(diffuseColor.rgb,vW.xz,uTime,darkAt(vW.xz))*sn;`);
   };
   return m;
 }
@@ -115,7 +116,7 @@ export function waterMaterial(far = 0): THREE.ShaderMaterial {
     fragmentShader: `uniform float uTime,uNight;uniform vec3 uLumi,uPlayer;varying float vS,vD;varying vec3 vW;${NOISE}${DARK}${far ? SKYFAR + 'uniform sampler2D uNear,uNear2;' : SKYAT}
       void main(){
         ${giveway(far, 'vec2(0.)')}
-        if(vW.y>uRoof+.01)discard;
+        if(vW.y>uRoof+.01)discard;float sn=seenAt(vW.xz,uPlayer.xz);if(sn<.05)discard;
         vec2 p=floor(vW.xz*10.)/10.;
         vec3 c=mix(vec3(.10,.46,.55),vec3(.03,.17,.36),smoothstep(.4,3.2,vD));
         float w=vn(p*vec2(1.1,2.6)+vec2(uTime*.35,uTime*.2)),w2=vn(p*vec2(2.1,1.4)-vec2(uTime*.25,0.));
@@ -135,7 +136,7 @@ export function waterMaterial(far = 0): THREE.ShaderMaterial {
         c*=mix(vec3(1.),vec3(.16,.22,.42),uNight);c+=vec3(1.,.78,.38)*waveAt(p)*.8;
         c+=vec3(.12,.42,.6)*uNight*smoothstep(6.,0.,distance(vW,uLumi));
         c+=vec3(1.,.58,.22)*lampAt(vec3(vW.x+(w-.5)*1.4,vW.y,vW.z+(w2-.5)*1.4))*(.15+.75*uNight)*(.55+.45*step(.5,w2));
-        ${far ? 'c=mix(vec3(.10,.13,.16)*(1.-.8*uNight),c,alpha);alpha=1.;' : ''}gl_FragColor=vec4(c,alpha);
+        ${far ? 'c=mix(vec3(.10,.13,.16)*(1.-.8*uNight),c,alpha);alpha=1.;' : ''}gl_FragColor=vec4(c*sn,alpha);
       }`,
   });
 }
@@ -203,7 +204,7 @@ export class PixelView {
           c=mix(c,c*vec3(1.1,.93,.78),uWarm);c=mix(c,vec3(dot(c,vec3(.35,.5,.15)))*vec3(1.5,.42,.5)+c*vec3(.35,.12,.18),uBlood*.62);c=mix(c,c*vec3(.86,.84,1.08),uGloom);c+=uFlash*vec3(1.,.95,.85);
           c=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14);
           c=pow(clamp(c,0.,1.),vec3(1./2.2));
-          c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,.94);
+          c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,.8);c=mix(c,c*c*(3.-2.*c),.16);c*=vec3(.985,.985,1.);
           c=floor(c*56.+bayer(vec2(p)))/56.;
           vec2 v=(gl_FragCoord.xy-1.)*uPx/uFull-.5;float vg=dot(v,v);
           c*=1.-vg*(.45+.35*uNight+.5*uGloom);c=mix(c,vec3(.75,.08,.12),uHurt*vg*1.6);

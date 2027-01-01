@@ -29,7 +29,7 @@ export class Powers {
 
   cast(): boolean {
     const g = this.g, p = this.now, h = g.hero; if (!p) { g.sfx('deny', 0.5); return false; } if (this.light < this.cost || this.beam || this.flare) { g.sfx('deny', 0.5); return false; }
-    this.light -= this.cost; const D = this.strength(), x = h.pos.x, y = h.visY, z = h.pos.z; g.sfx('power'); g.log('power:' + p); g.log('power');
+    this.light -= this.cost; const D = this.strength(), x = h.pos.x, y = h.visY, z = h.pos.z; g.sfx('power'); g.save.flags['did:power'] = 1; g.log('power:' + p); g.log('power');
     if (p === 'flare') { this.flare = { t: 0, x, y, z, dmg: D * 2.4, done: false }; h.inv = Math.max(h.inv, 0.55); }
     else if (p === 'lance') { const e = this.E.nearest(x, z, 11); let yaw = h.yaw; if (e) { const a = Math.atan2(e.x - x, e.z - z), d = Math.atan2(Math.sin(a - yaw), Math.cos(a - yaw)); if (Math.abs(d) < 1) yaw = a; } h.yaw = yaw; this.beam = { x, y: y + 0.8, z, yaw, t: 0, len: 13, hit: false, dmg: D * 4.2 }; }
     else if (p === 'fall') { for (let i = 0; i < 10; i++) this.bolts.push({ x: 0, y: -1, z: 0, t: -0.15 - i * 0.14, dmg: D * 1.5 }); }

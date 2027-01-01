@@ -21,7 +21,7 @@ export class Build {
   /** cursor in css pixels */ cx = 0; cy = 0; mouse = false; target: Target | null = null; private touchMoved = false; private busy = 0; private dig = { key: '', n: 0 }; private from: Cell | null = null; private plane: { a: number; v: number } | null = null; private lastCell = '';
   private done: Step[] = []; private undone: Step[] = []; private now: Step | null = null; private rest = 9; private keep: { dx: number; dy: number; t: number } | null = null; private hit = 0;
   private edges: THREE.LineSegments; private ghost: THREE.Mesh; private plus: HTMLElement; private ring: SVGCircleElement; private items = new Map<number, ItemId>(); private t = 0;
-  constructor(private g: Game, private h: Hooks) {
+  constructor(private g: Game, readonly h: Hooks) {
     this.edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: '#fff1c4', depthTest: false, transparent: true })); this.ghost = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: '#ffd98a', transparent: true, opacity: 0.28, depthWrite: false })); this.edges.renderOrder = 8; this.edges.visible = this.ghost.visible = false; g.scene.add(this.edges, this.ghost);
     this.plus = document.createElement('div'); this.plus.id = 'aim'; this.plus.setAttribute('aria-hidden', 'true');
     this.plus.innerHTML = '<svg viewBox="-24 -24 48 48" width="56" height="56"><g stroke-linecap="square" fill="none"><path d="M0-15V-5M0 5V15M-15 0H-5M5 0H15" stroke="#10181d" stroke-width="7"/><path d="M0-15V-5M0 5V15M-15 0H-5M5 0H15" stroke="currentColor" stroke-width="3"/><circle r="20" stroke="#10181d99" stroke-width="5"/><circle r="20" stroke="#ffb454" stroke-width="3" stroke-dasharray="0 126" transform="rotate(-90)"/></g></svg><span></span>';
@@ -86,7 +86,7 @@ export class Build {
   /* ---------- placing ---------- */
   private act() {
     const c = this.cellOf(this.target), g = this.g; if (!c) return; if (this.brush === 'pick') { this.sample(); return; } if (this.far({ x: c[0], y: c[1], z: c[2] })) { g.sfx('deny', 0.5); return; }
-    this.lastCell = c.join(); this.busy = 0.07; if (this.put(c, true)) { g.sfx('place'); g.hero.play('poke', 0.2); this.hit = 1; this.h.changed(); }
+    this.lastCell = c.join(); this.busy = 0.07; if (this.put(c, true)) { g.sfx('place'); g.hero.play(this.g.held()?.id.startsWith('seed_') ? 'sow' : 'place', this.g.held()?.id.startsWith('seed_') ? 0.55 : 0.26); this.hit = 1; this.h.changed(); }
   }
   /** Put whatever is held into one cell. */
   private put(c: Cell, loud: boolean): boolean {
@@ -104,7 +104,7 @@ export class Build {
   }
   private fill() {
     const g = this.g, l = this.span(); let n = 0; for (const c of l) { if (!g.creative && Math.hypot(c[0] + 0.5 - g.hero.pos.x, c[1] - g.hero.pos.y, c[2] + 0.5 - g.hero.pos.z) > 11) continue; if (this.tool === 'dig') { if (g.creative ? this.erase(c) : false) n++; } else if (this.put(c, false)) n++; }
-    if (n) { g.sfx(this.tool === 'dig' ? 'break' : 'place'); g.hero.play('poke', 0.25); if (n > 20) g.shake(0.12); this.h.changed(); } else g.sfx('deny', 0.4);
+    if (n) { g.sfx(this.tool === 'dig' ? 'break' : 'place'); g.hero.play('place', 0.35); if (n > 20) g.shake(0.12); this.h.changed(); } else g.sfx('deny', 0.4);
   }
   /** Take the block under the cursor into the hand. */
   private sample() {
@@ -115,17 +115,18 @@ export class Build {
   /* ---------- digging ---------- */
   private work(dt: number) {
     const g = this.g, t = this.target!, s = g.held(), d = s ? ITEMS[s.id] : null; void dt; if (this.busy > 0) return;
-    if (g.creative) { this.busy = 0.13; if (t.p ? this.erase([t.p.x, t.p.y, t.p.z]) : this.erase([t.x, t.y, t.z])) { g.sfx('break', 0.5); g.hero.play('poke', 0.13); this.h.changed(); } return; }
-    this.busy = 0.36 / g.stats.haste; g.hero.play(d?.weapon === 'pick' ? 'pick' : 'chop', this.busy * 0.95); const q = t.p, key = [t.x, t.y, t.z].join();
+    if (g.creative) { this.busy = 0.13; if (t.p ? this.erase([t.p.x, t.p.y, t.p.z]) : this.erase([t.x, t.y, t.z])) { g.sfx('break', 0.5); g.hero.play('jab', 0.16); this.h.changed(); } return; }
+    this.busy = 0.36 / g.stats.haste; const wood = t.p ? /tree|oak|pine|birch|autumn|blossom|willow|palm|cactus|trunk/.test(t.p.type) : WOODY.has(g.world.get(t.x, t.y, t.z)), n = ++this.blows & 1, y = t.y - Math.floor(g.hero.pos.y + 0.05); g.hero.play(wood ? (n ? 'fell1' : 'fell0') : y < 0 ? 'mineLow' : y > 1 ? 'mineHigh' : n ? 'mine1' : 'mine0', this.busy * 0.95); const q = t.p, key = [t.x, t.y, t.z].join();
     setTimeout(() => { if (!this.held) return; this.hit = 1; if (q) this.h.hitProp(q); else if ([this.target?.x, this.target?.y, this.target?.z].join() === key) this.strike(t.x, t.y, t.z); }, this.busy * 480);
   }
+  private blows = 0; private told = -99;
   /** One blow against one block, by the rules of the tool in hand. */
   strike(x: number, y: number, z: number) {
     const g = this.g, w = g.world, id = w.get(x, y, z), s = g.held(), d = s ? ITEMS[s.id] : null, axe = d?.weapon === 'axe', tier = d?.weapon === 'pick' || axe ? d!.tier || 1 : 0, need = T.BLOCK_TIER[id] || 0; if (!id || id === B.bedrock) { if (id) g.sfx('deny'); return; }
     { const no = this.h.ward(x, y, z); if (no) { g.sfx('deny'); g.say(no, 3); return; } }
-    if (need > tier || (axe && need > 0)) { g.sfx('deny'); g.say(axe ? 'Lumi: That needs a pickaxe.' : 'Lumi: Too hard for this pickaxe.', 2.5); return; }
-    const key = [x, y, z].join(); if (this.dig.key !== key) this.dig = { key, n: 0 }; const good = axe ? WOODY.has(id) : true; g.bits.burst(x + 0.5, y + 0.8, z + 0.5, dust(id), 7, 2.6); g.sfx(WOODY.has(id) ? 'chop' : 'mine', 0.8); g.hitStop(0.02);
-    this.dig.n += (0.6 + tier * 0.45) * g.stats.gather * (good ? 1 : 0.6); this.h.work?.(x + 0.5, y + 0.7, z + 0.5, WOODY.has(id) ? 'wood' : 'rock', this.dig.n >= (T.BLOCK_HARD[id] || 1), dust(id)); if (this.dig.n < (T.BLOCK_HARD[id] || 1)) return; this.dig.key = ''; w.set(x, y, z, B.air); g.sfx('break', 0.7); g.bits.burst(x + 0.5, y + 0.5, z + 0.5, dust(id), 12, 3.2); const o = T.BLOCK_DROP[id]; if (o) g.drop(x + 0.5, y + 0.5, z + 0.5, o); this.h.changed();
+    if (need > tier) { g.sfx('deny'); g.say(tier ? 'Lumi: Too hard for this. We need a better pickaxe.' : 'Lumi: That needs a pickaxe.', 2.5); return; }
+    const key = [x, y, z].join(); if (this.dig.key !== key) this.dig = { key, n: 0 }; const wood = WOODY.has(id), good = wood ? axe : axe ? need === 0 : true, base = T.BLOCK_HARD[id] || 1, tough = base * 1.5 + (base < 3 ? 0.05 : 0); if (!good && tier && g.t - this.told > 25) { this.told = g.t; g.say(axe ? 'Lumi: An axe on rock? This will take ages. Use the pickaxe.' : 'Lumi: An axe would do this far quicker.', 3); } g.bits.burst(x + 0.5, y + 0.8, z + 0.5, dust(id), 7, 2.6); g.sfx(WOODY.has(id) ? 'chop' : 'mine', 0.8); g.hitStop(0.02);
+    this.dig.n += (0.6 + tier * 0.45) * g.stats.gather * (good ? 1 : tier ? 0.2 : 0.5); this.h.work?.(x + 0.5, y + 0.7, z + 0.5, WOODY.has(id) ? 'wood' : 'rock', this.dig.n >= tough, dust(id)); if (this.dig.n < tough) return; this.dig.key = ''; w.set(x, y, z, B.air); g.sfx('break', 0.7); g.bits.burst(x + 0.5, y + 0.5, z + 0.5, dust(id), 12, 3.2); const o = T.BLOCK_DROP[id]; if (o) g.drop(x + 0.5, y + 0.5, z + 0.5, o); this.h.changed();
   }
   private erase(c: Cell): boolean {
     const w = this.g.world, [x, y, z] = c, q = w.propAt(x, z, y); if (q && q.y === y) { if (this.h.refuse(x, y, z)) return false; w.removeProp(q); this.now?.props.push({ add: false, type: q.type, x, y, z, rot: q.rot }); this.g.bits.burst(x + 0.5, y + 0.4, z + 0.5, ['#8cc156', '#cbbf9a'], 6, 2.4); return true; }
@@ -148,6 +149,6 @@ export class Build {
       const k = 1.03 - this.hit * 0.1; this.edges.position.set(lo[0] + size[0] / 2, lo[1] + size[1] / 2, lo[2] + size[2] / 2); this.edges.scale.set(size[0] - 1 + k, size[1] - 1 + k, size[2] - 1 + k); this.ghost.position.copy(this.edges.position); this.ghost.scale.copy(this.edges.scale).multiplyScalar(0.985);
       const col = out ? '#ef6f5e' : m === 'dig' ? '#ffe2b0' : '#fff1c4'; (this.edges.material as THREE.LineBasicMaterial).color.set(col); (this.ghost.material as THREE.MeshBasicMaterial).color.set(out ? '#ef6f5e' : '#ffd98a'); (this.ghost.material as THREE.MeshBasicMaterial).opacity = 0.24 + Math.sin(this.t * 5) * 0.06;
     }
-    const on = touch && this.held; this.plus.style.display = on ? 'block' : 'none'; if (!on) return; this.plus.style.transform = `translate(${Math.round(this.cx)}px,${Math.round(this.cy)}px)`; this.plus.style.color = out || !c ? '#ef6f5e' : '#fff6e0'; const id = t && !t.p ? g.world.get(t.x, t.y, t.z) : 0, f = m === 'dig' && t && this.dig.key === [t.x, t.y, t.z].join() ? this.dig.n / (T.BLOCK_HARD[id] || 1) : 0; this.ring.setAttribute('stroke-dasharray', `${Math.min(1, f) * 126} 126`); if (this.plus.lastChild!.textContent !== this.note) this.plus.lastChild!.textContent = this.note;
+    const on = touch && this.held; this.plus.style.display = on ? 'block' : 'none'; if (!on) return; this.plus.style.transform = `translate(${Math.round(this.cx)}px,${Math.round(this.cy)}px)`; this.plus.style.color = out || !c ? '#ef6f5e' : '#fff6e0'; const id = t && !t.p ? g.world.get(t.x, t.y, t.z) : 0, f = m === 'dig' && t && this.dig.key === [t.x, t.y, t.z].join() ? this.dig.n / ((T.BLOCK_HARD[id] || 1) * 1.5) : 0; this.ring.setAttribute('stroke-dasharray', `${Math.min(1, f) * 126} 126`); if (this.plus.lastChild!.textContent !== this.note) this.plus.lastChild!.textContent = this.note;
   }
 }

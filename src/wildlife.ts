@@ -158,7 +158,7 @@ export class Wildlife {
   }
   /** Milk, wool, a feather: once a day, and nobody minds. */
   private collect(a: Animal) {
-    const g = this.g, q = a.k.gift, t = a.rec, extra = t && Math.random() < 0.25 ? 1 : 0; if (t) { t.day = g.day; this.save(); } else a.given = g.day; if (q.label === 'Shear') { a.bareNow = 110; g.bits.burst(a.x, a.y + a.tall * 0.5, a.z, a.k.bits, 14, 2.4); g.sfx('equip', 0.6); } a.sq = 1; a.mood = 'proud'; a.t = 1.2; a.aim = Math.atan2(g.hero.pos.x - a.x, g.hero.pos.z - a.z);
+    const g = this.g, q = a.k.gift, t = a.rec, extra = t ? (this.well(t.hx, t.hz) ? q.n : Math.random() < 0.25 ? 1 : 0) : 0; if (t) { t.day = g.day; this.save(); } else a.given = g.day; if (q.label === 'Shear') { a.bareNow = 110; g.bits.burst(a.x, a.y + a.tall * 0.5, a.z, a.k.bits, 14, 2.4); g.sfx('equip', 0.6); } a.sq = 1; a.mood = 'proud'; a.t = 1.2; a.aim = Math.atan2(g.hero.pos.x - a.x, g.hero.pos.z - a.z);
     this.sign(a, 'heart'); g.sfx(a.k.sfx, a.k.vol + 0.1, a.x, a.z); g.drop(a.x, a.y + 0.7, a.z, q.id, q.n + extra); g.log('gifts'); g.log(q.label === 'Shear' ? 'sheared' : q.label === 'Milk' ? 'milked' : 'collected');
   }
   petNearest(): boolean { const p = this.g.hero.pos, a = this.find(p.x, p.z, 1.9); if (!a) return false; this.pet(a); return true; }
@@ -241,6 +241,10 @@ export class Wildlife {
   }
   private friend(a: Animal): Animal | null { let b: Animal | null = null, bd = 9; for (const o of this.list) if (o !== a && o.rec && o.mood === 'sleep') { const d = Math.hypot(o.x - a.x, o.z - a.z); if (d < bd) { bd = d; b = o; } } return b; }
   /** a trough near its place keeps a tame animal there */
+  /** set by homestead.ts: the trough here was full this morning */ well: (x: number, z: number) => boolean = () => false;
+  around(x: number, z: number, r: number): { id: AnimalId; born: number }[] { return this.herd.filter(q => Math.hypot(q.hx - x, q.hz - z) < r); }
+  /** Each morning: small ones beside a full trough grow a day faster. */
+  fatten() { let n = 0; for (const r of this.herd) if (r.born > 1 && this.well(r.hx, r.hz)) { r.born--; n++; } if (n) this.save(); }
   private near2(r: Rec): { x: number; z: number } | null { for (const p of this.g.world.addedProps) if (p[0] === 'trough' && Math.hypot(p[1] - r.hx, p[3] - r.hz) < 9) return { x: p[1], z: p[3] }; return null; }
   /** Pigs dig, beavers gnaw, squirrels climb, monkeys steal. */
   private habit(a: Animal): boolean {

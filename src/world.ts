@@ -17,10 +17,12 @@ export const B = {
   lush_turf: 44, mud: 45, gold_turf: 46, myco_turf: 47, prism_rock: 48, ash_sand: 49, ice: 50, bamboo_wall: 51, crystal_block: 52, shroom_block: 53, shroom_stem: 54, palm_log: 55,
   // 4.2: the Hollow Keep
   gloom_stone: 56, gloom_floor: 57, rust_iron: 58, old_bone: 59, blood_cloth: 60, ember_vein: 61,
+  // 5.1
+  wet_soil: 62,
 } as const;
 /** What a broken block gives. Bedrock is missing on purpose: it never breaks. */
 export const BLOCK_DROP: Record<number, ItemId> = {
-  [B.grass]: 'soil', [B.dirt]: 'soil', [B.forest]: 'soil', [B.path]: 'soil', [B.farmland]: 'soil', [B.sand]: 'sand', [B.snow]: 'snow', [B.stone]: 'stone', [B.basalt]: 'stone', [B.lava]: 'coal',
+  [B.grass]: 'soil', [B.dirt]: 'soil', [B.forest]: 'soil', [B.path]: 'soil', [B.farmland]: 'soil', [B.wet_soil]: 'soil', [B.sand]: 'sand', [B.snow]: 'snow', [B.stone]: 'stone', [B.basalt]: 'stone', [B.lava]: 'coal',
   [B.plank]: 'plank', [B.log]: 'wood', [B.leaves]: 'fiber', [B.copper]: 'copper', [B.iron]: 'iron', [B.coal]: 'coal', [B.obsidian]: 'obsidian', [B.diamond]: 'diamond',
   [B.stone_brick]: 'stone_brick', [B.mossy_brick]: 'stone_brick', [B.dark_brick]: 'stone_brick', [B.thatch]: 'thatch', [B.glass]: 'glass', [B.roof_red]: 'roof_red', [B.roof_blue]: 'roof_blue', [B.wool]: 'wool', [B.gold]: 'coin',
   [B.petal_grass]: 'soil', [B.plaster_cream]: 'plaster_cream', [B.plaster_rose]: 'plaster_rose', [B.plaster_sage]: 'plaster_sage', [B.plaster_sky]: 'plaster_sky', [B.roof_teal]: 'roof_teal', [B.roof_plum]: 'roof_plum', [B.roof_amber]: 'roof_amber',
@@ -30,7 +32,7 @@ export const BLOCK_DROP: Record<number, ItemId> = {
 };
 /** Hits needed with a copper pick. */
 export const BLOCK_HARD: Record<number, number> = {
-  [B.grass]: 1, [B.dirt]: 1, [B.forest]: 1, [B.path]: 1, [B.farmland]: 1, [B.sand]: 1, [B.snow]: 1, [B.leaves]: 1, [B.thatch]: 1, [B.glass]: 1, [B.wool]: 1,
+  [B.grass]: 1, [B.dirt]: 1, [B.forest]: 1, [B.path]: 1, [B.farmland]: 1, [B.wet_soil]: 1, [B.sand]: 1, [B.snow]: 1, [B.leaves]: 1, [B.thatch]: 1, [B.glass]: 1, [B.wool]: 1,
   [B.plank]: 2, [B.log]: 2, [B.roof_red]: 2, [B.roof_blue]: 2, [B.stone]: 2, [B.coal]: 2, [B.copper]: 3, [B.iron]: 3, [B.stone_brick]: 3, [B.mossy_brick]: 3, [B.basalt]: 3, [B.gold]: 3, [B.dark_brick]: 4, [B.lava]: 4, [B.diamond]: 5, [B.obsidian]: 6,
   [B.petal_grass]: 1, [B.hedge]: 1, [B.amber_lamp]: 1, [B.stained_glass]: 1, [B.plaster_cream]: 2, [B.plaster_rose]: 2, [B.plaster_sage]: 2, [B.plaster_sky]: 2, [B.roof_teal]: 2, [B.roof_plum]: 2, [B.roof_amber]: 2, [B.timber]: 2, [B.paver]: 2, [B.slate]: 3, [B.marble]: 3,
   [B.lush_turf]: 1, [B.mud]: 1, [B.gold_turf]: 1, [B.myco_turf]: 1, [B.prism_rock]: 3, [B.ash_sand]: 1, [B.ice]: 1, [B.bamboo_wall]: 1, [B.crystal_block]: 3, [B.shroom_block]: 1, [B.shroom_stem]: 1, [B.palm_log]: 2,
@@ -38,7 +40,7 @@ export const BLOCK_HARD: Record<number, number> = {
 };
 /** Minimum pick tier; 0 = anything will do. */
 export const BLOCK_TIER: Record<number, number> = {
-  [B.grass]: 0, [B.dirt]: 0, [B.forest]: 0, [B.path]: 0, [B.farmland]: 0, [B.sand]: 0, [B.snow]: 0, [B.leaves]: 0, [B.thatch]: 0, [B.glass]: 0, [B.wool]: 0, [B.plank]: 0, [B.log]: 0, [B.roof_red]: 0, [B.roof_blue]: 0,
+  [B.grass]: 0, [B.dirt]: 0, [B.forest]: 0, [B.path]: 0, [B.farmland]: 0, [B.wet_soil]: 0, [B.sand]: 0, [B.snow]: 0, [B.leaves]: 0, [B.thatch]: 0, [B.glass]: 0, [B.wool]: 0, [B.plank]: 0, [B.log]: 0, [B.roof_red]: 0, [B.roof_blue]: 0,
   [B.stone]: 1, [B.coal]: 1, [B.copper]: 1, [B.iron]: 1, [B.stone_brick]: 1, [B.mossy_brick]: 1, [B.basalt]: 1, [B.gold]: 1, [B.dark_brick]: 2, [B.lava]: 2, [B.obsidian]: 3, [B.diamond]: 3, [B.bedrock]: 99,
   [B.petal_grass]: 0, [B.hedge]: 0, [B.amber_lamp]: 0, [B.stained_glass]: 0, [B.plaster_cream]: 0, [B.plaster_rose]: 0, [B.plaster_sage]: 0, [B.plaster_sky]: 0, [B.roof_teal]: 0, [B.roof_plum]: 0, [B.roof_amber]: 0, [B.timber]: 0, [B.paver]: 0, [B.slate]: 1, [B.marble]: 1,
   [B.lush_turf]: 0, [B.mud]: 0, [B.gold_turf]: 0, [B.myco_turf]: 0, [B.prism_rock]: 1, [B.ash_sand]: 0, [B.ice]: 0, [B.bamboo_wall]: 0, [B.crystal_block]: 1, [B.shroom_block]: 0, [B.shroom_stem]: 0, [B.palm_log]: 0,
@@ -56,7 +58,9 @@ export type PropType = 'oak' | 'pine' | 'snowpine' | 'cactus' | 'rock' | 'bush' 
   // 3.0: things people make, and can place
   | 'chair' | 'stool' | 'roundtable' | 'shelf' | 'rug' | 'flowerpot' | 'planter' | 'banner' | 'lamppost' | 'stringpost' | 'bench' | 'easel' | 'statue' | 'haystack' | 'potrack' | 'windchime'
   // 3.0: the garden
-  | 'sprout' | `${'stalk' | 'ripe'}_${'puffwheat' | 'sunroot' | 'emberpepper' | 'moonmelon' | 'pumpkin' | 'frostberry'}`
+  | 'sprout' | `${'stalk' | 'ripe'}_${'puffwheat' | 'sunroot' | 'emberpepper' | 'moonmelon' | 'pumpkin' | 'frostberry' | 'frostkale'}`
+  // 5.1: the homestead
+  | 'gate' | 'gate_open' | 'nestbox' | 'stove' | 'stove_lit' | 'larder'
   // 4.0: things people make
   | 'beehive' | 'trough' | 'hide_rug' | 'crystal_lamp' | 'silk_net' | 'skull_post'
   // 4.0: trees of the new lands, then small plants and odd stones (models in plants.ts)
@@ -69,15 +73,15 @@ export const SOLID_PROP: Partial<Record<PropType, number>> = {
   oak: 0.32, pine: 0.3, snowpine: 0.3, cactus: 0.32, rock: 0.42, birch: 0.26, autumn: 0.32, deadtree: 0.26, boulder: 0.75, beacon: 0.85, chest: 0.42, table: 0.46, forge: 0.5, campfire: 0.36, fence: 0.4, altar: 0.5, bed: 0.46, sign: 0.14, crystal: 0.34, crate: 0.42, barrel: 0.36,
   blossom: 0.34, willow: 0.36, chair: 0.28, stool: 0.24, roundtable: 0.46, shelf: 0.44, flowerpot: 0.24, planter: 0.42, banner: 0.14, lamppost: 0.16, stringpost: 0.15, bench: 0.42, easel: 0.3, statue: 0.4, haystack: 0.46, potrack: 0.4, windchime: 0.14, lanterntree: 0.62, windsail: 0.3, oven: 0.5,
   palm: 0.26, junglegiant: 0.72, mangotree: 0.34, bamboo: 0.42, banyan: 0.62, thorntree: 0.3, bottletree: 0.56, mangrove: 0.5, candletree: 0.36, gianthood: 0.4, tallcap: 0.24, squatcap: 0.4, podtree: 0.32, moontree: 0.34, crystaltree: 0.36, glasswillow: 0.32, chartree: 0.32, honeytree: 0.32, shards: 0.36, frostbush: 0.36, geode: 0.46, antspire: 0.42, bogstump: 0.4, ashbones: 0.44, pumpkinvine: 0.32, cinderrock: 0.6,
-  beehive: 0.38, trough: 0.46, crystal_lamp: 0.24, silk_net: 0.2, skull_post: 0.16,
+  gate: 0.46, nestbox: 0.4, stove: 0.44, stove_lit: 0.44, larder: 0.46, beehive: 0.38, trough: 0.46, crystal_lamp: 0.24, silk_net: 0.2, skull_post: 0.16,
 };
 export const PROP_HP: Partial<Record<PropType, number>> = {
   palm: 3, junglegiant: 7, mangotree: 3, bamboo: 2, banyan: 6, thorntree: 3, bottletree: 5, mangrove: 3, candletree: 3, gianthood: 3, tallcap: 2, squatcap: 2, podtree: 3, moontree: 4, crystaltree: 4, glasswillow: 3, chartree: 3, honeytree: 3, shards: 2, frostbush: 1, geode: 4, antspire: 3, bogstump: 2, ashbones: 2, pumpkinvine: 1, cinderrock: 5,
-  beehive: 2, trough: 2, hide_rug: 1, crystal_lamp: 2, silk_net: 1, skull_post: 2, ripe_pumpkin: 1, oak: 3, pine: 3, snowpine: 3, birch: 3, autumn: 3, cactus: 2, deadtree: 2, rock: 3, boulder: 5, crystal: 3, beacon: 999, altar: 999, chest: 3, table: 3, forge: 4, campfire: 2, bed: 3, fence: 2, crate: 2, barrel: 2, sign: 2,
+  gate: 2, gate_open: 2, nestbox: 2, stove: 3, stove_lit: 3, larder: 3, beehive: 2, trough: 2, hide_rug: 1, crystal_lamp: 2, silk_net: 1, skull_post: 2, ripe_pumpkin: 1, oak: 3, pine: 3, snowpine: 3, birch: 3, autumn: 3, cactus: 2, deadtree: 2, rock: 3, boulder: 5, crystal: 3, beacon: 999, altar: 999, chest: 3, table: 3, forge: 4, campfire: 2, bed: 3, fence: 2, crate: 2, barrel: 2, sign: 2,
   ripe_moonmelon: 1, blossom: 3, willow: 3, chair: 2, stool: 2, roundtable: 3, shelf: 3, rug: 1, flowerpot: 1, planter: 2, banner: 2, lamppost: 2, stringpost: 2, bench: 2, easel: 2, statue: 4, haystack: 2, potrack: 2, windchime: 2, lanterntree: 999, finial: 999, windsail: 999, awning: 999, oven: 999, niche: 999 };
 /** Props that shine, for the light map: radius, height of the flame. */
 export const PROP_LIGHT: Partial<Record<PropType, [number, number]>> = {
-  candletree: [4.8, 2.2], candlelily: [3, 0.4], reedfire: [3, 1.2], gianthood: [4.5, 2], tallcap: [3.4, 1.4], glowpatch: [2.2, 0.3], podtree: [5, 1.8], moontree: [4.5, 1.9], singbell: [2.2, 0.7], crystaltree: [3.2, 1.8], glasswillow: [2.6, 1.4], shards: [2, 0.4], geode: [1.8, 0.4], chartree: [2.6, 1], emberbloom: [3.2, 0.9], emberfern: [1.8, 0.4], crystal_lamp: [7.5, 1.1], ripe_frostberry: [1.8, 0.4], torch: [5.5, 0.8], lantern: [7, 1], campfire: [7, 0.5], forge: [4, 0.6], crystal: [3.5, 0.6], glowshroom: [2.6, 0.4], lamppost: [8, 2.1], stringpost: [6, 2.1], lanternflower: [2.8, 0.6], ripe_moonmelon: [2.6, 0.3], ripe_emberpepper: [1.8, 0.4], lanterntree: [10, 2.6], oven: [4, 0.6], niche: [4.5, 0.6] };
+  stove_lit: [8.5, 0.7], candletree: [4.8, 2.2], candlelily: [3, 0.4], reedfire: [3, 1.2], gianthood: [4.5, 2], tallcap: [3.4, 1.4], glowpatch: [2.2, 0.3], podtree: [5, 1.8], moontree: [4.5, 1.9], singbell: [2.2, 0.7], crystaltree: [3.2, 1.8], glasswillow: [2.6, 1.4], shards: [2, 0.4], geode: [1.8, 0.4], chartree: [2.6, 1], emberbloom: [3.2, 0.9], emberfern: [1.8, 0.4], crystal_lamp: [7.5, 1.1], ripe_frostberry: [1.8, 0.4], torch: [5.5, 0.8], lantern: [7, 1], campfire: [7, 0.5], forge: [4, 0.6], crystal: [3.5, 0.6], glowshroom: [2.6, 0.4], lamppost: [8, 2.1], stringpost: [6, 2.1], lanternflower: [2.8, 0.6], ripe_moonmelon: [2.6, 0.3], ripe_emberpepper: [1.8, 0.4], lanterntree: [10, 2.6], oven: [4, 0.6], niche: [4.5, 0.6] };
 const NEW_LAND = new Set<Biome>(['jungle', 'marsh', 'savanna', 'glowwood', 'crystal', 'ash']);
 /** Props that survive the ground being dug away under them. */
 const KEEP = new Set<PropType>(['beacon', 'altar', 'chest', 'finial', 'windsail', 'awning']);
@@ -122,12 +126,14 @@ export class World {
   private get k() { return this.gen < 4 ? 1 : 0.5; }
 
   /** From 4.7 on (gen 5) a land covers about eight times the ground: only the climate is read slower, hills, rivers and places keep the pace of gen 4. */
-  private get kb() { return this.gen < 5 ? this.k : 0.14; }
+  private get kb() { return this.gen < 5 ? this.k : this.gen < 6 ? 0.14 : 0.098; }
+  /** From 5.0 on (gen 6) lands cover twice the ground again: every distance that belongs to them grows by this. */
+  private get w6() { return this.gen < 6 ? 1 : 1.43; }
   /** Slow climate alone draws long, smooth borders; gen 5 bends them. Shared by everything that asks for the land at a spot. */
   private bx = 0; private bz = 0;
   private bend(x: number, z: number) { if (this.gen < 5) { this.bx = x; this.bz = z; } else { this.bx = x + this.noise(x * 0.016, z * 0.016, 21) * 38 + this.noise(x * 0.055, z * 0.055, 23) * 9; this.bz = z + this.noise(x * 0.016, z * 0.016, 22) * 38 + this.noise(x * 0.055, z * 0.055, 24) * 9; } }
   /** gen 5: distance from home as the lands see it. Wobbles, so the home meadow has bays and tongues instead of a round edge. */
-  private away(x: number, z: number) { return Math.hypot(this.bx - HOME, this.bz - HOME) / (1 + this.noise(x * 0.0055, z * 0.0055, 26) * 0.6); }
+  private away(x: number, z: number) { return Math.hypot(this.bx - HOME, this.bz - HOME) / (1 + this.noise(x * 0.0055, z * 0.0055, 26) * 0.6) / this.w6; }
   /** gen 5: how much of a marsh lies here, 0..1. The ground sinks with it. */
   private bog(x: number, z: number) { const k = this.kb, f = this.noise(x * k * 0.0058, z * k * 0.0058, 4); return f > -0.07 ? 0 : smooth(-0.07, -0.1, f) * smooth(0.0, -0.04, this.noise(x * k * 0.009, z * k * 0.009, 25)); }
 
@@ -156,7 +162,7 @@ export class World {
   private hearts: [number, number, number, Biome][] | null = null; private heartGen = 0;
   /** One generous patch of every new land at a fair distance on every seed: x, z, radius, land. The rest grows wherever the climate suits it. */
   newLands(): [number, number, number, Biome][] {
-    if (this.hearts && this.heartGen === this.gen) return this.hearts; const out: [number, number, number, Biome][] = [], far = this.gen === 1 ? NEW_FAR + 90 : this.gen < 4 ? 170 : this.gen < 5 ? 290 : 560, wide = this.gen < 4 ? 110 : this.gen < 5 ? 190 : 340, k = this.gen < 5 ? this.k : 0.25, c5 = this.kb; this.heartGen = this.gen;
+    if (this.hearts && this.heartGen === this.gen) return this.hearts; const out: [number, number, number, Biome][] = [], far = this.gen === 1 ? NEW_FAR + 90 : this.gen < 4 ? 170   : this.gen < 5 ? 290 : 560 * this.w6, wide = this.gen < 4 ? 110 : this.gen < 5 ? 190 : 340 * this.w6, k = this.gen < 5 ? this.k : 0.25 / this.w6, c5 = this.kb; this.heartGen = this.gen;
     for (const [i, b] of (['jungle', 'glowwood', 'savanna', 'marsh', 'crystal', 'ash'] as Biome[]).entries()) {
       let best: [number, number, number] = [0, 0, 1e9];
       for (let n = 0; n < (this.gen < 5 ? 90 : 160); n++) {
@@ -188,6 +194,12 @@ export class World {
     return old;
   }
 
+  /** 0..1: how far up on a tableland (worlds made since 5.1). Two steps, each a good climb. */
+  upland(x: number, z: number): number { const n = this.noise(x * 0.0034 + 40, z * 0.0034 - 17, 43) + this.noise(x * 0.019, z * 0.019, 44) * 0.055; return n < 0.16 ? 0 : (smooth(0.16, 0.235, n) * 0.62 + smooth(0.33, 0.385, n) * 0.38) * (1 - smooth(-0.16, 0.02, this.lakeN(x, z) - 0.33)); }
+  private lakeN(x: number, z: number) { return this.noise(x * 0.0046 - 23, z * 0.0046 + 61, 41) + this.noise(x * 0.026, z * 0.026, 42) * 0.06; }
+  /** 0..1: how far out on a lake. */
+  lake(x: number, z: number): number { return clamp((this.lakeN(x, z) - 0.315) / 0.13, 0, 1); }
+
   /** Natural ground height, before buildings flatten anything. */
   genHeight(x: number, z: number): number {
     if (this.flat) return SEA + 3;
@@ -195,9 +207,11 @@ export class World {
     let swell = this.noise(x * k * 0.009, z * k * 0.009, 10); if (this.gen > 4) { this.bend(x, z); const w = this.bog(this.bx, this.bz); if (w > 0) swell = lerp(swell, Math.min(swell, -0.24), w); }
     let h = SEA + 2.6 + swell * 7 + mid * 3.4 + fine;
     const mask = smooth(0.1, 0.42, this.noise(x * 0.008, z * 0.008, 13));
-    if (mask > 0) h += mask * (7 + Math.max(0, 1 - Math.abs(this.noise(x * 0.022, z * 0.022, 14)) * 2.4) * 13);
+    const up = this.gen > 6 ? this.upland(x, z) : 0; if (up > 0) h = lerp(h, SEA + 3.4 + mid * 1.5 + fine, smooth(0, 1, up)) + Math.round(up * 9) * 1.35; // a tableland: level on top, and steep at the rim
+    if (mask > 0) h += (up > 0 ? 0.6 : 1) * mask * (7 + Math.max(0, 1 - Math.abs(this.noise(x * 0.022, z * 0.022, 14)) * 2.4) * 13);
     const river = Math.abs(this.noise(x * 0.0075, z * 0.0075, 15) + this.noise(x * 0.03, z * 0.03, 16) * 0.12);
     if (river < 0.075) h = lerp(SEA - 2.2, h, smooth(0.012, 0.075, river));
+    if (this.gen > 6) { const L = this.lake(x, z); if (L > 0) { const isle = smooth(0.3, 0.46, this.noise(x * 0.031, z * 0.031, 46)) * smooth(0.5, 0.9, L); h = lerp(h, SEA - 1.4 - L * 5 + isle * 8.5, smooth(0, 0.55, L)); } }
     if (o > 0) h = lerp(h, SEA + 2.9 + mid * 2.4 + fine, o);
     return clamp(Math.floor(h), 2, H - 7);
   }
@@ -245,7 +259,7 @@ export class World {
   /** What a natural column is made of: its top, what lies under it, and what that means for things that grow. */
   private sk = { top: 0, under: 0, crust: 0, shore: false, high: false, inside: false, bare: false };
   skin(x: number, z: number, h: number, b: Biome, sites: Site[]) {
-    const shore = h <= SEA, high = h > SEA + 15, o = this.sk;
+    const shore = h <= SEA, high = h > SEA + (this.gen > 6 ? 20 : 15), o = this.sk;
     let top: number = shore ? B.sand : high ? (b === 'desert' ? B.sand : B.snow) : b === 'desert' ? B.sand : b === 'snow' ? B.snow : b === 'forest' ? B.forest : b === 'blossom' ? B.petal_grass : B.grass, inside = false, bare = false; const t4 = NEW_LAND.has(b) ? this.newTop(x, z, h, b, shore, high) : 0; if (t4) { top = t4; bare = t4 === B.lava; }
     for (const s of sites) { const dx = x - s.x, dz = z - s.z, d2 = dx * dx + dz * dz; if (d2 <= (s.pad.r + 3) ** 2) inside = true; if (s.pad.top && d2 <= (s.pad.r + s.pad.blend) ** 2) { const t = s.pad.top(dx, dz, h); if (t) { top = t; bare = t !== B.forest; } } }
     const rocky = h > SEA + 8 && !inside; // hills are stone under a thin skin, and bare where steep

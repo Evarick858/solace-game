@@ -122,6 +122,14 @@ def('glow_soup', 'Glowcap soup', 'food', 'Lumi leans closer to smell it. Her lig
 def('pumpkin_pie', 'Pumpkin pie', 'food', 'Autumn, with a crust.', { heal: 10, stack: 10 });
 def('frost_sorbet', 'Frostberry sorbet', 'food', 'Cold as a good idea.', { heal: 7, stack: 10 });
 def('crab_claws', 'Buttered claws', 'food', 'Mind the pinch.', { heal: 7, stack: 20 });
+def('frostkale', 'Frostkale', 'food', 'Sweeter for every night it froze.', { heal: 3, stack: 30 });
+def('kale_soup', 'Frostkale soup', 'food', 'Holds the heat all the way down. No cold gets in for four minutes.', { heal: 9, stack: 10 });
+def('porridge', 'Milk porridge', 'food', 'Plain, hot, and up before you are. Dodges come back sooner.', { heal: 8, stack: 10 });
+def('miners_pie', 'Miner\'s pie', 'food', 'Made to be eaten with dirty hands. Rock and wood give way faster.', { heal: 11, stack: 10 });
+def('fish_chowder', 'River chowder', 'food', 'Everybody\'s grandmother made it better. Rare finds come easier.', { heal: 11, stack: 10 });
+def('berry_jam', 'Berry jam', 'food', 'Summer, with a lid on. Made to keep.', { heal: 5, stack: 30 });
+def('smoked_meat', 'Smoked meat', 'food', 'Hung over a slow fire for winter.', { heal: 6, stack: 30 });
+def('seed_frostkale', 'Frostkale seeds', 'block', 'Sow when everything else gives up.', { prop: 'sprout' });
 def('seed_pumpkin', 'Pumpkin seeds', 'block', 'Plant them before autumn thinks of it.', { prop: 'sprout' });
 def('seed_frostberry', 'Frostberry seeds', 'block', 'The only seeds that like the cold.', { prop: 'sprout' });
 /* 3.0: more to build with */
@@ -136,6 +144,7 @@ wallOf('coal_ore', 'Coal seam', 'A night sky for moles.', 'coal'); wallOf('coppe
 const made = (id: ItemId, name: string, desc: string, stack = 20) => def(id, name, 'block', desc, { prop: id, stack });
 wallOf('lush_turf', 'Tangle turf', 'Something is still growing in it.', 'lush_turf'); wallOf('mud', 'Fen mud', 'Has eaten better boots than yours.', 'mud'); wallOf('gold_turf', 'Savanna turf', 'Sunbathing, permanently.', 'gold_turf'); wallOf('myco_turf', 'Glowing turf', 'Hums if you lie on it.', 'myco_turf'); wallOf('prism_rock', 'Prism rock', 'Seven colours, one opinion.', 'prism_rock'); wallOf('ash_sand', 'Ash', 'What the mountain said last.', 'ash_sand'); wallOf('ice', 'Ice', 'Water, thinking hard.', 'ice'); wallOf('bamboo_wall', 'Bamboo wall', 'Lets the breeze in and the crabs out.', 'bamboo_wall'); wallOf('crystal_block', 'Crystal block', 'A lamp that never learned to go out.', 'crystal_block'); wallOf('shroom_block', 'Mushroom cap', 'Springy. Go on, jump.', 'shroom_block'); wallOf('shroom_stem', 'Mushroom stem', 'Not wood. Do not tell it.', 'shroom_stem'); wallOf('palm_log', 'Palm log', 'Leans even when it is straight.', 'palm_log');
 made('beehive', 'Beehive', 'Rent is paid in honey.'); made('trough', 'Feeding trough', 'Animals near it never go hungry.'); made('hide_rug', 'Hide rug', 'Warm toes, guaranteed.'); made('crystal_lamp', 'Crystal lamp', 'Cold light, warm company.'); made('silk_net', 'Silk curtain', 'Pretty, now that nobody lives in it.'); made('skull_post', 'Skull post', 'Monsters read it as: not today.');
+made('gate', 'Fence gate', 'Keeps them in. You, it lets through.'); made('nestbox', 'Nest box', 'Hens and ducks nearby leave their eggs here each day.'); made('stove', 'Iron stove', 'Burns firewood. Warms a room, cooks supper, and keeps crops beside it growing in winter.'); made('larder', 'Larder', 'Sixteen shelves. Sleep near a stocked one and breakfast is taken care of.');
 made('chair', 'Chair', 'Sit. The world can wait.'); made('stool', 'Stool', 'A chair without opinions.'); made('roundtable', 'Round table', 'No head, so nobody can sit at it.'); made('shelf', 'Bookshelf', 'Nineteen books and one empty gap. Somebody knows.'); made('rug', 'Rug', 'It really ties the clearing together.'); made('flowerpot', 'Flower pot', 'A meadow on a short leash.', 99); made('planter', 'Planter', 'Vegetables, sharing a room.'); made('banner', 'Banner', 'Says something grand. Nobody can read it.');
 made('lamppost', 'Lamp post', 'Leans in, to hear you better.'); made('stringpost', 'String-lantern post', 'Put another within seven steps and a string of lights finds its way across.', 99); made('bench', 'Garden bench', 'Built for two and a long silence.'); made('easel', 'Painting stand', 'The mountain is finished. The sky keeps moving.'); made('statue', 'Keeper statue', 'Has held that light for ninety years. Never complains.'); made('haystack', 'Haystack', 'Contains no needles. Go on, look.'); made('potrack', 'Pot rack', 'Clanks reassuringly.'); made('windchime', 'Wind chime', 'The wind\'s only instrument. It practises at night.');
 
@@ -176,7 +185,9 @@ def('arrow', 'Arrow', 'gear', 'Goes away. Sometimes comes back.');
 def('glider', 'Glider', 'gear', 'Jump, hold on, think happy thoughts.', { stack: 1 });
 def('rod', 'Fishing rod', 'gear', 'A stick with patience tied to the end.', { stack: 1 });
 def('whistle', 'Stag whistle', 'gear', 'Silent to you. Not to someone with antlers.', { stack: 1 });
+def('watering_can', 'Watering can', 'gear', 'Fill it at any water. Wet soil grows twice as fast until morning.', { stack: 1 });
 
+for (const [id, t] of [['puffwheat', 'Bloomtide and High Sun'], ['sunroot', 'Bloomtide'], ['emberpepper', 'High Sun'], ['moonmelon', 'High Sun'], ['pumpkin', 'Amberfall'], ['frostberry', 'the Long White'], ['frostkale', 'Amberfall and the Long White']] as const) defs[`seed_${id}`].desc += ` Grows best in ${t}.`;
 export const ITEMS: Record<ItemId, ItemDef> = defs;
 
 /* ---------- recipes ---------- */
@@ -216,6 +227,8 @@ export const RECIPES: Recipe[] = [
   r('forge', 'core_ember', 1, { light_shard: 1, coal: 8, gel: 3 }), r('forge', 'core_frost', 1, { light_shard: 1, snow: 12, diamond: 1 }),
   r('forge', 'core_storm', 1, { light_shard: 1, copper: 8, iron: 4 }), r('forge', 'core_soul', 1, { light_shard: 2, bone: 6, shadow_dust: 6 }),
 
+  r('table', 'watering_can', 1, { copper: 3, wood: 1 }), r('table', 'gate', 1, { wood: 3, fiber: 1 }), r('table', 'nestbox', 1, { plank: 3, fiber: 4 }), r('table', 'larder', 1, { plank: 8, copper: 2 }), r('forge', 'stove', 1, { iron: 5, stone: 8 }), r('hand', 'seed_frostkale', 2, { frostkale: 1 }), r('hand', 'seed_frostkale', 2, { seed_puffwheat: 2, snow: 1 }),
+  r('campfire', 'kale_soup', 1, { frostkale: 2, sunroot: 1 }), r('campfire', 'porridge', 1, { milk: 1, puffwheat: 2 }), r('campfire', 'miners_pie', 1, { meat: 1, pumpkin: 1, puffwheat: 2 }), r('campfire', 'fish_chowder', 1, { fish_perch: 1, milk: 1, sunroot: 1 }), r('campfire', 'fish_chowder', 1, { fish_minnow: 2, milk: 1, sunroot: 1 }), r('campfire', 'berry_jam', 2, { berries: 5, honey: 1 }), r('campfire', 'smoked_meat', 2, { meat: 2, wood: 2 }),
   r('campfire', 'steak', 1, { meat: 1 }), r('campfire', 'roast_poultry', 1, { poultry: 1 }), r('campfire', 'omelette', 1, { egg: 2 }), r('campfire', 'hunter_stew', 1, { meat: 2, sunroot: 1, mushroom: 2 }), r('campfire', 'cheese', 1, { milk: 2 }), r('campfire', 'honey_cake', 1, { honey: 2, puffwheat: 3, egg: 1 }), r('hand', 'fruit_bowl', 1, { mango: 1, coconut: 1, berries: 2 }), r('campfire', 'gel_jelly', 1, { gel: 2, berries: 2 }), r('campfire', 'truffle_roast', 1, { meat: 2, truffle: 1, honey: 1 }), r('campfire', 'glow_soup', 1, { glowcap: 3, milk: 1 }), r('campfire', 'pumpkin_pie', 1, { pumpkin: 1, puffwheat: 2, egg: 1 }), r('campfire', 'frost_sorbet', 1, { frostberry: 3, snow: 2, honey: 1 }),
   r('hand', 'seed_pumpkin', 2, { pumpkin: 1 }), r('hand', 'seed_frostberry', 1, { frostberry: 2 }), r('hand', 'arrow', 8, { feather: 2, wood: 1, stone: 1 }), r('table', 'arrow', 10, { stinger: 1, feather: 1, wood: 1 }), r('table', 'glider', 1, { wing: 4, hide: 2, wood: 4 }), r('table', 'rod', 1, { bamboo: 3, silk: 2 }),
   r('table', 'bamboo_wall', 2, { bamboo: 2 }), r('forge', 'crystal_block', 1, { crystal_shard: 3 }), r('table', 'shroom_block', 2, { glowcap: 1, spore: 1, fiber: 1 }), r('hand', 'ice', 1, { snow: 4 }), r('table', 'beehive', 1, { plank: 4, honey: 2, resin: 1 }), r('table', 'trough', 1, { plank: 3, puffwheat: 2 }), r('table', 'hide_rug', 1, { hide: 3 }), r('table', 'crystal_lamp', 1, { crystal_shard: 2, copper: 1 }), r('table', 'silk_net', 2, { silk: 3, wood: 1 }), r('table', 'skull_post', 1, { bone: 5, wood: 2, light_shard: 1 }),
@@ -229,20 +242,20 @@ export const RECIPES: Recipe[] = [
 
 /* ---------- the catalogue ---------- */
 /** Every prop a person can put down and pick up again. */
-export const PLACEABLE_PROPS: Set<string> = new Set(Object.values(ITEMS).filter(d => d.prop).map(d => d.prop!));
+export const PLACEABLE_PROPS: Set<string> = new Set([...Object.values(ITEMS).filter(d => d.prop).map(d => d.prop!), 'gate_open', 'stove_lit']);
 const gearOf = (cs: WeaponClass[]) => cs.flatMap(w => [1, 2, 3, 4, 5].map(t => `${w}_${TIER_KEY[t]}` as ItemId));
 /** Every item in the game, grouped for the creative catalogue. */
 export const CATEGORY: Record<string, ItemId[]> = {
   Nature: ['lush_turf', 'mud', 'gold_turf', 'myco_turf', 'prism_rock', 'ash_sand', 'ice', 'shroom_block', 'shroom_stem', 'palm_log', 'turf', 'forest_turf', 'petal_turf', 'soil', 'sand', 'snow', 'rock_block', 'basalt', 'lava', 'log', 'leaves', 'hedge', 'path', 'farmland', 'coal_ore', 'copper_ore', 'iron_ore', 'obsidian_ore', 'diamond_ore'],
-  Building: ['bamboo_wall', 'crystal_block', 'plank', 'timber', 'stone_brick', 'mossy_brick', 'dark_brick', 'slate', 'marble', 'paver', 'plaster_cream', 'plaster_rose', 'plaster_sage', 'plaster_sky', 'wool_block', 'gold_block', 'fence'],
+  Building: ['bamboo_wall', 'crystal_block', 'plank', 'timber', 'stone_brick', 'mossy_brick', 'dark_brick', 'slate', 'marble', 'paver', 'plaster_cream', 'plaster_rose', 'plaster_sage', 'plaster_sky', 'wool_block', 'gold_block', 'fence', 'gate'],
   'Roofs and glass': ['thatch', 'roof_red', 'roof_amber', 'roof_teal', 'roof_blue', 'roof_plum', 'glass', 'stained_glass'],
   Light: ['crystal_lamp', 'torch', 'lantern', 'lamppost', 'stringpost', 'amber_lamp', 'campfire'],
-  Furniture: ['beehive', 'trough', 'hide_rug', 'silk_net', 'skull_post', 'table', 'forge', 'chest', 'bed', 'chair', 'stool', 'bench', 'roundtable', 'shelf', 'rug', 'potrack', 'easel', 'flowerpot', 'planter', 'banner', 'windchime', 'statue', 'haystack'],
-  Tools: [...gearOf(['pick', 'axe']), 'rod', 'glider', 'whistle'],
+  Furniture: ['stove', 'larder', 'nestbox', 'beehive', 'trough', 'hide_rug', 'silk_net', 'skull_post', 'table', 'forge', 'chest', 'bed', 'chair', 'stool', 'bench', 'roundtable', 'shelf', 'rug', 'potrack', 'easel', 'flowerpot', 'planter', 'banner', 'windchime', 'statue', 'haystack'],
+  Tools: [...gearOf(['pick', 'axe']), 'watering_can', 'rod', 'glider', 'whistle'],
   Weapons: [...gearOf(['sword', 'dagger', 'spear', 'bow']), 'shadowbane', 'widow_cutlass', 'heatstrike', 'skyreach', 'ashura', 'dawnpiercer', 'arrow', 'core_ember', 'core_frost', 'core_storm', 'core_soul'],
   Armour: SET_IDS.flatMap(set => SLOTS4.map(slot => pieceId(set, slot))),
-  Garden: ['seed_pumpkin', 'seed_frostberry', 'seed_puffwheat', 'seed_sunroot', 'seed_emberpepper', 'seed_moonmelon', 'puffwheat', 'sunroot', 'emberpepper', 'moonmelon'],
-  Food: ['meat', 'poultry', 'egg', 'milk', 'honey', 'truffle', 'coconut', 'mango', 'starfruit', 'frostberry', 'pumpkin', 'glowcap', 'steak', 'roast_poultry', 'omelette', 'hunter_stew', 'cheese', 'honey_cake', 'fruit_bowl', 'gel_jelly', 'truffle_roast', 'glow_soup', 'pumpkin_pie', 'frost_sorbet', 'crab_claws', 'flatbread', 'ember_curry', 'sun_salad', 'moon_tart', 'berries', 'apple', 'mushroom', 'cooked_mushroom', 'berry_pie', 'moon_stew', 'lumi_tea', 'grilled_fish', 'star_soup', 'fish_minnow', 'fish_perch', 'fish_koi', 'fish_sandeel', 'fish_icefin', 'fish_ghost', 'fish_ember', 'fish_moon'],
+  Garden: ['seed_frostkale', 'frostkale', 'seed_pumpkin', 'seed_frostberry', 'seed_puffwheat', 'seed_sunroot', 'seed_emberpepper', 'seed_moonmelon', 'puffwheat', 'sunroot', 'emberpepper', 'moonmelon'],
+  Food: ['meat', 'poultry', 'egg', 'milk', 'honey', 'truffle', 'coconut', 'mango', 'starfruit', 'frostberry', 'pumpkin', 'glowcap', 'steak', 'roast_poultry', 'omelette', 'hunter_stew', 'cheese', 'honey_cake', 'fruit_bowl', 'gel_jelly', 'truffle_roast', 'glow_soup', 'pumpkin_pie', 'frost_sorbet', 'crab_claws', 'kale_soup', 'porridge', 'miners_pie', 'fish_chowder', 'berry_jam', 'smoked_meat', 'flatbread', 'ember_curry', 'sun_salad', 'moon_tart', 'berries', 'apple', 'mushroom', 'cooked_mushroom', 'berry_pie', 'moon_stew', 'lumi_tea', 'grilled_fish', 'star_soup', 'fish_minnow', 'fish_perch', 'fish_koi', 'fish_sandeel', 'fish_icefin', 'fish_ghost', 'fish_ember', 'fish_moon'],
   Materials: ['hide', 'feather', 'horn', 'shell', 'moonfluff', 'stardust', 'silk', 'stinger', 'frost_heart', 'stone_heart', 'wing', 'resin', 'crystal_shard', 'bamboo', 'spore', 'wood', 'stone', 'coal', 'copper', 'iron', 'obsidian', 'diamond', 'gel', 'bone', 'fiber', 'wool', 'shadow_dust', 'light_shard', 'dragon_scale', 'dragon_heart', 'drowned_pearl', 'warden_link', 'first_light', 'coin'],
 };
 

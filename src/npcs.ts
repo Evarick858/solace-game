@@ -91,7 +91,9 @@ export class Folk {
     this.legL.position.set(tw / 4, lg, 0); this.legR.position.set(-tw / 4, lg, 0);
     if (cat) { this.tail = new THREE.Group(); this.tail.add(this.soft(new Clay().p(0, -0.05, -0.16, 0.11, 0.11, 0.34, h, 0.35).p(0, -0.02, -0.34, 0.11, 0.32, 0.12, h, 0.35, 1, 1, -0.15).p(0, 0.24, -0.37, 0.13, 0.15, 0.14, pale(h, 0.6), 0.4))); this.tail.position.set(0, lg + 0.06, -td / 2); this.body.add(this.tail); }
     this.body.add(this.torso, this.head, this.armL, this.armR, this.legL, this.legR); this.root.add(this.body);
-    const z = k.size ?? 1; this.root.scale.setScalar(z); if (z < 0.9) this.head.scale.setScalar(1.12); this.height = (this.hy + 0.78) * z;
+    const z = k.size ?? 1, kid = z < 0.9, LS = k.ghost ? 1 : dw ? 1.12 : kid ? 1.08 : 1.224, TS = kid ? 1 : 1.08, up = lg * (LS - 1), hs = kid ? 0.92 : dw ? 0.86 : k.race === 'cat' ? 0.8 : 0.75; // children keep a child's head
+    this.legL.scale.y = this.legR.scale.y = LS; this.legL.position.y = this.legR.position.y = this.torso.position.y = lg + up; this.torso.scale.y = TS; for (const g of [this.armL, this.armR]) { g.position.y = lg + up + 0.35 * TS; g.children[0].scale.y = kid ? 1 : 1.12; if (g.children[1]) g.children[1].position.y *= kid ? 1 : 1.12; }
+    if (this.tail) this.tail.position.y += up; this.leg = lg + up; this.hy += up + 0.435 * (TS - 1); this.head.position.y = this.hy; this.head.scale.set(hs * 0.97, hs, hs); this.root.scale.setScalar(z); this.height = (this.hy + 0.78 * hs) * z;
   }
   private soft(k: Clay, shadow = false): THREE.Mesh { return this.wrap(k.geometry(), shadow); }
   private mesh(b: Box[], shadow = false): THREE.Mesh { return this.wrap(geo(b), shadow); }
@@ -359,7 +361,7 @@ export const FOLK = {
 };
 const DOG = ['(He leans on your leg with his whole weight. It is not a small weight.)', '(He brings you a stick. It is your stick. He took it from your bag.)', '(He barks once at the Dark, far away. It does not answer. He looks smug.)', '(Belly. He is showing you the belly. This is a contract.)'];
 const CATS = ['(% permits this.)', '(% purrs like a small mill. You have been chosen. It may not last.)', '(% puts one paw on your hand. This means stop. You stop. It means go on.)', '(% shows you a spot behind the left ear. It is a great honour.)', '(% looks through you, at something more interesting. It was a leaf.)'];
-const HAIRS = ['#4b2f25', '#2c2230', '#a8642f', '#d9a441', '#7a4a2f', '#c96f35', '#8f8a9c'], SKINS = ['#eab68c', '#d6a07a', '#a8704c', '#7a4d36', '#f1cda8'], FURS = ['#d98a45', '#8f8a9c', '#3a3546', '#e8d5b8', '#a87450'], CLOTH = ['#b0574a', '#5a8f6a', '#c79a3f', '#4a78b0', '#8a5a9a', '#d98a5a', '#5f9aa0', '#a84e70'], LEGS = ['#5a5766', '#6b5a48', '#3f5670', '#7a4a42'];
+const HAIRS = ['#4b2f25', '#2c2230', '#a8642f', '#d9a441', '#7a4a2f', '#c96f35', '#8f8a9c'], SKINS = ['#eab68c', '#d6a07a', '#a8704c', '#7a4d36', '#f1cda8'], FURS = ['#d98a45', '#8f8a9c', '#3a3546', '#e8d5b8', '#a87450'], CLOTH = ['#94615a', '#5a7863', '#a78d59', '#5a7494', '#785d81', '#b6896e', '#618386', '#8d5a6d'], LEGS = ['#5a5766', '#6b5a48', '#3f5670', '#7a4a42'];
 export function folkLook(seed: number): Look {
   const r = (n: number) => hash(seed, n, 811), of = <T,>(a: T[], n: number) => a[Math.floor(r(n) * a.length)];
   const race: Race = r(1) < 0.42 ? 'human' : r(1) < 0.62 ? 'elf' : r(1) < 0.8 ? 'dwarf' : 'cat', kid = race !== 'dwarf' && r(2) < 0.24, fur = of(FURS, 3), woman = r(4) < 0.5, hat = r(5);
@@ -493,12 +495,12 @@ export class Npcs implements NpcsApi {
     for (const id of ROYALS) { const q = of('royal:' + id)[0]; if (q) add(this.makeNamed(id), fit(q)); }
     const order = posts.map((q, k) => [hash(seed, k, 3), q] as const).sort((a, b) => a[0] - b[0]).map(q => q[1]);
     for (let k = 0; k < 11; k++) {
-      const q = folkLook(seed + k * 53), own = NAMES[q.race]; if (k % 4 === 1 && !q.hat && q.race !== 'cat') q.hat = 'wide'; if (k % 3 === 0) q.cape = pick(['#2f5cb0', '#8a3b4a', '#3d6f63']);
+      const q = folkLook(seed + k * 53), own = NAMES[q.race]; if (k % 4 === 1 && !q.hat && q.race !== 'cat') q.hat = 'wide'; if (k % 3 === 0) q.cape = pick(['#3a4a66', '#5c343b', '#3d5249']);
       const a = new Agent(`folk${k}`, own[(seed + k * 3) % own.length], new Folk(q), 'folk', q.race, q.hold === 'broom' ? 'sweep' : q.hold === 'book' ? 'read' : 'stand', seed + k * 53, pick(['sun', 'bread', 'note', 'laugh'] as Emote[])); a.own = q; add(a, order.length ? fit(order[k % order.length]) : v.hearth);
     }
     const beat = of('beat').map(fit), stand = of('post').map(fit), who = ['Guard Tobin', 'Guard Wilf', 'Guard Asta', 'Guard Bram', 'Guard Ilse', 'Guard Otto', 'Guard Merrin', 'Guard Pim'];
     for (let k = 0; k < stand.length + 2 && k < who.length; k++) {
-      const l = folkLook(seed + 900 + k * 7), man = l.race === 'human', q: Look = { race: 'human', skin: man ? l.skin : '#d6a07a', hair: man ? l.hair : '#4b2f25', style: 'short', top: '#b9c4d4', pants: '#23407e', accent: '#ffce5c', cape: '#2f5cb0', hold: 'staff', size: 1.02, headExtra: [[-0.29, 0.26, -0.28, 0.58, 0.26, 0.56, '#b9c4d4'], [-0.31, 0.24, -0.3, 0.62, 0.07, 0.6, '#ffce5c'], [-0.05, 0.5, -0.22, 0.1, 0.16, 0.42, '#2f5cb0'], [-0.04, 0.1, 0.26, 0.08, 0.2, 0.05, '#dfe6ee']] };
+      const l = folkLook(seed + 900 + k * 7), man = l.race === 'human', q: Look = { race: 'human', skin: man ? l.skin : '#d6a07a', hair: man ? l.hair : '#4b2f25', style: 'short', top: '#8d939c', pants: '#33394a', accent: '#a8874a', cape: '#5c2f34', hold: 'staff', size: 1.02, headExtra: [[-0.29, 0.26, -0.28, 0.58, 0.26, 0.56, '#b9c4d4'], [-0.31, 0.24, -0.3, 0.62, 0.07, 0.6, '#ffce5c'], [-0.05, 0.5, -0.22, 0.1, 0.16, 0.42, '#2f5cb0'], [-0.04, 0.1, 0.26, 0.08, 0.2, 0.05, '#dfe6ee']] };
       const a = new Agent(`folk${20 + k}`, who[k], new Folk(q), 'folk', 'human', 'stand', seed + 900 + k, 'bang'), post = stand[k]; a.own = q; a.pace = 1.7; a.beat = post ? [post] : beat; if (!a.beat.length) continue; add(a, post ?? beat[k % beat.length]);
     }
     const cats: [string, string, string, P3 | undefined][] = [['Her Grace', '#f4f1ff', '#c9c2e8', of('throne').map(fit)[0]], ['Bailiff', '#3a3546', '#8f8a9c', plaza.map(fit)[0]]];

@@ -7,6 +7,8 @@ import { BAY_R, bayPad, galleon } from './galleon';
 import { NEST_R, nest, nestPad } from './nest';
 import { PIT_Y, abyss } from './abyss';
 import { CITY_R, kingdom } from './kingdom';
+import { hamlet } from './hamlet';
+import { CITADEL_R, citadel } from './citadel';
 export { PLACE_USE } from './places';
 
 /** side of the square that holds one beacon, in worlds made before 4.4 */ export const REGION = 88;
@@ -67,9 +69,14 @@ const LAND: { kind: StructureKind; name: string; near: number; far: number; r: n
 ];
 const RADIUS: Record<string, number> = { beacon: 8, village: 21, camp: 9, ruin: 10, greattree: 11, cavemouth: 10, ...PLACE_R };
 
+/** wide villages of 5.0 */ export const HAMLET_R = 38;
+const CARDS: (StructureKind | 'cave' | 'far' | '')[] = ['village', 'village', 'cave', 'cave', 'ruin', 'camp', 'far', 'far', 'far', 'far', '', ''];
+
 export class Planner {
   /** From 4.4 on the squares are four times as large, so there is open country between places. Older worlds keep theirs. */
-  get side() { return this.w.gen < 4 ? REGION : REGION * 2; }
+  get side() { return this.w.gen < 4 ? REGION : this.w.gen < 6 ? REGION * 2 : REGION * 6; }
+  /** From 5.0 on villages are wide enough to walk through. */
+  private rad(kind: StructureKind) { return kind === 'village' && this.w.gen > 5 ? HAMLET_R : RADIUS[kind]; }
   private regions = new Map<string, Site[]>(); private big: Site[] | null = null; private nearKey = ''; private nearVal: Site[] = [];
   constructor(private w: World) {}
 
@@ -80,10 +87,10 @@ export class Planner {
   }
 
   private make(kind: StructureKind, x: number, z: number, id: string, o: { name?: string; y?: number; rot?: number; r?: number; tier?: number; deep?: [number, number] } = {}): Site {
-    const w = this.w, sp = w.findSpawn(), q = hash(x, z, w.seed + 801), list = NAME[kind], r = o.r ?? RADIUS[kind], y = o.y ?? clamp(this.rough(x, z, r)[0], SEA + 1, 32), rot = o.rot ?? Math.floor(hash(x, z, w.seed + 802) * 4);
+    const w = this.w, sp = w.findSpawn(), q = hash(x, z, w.seed + 801), list = NAME[kind], r = o.r ?? this.rad(kind), y = o.y ?? clamp(this.rough(x, z, r)[0], SEA + 1, 32), rot = o.rot ?? Math.floor(hash(x, z, w.seed + 802) * 4);
     const name = o.name ?? (list ? list[Math.floor(q * list.length)] + (kind === 'beacon' ? TAIL[Math.floor(q * 997) % TAIL.length] : '') : kind);
     const top = kind === 'beacon' ? 3 : 0;
-    const s: Structure = { id, kind, name, x: x + 0.5, y: y + top, z: z + 0.5, r, biome: w.biome(x, z), tier: o.tier ?? clamp(1 + Math.floor(Math.hypot(x - sp[0], z - sp[2]) / 85), 1, 5), spots: [] };
+    const s: Structure = { id, kind, name, x: x + 0.5, y: y + top, z: z + 0.5, r, biome: w.biome(x, z), tier: o.tier ?? clamp(1 + Math.floor(Math.hypot(x - sp[0], z - sp[2]) / (w.gen < 6 ? 85 : 190)), 1, 5), spots: [] };
     const site: Site = { s, x, z, y, rot, pad: flat(r, y), build: () => {}, done: null };
     // spots come with the blocks, so asking for far away names and places stays cheap
     Object.defineProperty(s, 'spots', { enumerable: true, get: () => this.stamp(site).spots });
@@ -101,14 +108,14 @@ export class Planner {
     const w = this.w, [sx, , sz] = w.findSpawn(), out: Site[] = []; let best: [number, number, number] = [HOME + 23, HOME, 1e9], turn = hash(1, 2, w.seed + 820) * 6.283;
     for (let k = 0; k < 24; k++) for (const d of [21, 23.5, 26]) { const a = turn + k / 24 * 6.283, x = Math.round(sx - 0.5 + Math.cos(a) * d), z = Math.round(sz - 0.5 + Math.sin(a) * d); if (Math.min(x, z) < 10 || Math.max(x, z) > 77) continue; const [m, u, wet] = this.rough(x, z, 9), c = u + wet * 50 - m * 0.3 + hash(k, 1, w.seed); if (c < best[2]) best = [x, z, c]; }
     const [bx, bz] = best; out.push(this.make('beacon', bx, bz, 'beacon:0,0', { name: 'Firstlight Beacon' })); best = [bx, bz + 40, 1e9];
-    for (let k = 0; k < 32; k++) for (const d of [35, 39, 43]) { const a = turn + k / 32 * 6.283, x = Math.round(bx + Math.cos(a) * d), z = Math.round(bz + Math.sin(a) * d); if (Math.hypot(x - sx, z - sz) < 26) continue; const [m, u, wet] = this.rough(x, z, 21), c = u + wet * 60 - m * 0.2 + Math.hypot(x - HOME, z - HOME) * 0.12; if (c < best[2]) best = [x, z, c]; }
+    for (let k = 0; k < 32; k++) for (const d of w.gen < 6 ? [35, 39, 43] : [56, 61, 66]) { const a = turn + k / 32 * 6.283, x = Math.round(bx + Math.cos(a) * d), z = Math.round(bz + Math.sin(a) * d); if (Math.hypot(x - sx, z - sz) < (w.gen < 6 ? 26 : 46)) continue; const [m, u, wet] = this.rough(x, z, this.rad('village')), c = u + wet * 60 - m * 0.2 + Math.hypot(x - HOME, z - HOME) * 0.12; if (c < best[2]) best = [x, z, c]; }
     out.push(this.make('village', best[0], best[1], 'village:0,0', { name: 'Little Oxley', tier: 1 }));
     turn = hash(3, 4, w.seed + 821) * 6.283;
     LAND.forEach((L, i) => {
       let b: [number, number, number] = [0, 0, 1e9];
       for (let k = 0; k < 40; k++) {
-        const a = turn + hash(k, i, w.seed + 822) * 6.283, d = L.near + hash(k, i, w.seed + 823) * (L.far - L.near), x = Math.round(sx + Math.cos(a) * d), z = Math.round(sz + Math.sin(a) * d);
-        let far = 1e9; for (const o of out) far = Math.min(far, Math.hypot(o.x - x, o.z - z)); if (far < 130) continue;
+        const a = turn + hash(k, i, w.seed + 822) * 6.283, far6 = w.gen < 6 ? 1 : 1.6, d = (L.near + hash(k, i, w.seed + 823) * (L.far - L.near)) * far6, x = Math.round(sx + Math.cos(a) * d), z = Math.round(sz + Math.sin(a) * d);
+        let far = 1e9; for (const o of out) far = Math.min(far, Math.hypot(o.x - x, o.z - z)); if (far < (w.gen < 6 ? 130 : 300)) continue;
         const [m, u, wet] = this.rough(x, z, L.r), ex = Math.abs(((x % this.side) + this.side) % this.side - this.side / 2), ez = Math.abs(((z % this.side) + this.side) % this.side - this.side / 2);
         const c = (L.kind === 'galleon' ? Math.abs(m - SEA) * 2 - Math.min(wet, 0.55) * 26 : u * 0.6 + wet * 22 + Math.abs(m - SEA - (L.kind === 'nest' ? 6 : 4))) + (ex + ez) * 0.04; // a middle spot leaves the region room for its beacon
         if (c < b[2]) b = [x, z, c];
@@ -118,11 +125,11 @@ export class Planner {
       if (L.kind === 'galleon') { let lo = 99; for (let k = 0; k < 4; k++) { let h = 0; for (let q = -12; q <= 12; q += 6) h += Math.min(SEA + 3, w.genHeight(b[0] + q * C[k] - 22 * S[k], b[1] - q * S[k] - 22 * C[k])); if (h / 5 < lo) { lo = h / 5; rot = k; } } } // the ship lies on the wettest side
       out.push(this.make(L.kind, b[0], b[1], L.kind, { name: L.name, tier: L.tier, r: L.wide, rot, y: L.kind === 'galleon' ? SEA + 1 : clamp(m, SEA + 2, SEA + 12) }));
     });
-    { // the kingdom: gentle ground, a fair walk from home; in worlds from before it existed it stands further out, where nobody has built yet
-      const [lo, hi] = w.gen < 3 ? [330, 440] : w.gen < 4 ? [185, 260] : [270, 350]; let b: [number, number, number] = [0, 0, 1e9]; turn = hash(7, 8, w.seed + 824) * 6.283;
-      for (let k = 0; k < 90; k++) { const a = turn + hash(k, 1, w.seed + 825) * 6.283, d = lo + hash(k, 2, w.seed + 826) * (hi - lo), x = Math.round(sx + Math.cos(a) * d), z = Math.round(sz + Math.sin(a) * d); let far = 1e9; for (const o of out) far = Math.min(far, Math.hypot(o.x - x, o.z - z) - o.pad.r); if (far < CITY_R + 24) continue;
-        const [m, u, wet] = this.rough(x, z, CITY_R), bio = w.biome(x, z), c = u * 0.8 + wet * 30 + Math.abs(m - SEA - 4) + (bio === 'meadow' || bio === 'blossom' ? 0 : bio === 'forest' || bio === 'savanna' ? 3 : 9); if (c < b[2]) b = [x, z, c]; }
-      if (b[2] < 1e9) out.push(this.make('kingdom', b[0], b[1], 'kingdom', { name: 'Highmere', tier: 1, r: CITY_R, rot: drySide(w, b[0], b[1], CITY_R, false), y: clamp(this.rough(b[0], b[1], CITY_R)[0], SEA + 2, SEA + 7) }));
+    { const city = w.gen < 6 ? CITY_R : CITADEL_R; // the kingdom: gentle ground, a fair walk from home; in worlds from before it existed it stands further out, where nobody has built yet
+      const [lo, hi] = w.gen < 3 ? [330, 440] : w.gen < 4 ? [185, 260] : w.gen < 6 ? [270, 350] : [420, 540]; let b: [number, number, number] = [0, 0, 1e9]; turn = hash(7, 8, w.seed + 824) * 6.283;
+      for (let k = 0; k < 90; k++) { const a = turn + hash(k, 1, w.seed + 825) * 6.283, d = lo + hash(k, 2, w.seed + 826) * (hi - lo), x = Math.round(sx + Math.cos(a) * d), z = Math.round(sz + Math.sin(a) * d); let far = 1e9; for (const o of out) far = Math.min(far, Math.hypot(o.x - x, o.z - z) - o.pad.r); if (far < city + (w.gen < 6 ? 24 : 200)) continue;
+        const [m, u, wet] = this.rough(x, z, city), bio = w.biome(x, z), c = u * 0.8 + wet * 30 + Math.abs(m - SEA - 4) + (bio === 'meadow' || bio === 'blossom' ? 0 : bio === 'forest' || bio === 'savanna' ? 3 : 9); if (c < b[2]) b = [x, z, c]; }
+      if (b[2] < 1e9) out.push(this.make('kingdom', b[0], b[1], 'kingdom', { name: 'Highmere', tier: 1, r: city, rot: drySide(w, b[0], b[1], city, false), y: clamp(this.rough(b[0], b[1], city)[0], SEA + 2, SEA + (w.gen < 6 ? 7 : 5)) }));
     }
     for (const L of out.filter(o => o.pad.r > 40)) { // no room for a beacon inside: it stands watch just outside, and still belongs to that region
       const rx = Math.floor(L.x / this.side), rz = Math.floor(L.z / this.side), t0 = hash(L.x, L.z, w.seed + 827) * 6.283; let b: [number, number, number] = [L.x, L.z, 1e9];
@@ -143,16 +150,17 @@ export class Planner {
     l = big.filter(b => (b.reg ? b.reg[0] === rx && b.reg[1] === rz : Math.floor(b.x / this.side) === rx && Math.floor(b.z / this.side) === rz)); this.regions.set(k, l);
     const free = (x: number, z: number, r: number) => { let m = Math.hypot(x - HOME, z - HOME) - 16 - r; for (const o of big) m = Math.min(m, Math.hypot(o.x - x, o.z - z) - o.pad.r - r); for (const o of l!) m = Math.min(m, Math.hypot(o.x - x, o.z - z) - o.pad.r - r); return m; };
     const place = (kind: StructureKind, tries: number, must = false) => {
-      const r = RADIUS[kind], edge = kind === 'beacon' && w.gen >= 4 ? 40 : r + 3; /* towers keep to the middle, so two never crowd each other */ let best: [number, number, number] | null = null;
+      const r = this.rad(kind), edge = kind === 'beacon' && w.gen >= 4 ? (w.gen > 5 ? 150 : 40) : r + 3; /* towers keep to the middle, so two never crowd each other */ let best: [number, number, number] | null = null;
       for (let q = 0; q < tries; q++) {
-        const x = X + edge + Math.floor(rnd() * (this.side - 2 * edge)), z = Z + edge + Math.floor(rnd() * (this.side - 2 * edge)), gap = free(x, z, r); if (gap < (w.gen < 4 ? 5 : 28) && !must) continue;
-        const [m, u, wet] = this.rough(x, z, r), b = w.baseBiome(x, z); let c = u * (kind === 'beacon' ? 0.7 : 1) + wet * 30 + (gap < 5 ? (5 - gap) * 50 : 0) + Math.max(0, m - SEA - 14);
+        const x = X + edge + Math.floor(rnd() * (this.side - 2 * edge)), z = Z + edge + Math.floor(rnd() * (this.side - 2 * edge)), gap = free(x, z, r); if (gap < (w.gen < 4 ? 5 : w.gen < 6 ? 28 : 110) && !must) continue;
+        const [m, u, wet] = this.rough(x, z, r), b = w.baseBiome(x, z); let c = u * (kind === 'beacon' ? 0.7 : 1) + wet * 30 + (gap < 5 ? (5 - gap) * 50 : 0) + (w.gen > 5 && gap < 110 ? 40 + (110 - gap) * 2 : 0) + Math.max(0, m - SEA - 14);
         if (kind === 'greattree') c += (b === 'desert' || b === 'snow' ? 40 : 0) + Math.max(0, SEA + 3 - m) * 4;
         if (!best || c < best[2]) best = [x, z, c];
       }
       if (best && (must || best[2] < (kind === 'village' ? 15 : 13))) l!.push(this.make(kind, best[0], best[1], `${kind}:${rx},${rz}`));
     };
     const wide = w.gen >= 4; if (!l.some(s => s.s.kind === 'beacon')) place('beacon', 40, true);
+    if (w.gen > 5) { this.lone(l, X, Z, rx, rz, rnd, free, place); return l; }
     if (!home && !l.some(s => s.pad.r > 25)) { if (rnd() < (wide ? 0.34 : 0.18)) place('village', 24); }
     const tree = hash(5, 5, w.seed) < 0.5 ? 1 : -1; // one great tree always stands next door
     if (rnd() < (wide ? 0.1 : 0.07) || (rx === tree && rz === 0)) place('greattree', 40);
@@ -163,6 +171,18 @@ export class Planner {
     return l;
   }
 
+  /** From 5.0 on: open country. Besides its beacon a square holds one place or none, dealt like cards to every 4 x 3 squares so that nothing stays away for long. */
+  private lone(l: Site[], X: number, Z: number, rx: number, rz: number, rnd: () => number, free: (x: number, z: number, r: number) => number, place: (k: StructureKind, tries: number) => void) {
+    const w = this.w; if (rx === 0 && rz === 0) { if (!l.some(s => s.s.kind === 'cavemouth')) this.dig(l, X, Z, rx, rz, rnd, free, 260); return; } // the way down to the first copper is never far
+    if (l.some(s => s.pad.r > 25)) return; if (rz === 0 && rx === (hash(5, 5, w.seed) < 0.5 ? 1 : -1)) { place('greattree', 60); return; }
+    const card = this.card(rx, rz); if (!card) return; // where the next squares are the same land, only one of them keeps its place
+    const mid = (i: number, j: number) => w.biome(Math.round((i + 0.5) * this.side), Math.round((j + 0.5) * this.side)), own = mid(rx, rz), luck = hash(rx * 7, rz * 13, w.seed + 891);
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if ((i || j) && this.card(rx + i, rz + j) && mid(rx + i, rz + j) === own && hash((rx + i) * 7, (rz + j) * 13, w.seed + 891) > luck) return;
+    if (card === 'cave') this.dig(l, X, Z, rx, rz, rnd, free); else if (card === 'far') this.fresh(l, X, Z, rx, rz); else if (card) place(card, 40);
+  }
+
+  private card(rx: number, rz: number) { const w = this.w, bx = Math.floor(rx / 4), bz = Math.floor(rz / 3), seat = rx - bx * 4 + (rz - bz * 3) * 4; return CARDS.map((k, i) => [hash(bx * 41 + i, bz * 59, w.seed + 890), k] as const).sort((a, b) => a[0] - b[0])[seat][1]; }
+
   /** The places of 4.0: chosen after everything else, with dice of their own, so nothing older ever moves. At most two per region. */
   private fresh(l: Site[], X: number, Z: number, rx: number, rz: number) {
     const w = this.w, big = this.globals(), old = l.length, dice = (a: number, b: number) => hash(rx * 131 + a, rz * 17 + b, w.seed + 870), last = w.gen === 1 ? NEW_FAR + 30 : 108; // far enough that not even their slopes touch the land around home
@@ -170,10 +190,10 @@ export class Planner {
     // kinds are dealt like cards to every 4 x 3 regions, so none of them stays away for long
     const bx = Math.floor(rx / 4), bz = Math.floor(rz / 3), seat = rx - bx * 4 + (rz - bz * 3) * 4, deck = NEW_KINDS.map((k, i) => [hash(bx * 37 + i, bz * 53, w.seed + 871), k] as const).sort((a, b) => a[0] - b[0]), dealt = [deck[seat][1], deck[(seat + 5) % 12][1]], wide = w.gen >= 4;
     for (let turn = 0; turn < 2; turn++) {
-      if (turn && dice(9, turn) > (wide ? 0.3 : 0.5)) break; let best: [number, number, StructureKind, number] | null = null;
+      if (turn && (w.gen > 5 || dice(9, turn) > (wide ? 0.3 : 0.5))) break; let best: [number, number, StructureKind, number] | null = null;
       for (let q = 0; q < 30; q++) {
         const x = X + 16 + Math.floor(dice(q, 2 + turn) * (this.side - 32)), z = Z + 16 + Math.floor(dice(q, 5 + turn) * (this.side - 32)); if (Math.hypot(x - HOME, z - HOME) < last) continue;
-        let gap = 99; for (const o of big) gap = Math.min(gap, Math.hypot(o.x - x, o.z - z) - o.pad.r); l.forEach((o, i) => { gap = Math.min(gap, Math.hypot(o.x - x, o.z - z) - o.pad.r - (o.s.kind === 'cavemouth' ? 7 : i < old ? 0 : 6)); }); if (gap < (wide ? 38 : 14)) continue; // a cave's way down reaches behind its door
+        let gap = 99; for (const o of big) gap = Math.min(gap, Math.hypot(o.x - x, o.z - z) - o.pad.r); l.forEach((o, i) => { gap = Math.min(gap, Math.hypot(o.x - x, o.z - z) - o.pad.r - (o.s.kind === 'cavemouth' ? 7 : i < old ? 0 : 6)); }); if (gap < (w.gen > 5 ? 90 : wide ? 38 : 14)) continue; // a cave's way down reaches behind its door
         const [m, u, wet] = this.rough(x, z, 11), b = w.biome(x, z);
         NEW_KINDS.forEach((k, i) => { if (gap < PLACE_R[k]! + 6 || x < X + PLACE_R[k]! + 4 || z < Z + PLACE_R[k]! + 4 || x > X + this.side - PLACE_R[k]! - 5 || z > Z + this.side - PLACE_R[k]! - 5 || l.some(o => o.s.kind === k)) return; const f = fits(k, b, m, u, wet), c = f + (f > -20 ? dice(i, 8 + turn) * 5 + (k === dealt[turn] ? 8 : 0) : 0); if (f > -20 && c > 4 && (!best || c > best[3])) best = [x, z, k, c]; });
       }
@@ -183,16 +203,16 @@ export class Planner {
   }
 
   /** Look for a deep cave big enough to be worth a door, and a straight way down to it. */
-  private dig(l: Site[], X: number, Z: number, rx: number, rz: number, rnd: () => number, free: (x: number, z: number, r: number) => number) {
+  private dig(l: Site[], X: number, Z: number, rx: number, rz: number, rnd: () => number, free: (x: number, z: number, r: number) => number, side = this.side) {
     const w = this.w;
     for (let q = 0, looked = 0; q < 90 && looked < 5; q++) {
-      const px = X + 14 + Math.floor(rnd() * (this.side - 28)), pz = Z + 14 + Math.floor(rnd() * (this.side - 28)), c = w.cave(px, pz, w.genHeight(px, pz)); if (!c) continue;
+      const px = X + 14 + Math.floor(rnd() * (side - 28)), pz = Z + 14 + Math.floor(rnd() * (side - 28)), c = w.cave(px, pz, w.genHeight(px, pz)); if (!c) continue;
       const f = c & 255;
       for (let rot = 0; rot < 4; rot++) {
         const ex = (len: number) => px + S[rot] * len, ez = (len: number) => pz + C[rot] * len;
         for (let len = 5; len < 15; len++) {
           const x = ex(len), z = ez(len), g = w.genHeight(x, z); if (g <= SEA || g - f + 1 !== len) continue;
-          if (x < X + 13 || z < Z + 13 || x > X + this.side - 14 || z > Z + this.side - 14 || free(x, z, 10) < (w.gen < 4 ? 4 : 24) || w.genHeight(x + S[rot] * 4, z + C[rot] * 4) <= SEA || Math.abs(w.genHeight(x + S[rot] * 5, z + C[rot] * 5) - g) > 3) continue;
+          if (x < X + 13 || z < Z + 13 || x > X + this.side - 14 || z > Z + this.side - 14 || free(x, z, 10) < (w.gen < 4 ? 4 : w.gen < 6 ? 24 : 40) || w.genHeight(x + S[rot] * 4, z + C[rot] * 4) <= SEA || Math.abs(w.genHeight(x + S[rot] * 5, z + C[rot] * 5) - g) > 3) continue;
           let roofed = true; // the way down must stay under solid ground
           for (let i = 2; i <= len + 2 && roofed; i++) for (const u of [-2, 0, 2]) { const h = w.genHeight(x - S[rot] * i + u * C[rot], z - C[rot] * i - u * S[rot]); if (h <= SEA || (i > 7 && h < g - Math.min(i, len - 1) + 6)) roofed = false; }
           if (!roofed) continue;
@@ -509,4 +529,4 @@ function keep(p: Stamp) {
   keepHalls(p);
 }
 
-const BUILD: Partial<Record<StructureKind, (p: Stamp) => void>> & Record<string, (p: Stamp) => void> = { beacon, village, camp, ruin, keep, nest, galleon, greattree, kingdom, abyss };
+const BUILD: Partial<Record<StructureKind, (p: Stamp) => void>> & Record<string, (p: Stamp) => void> = { beacon, village: p => (p.w.gen > 5 ? hamlet(p) : village(p)), camp, ruin, keep, nest, galleon, greattree, kingdom: p => (p.w.gen > 5 ? citadel(p) : kingdom(p)), abyss };

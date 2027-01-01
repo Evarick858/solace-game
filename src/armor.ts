@@ -19,7 +19,7 @@ export interface ArmorSet {
 export const SETS: Record<SetId, ArmorSet> = {
   leather: { name: 'Leather', tier: 1, def: 0.12, names: ['Leather cap', 'Padded coat', 'Leather trousers', 'Wanderer boots'], desc: ['A feather for luck, a cap for rain.', 'Wool inside, courage outside.', 'Already broken in, by somebody braver.', 'They know the way. Mostly.'],
     metal: ['#3e2618', '#6b442a', '#9c683f', '#c99260', '#ebc394'], trim: ['#a8741e', '#e0a63a', '#ffdc7a'], cloth: ['#b8a890', '#ded0b8', '#f8eedc'], glow: '#e2483d', at: 'table', cost: { wool: [2, 3, 2, 1], fiber: [2, 3, 2, 2] }, or: { hide: [2, 3, 2, 2], fiber: [1, 2, 1, 1] },
-    two: ['3% faster on your feet', s => { s.speed += 0.03; }], four: ['Rolling costs a fifth less', s => { s.speed += 0.03; s.rollCost *= 0.8; }] },
+    two: ['3% faster on your feet', s => { s.speed += 0.03; }], four: ['The dash comes back a quarter sooner', s => { s.speed += 0.03; s.rollCost *= 0.8; }] },
   copper: { name: 'Copper', tier: 2, def: 0.2, names: ['Copper helm', 'Copper mail', 'Copper greaves', 'Copper boots'], desc: ['Slightly green around the ears.', 'Jingles when you are being sneaky.', 'Jingles in a lower key.', 'The percussion section.'],
     metal: ['#5e2a1a', '#9c4f33', '#d97f4c', '#ffb585', '#ffe2c8'], trim: ['#2a6a5a', '#4fa38a', '#9fe0c4'], cloth: ['#43291f', '#643f2d', '#8a5a40'], glow: '#4fa38a', at: 'forge', cost: { copper: [3, 4, 3, 2], wool: [0, 1, 1, 0], coal: [1, 1, 1, 1] },
     two: ['Loot comes to you from further away', s => { s.magnet += 0.8; }], four: ['25% luckier with rare finds', s => { s.magnet += 0.8; s.luck *= 1.25; }] },
@@ -34,7 +34,7 @@ export const SETS: Record<SetId, ArmorSet> = {
     two: ['3% less damage taken', s => { s.guard += 0.03; }], four: ['8% less damage taken', s => { s.guard += 0.08; }] },
   shell: { name: 'Tidal', tier: 3, def: 0.34, names: ['Shell crown', 'Tidal plate', 'Tidal greaves', 'Tidal boots'], desc: ['Hold it to your ear. It holds you back.', 'The sea made it. A crab wore it in.', 'Barnacles removed. Mostly.', 'They never quite dry.'],
     metal: ['#7a3a44', '#c06a6a', '#f0a898', '#ffd2c2', '#fff2ea'], trim: ['#1f6a72', '#3aa8a4', '#8ae8d8'], cloth: ['#123a4a', '#1f5c6e', '#3a8a9a'], glow: '#f4fbff', at: 'forge', cost: { shell: [3, 5, 4, 2], copper: [1, 2, 1, 1], silk: [0, 1, 1, 0] },
-    two: ['Stamina returns 15% faster', s => { s.breath *= 1.15; }], four: ['30% luckier, and rolls cost less', s => { s.breath *= 1.15; s.luck *= 1.3; s.rollCost *= 0.88; }] },
+    two: ['The dash comes back 15% sooner', s => { s.breath *= 1.15; }], four: ['30% luckier, and the dash comes back sooner', s => { s.breath *= 1.15; s.luck *= 1.3; s.rollCost *= 0.88; }] },
   obsidian: { name: 'Obsidian', tier: 4, def: 0.4, names: ['Obsidian helm', 'Obsidian plate', 'Obsidian greaves', 'Obsidian boots'], desc: ['Three horns. One for each bad idea.', 'The Dark mistakes you for a friend.', 'Sharp at the knee, so mind the furniture.', 'Leave no footprints, only scratches.'],
     metal: ['#0f0a1c', '#251a48', '#443080', '#7a5bd6', '#c4a8ff'], trim: ['#3a2a6a', '#6a4cc4', '#a88bff'], cloth: ['#1a121e', '#32222e', '#4e3444'], glow: '#b48cff', at: 'forge', cost: { obsidian: [3, 4, 3, 2], iron: [1, 1, 1, 1], shadow_dust: [2, 3, 2, 1] },
     two: ['5% more critical hits', s => { s.crit += 0.05; }], four: ['Critical hits do 35% more', s => { s.crit += 0.05; s.critDmg += 0.35; }] },

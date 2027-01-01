@@ -21,7 +21,7 @@ export const STARS: Star[] = [
   // the Hearth, down and to the left
   S('skin', 'hearth', 41, 63, 'shield', 'Thick skin', 'Ignore 4% more damage per star.', 3, '', (s, n) => { s.guard += n * 0.04; }),
   S('heart', 'hearth', 29, 61, 'heart', 'Big heart', '+1 heart per star.', 3, 'skin'),
-  S('breath', 'hearth', 34, 76, 'stamina', 'Deep breath', 'Dodging costs 12% less per star.', 2, 'skin', (s, n) => { s.rollCost -= n * 0.12; }),
+  S('breath', 'hearth', 34, 76, 'stamina', 'Deep breath', 'The dash comes back 12% sooner per star.', 2, 'skin', (s, n) => { s.rollCost -= n * 0.12; }),
   S('warm', 'hearth', 17, 68, 'campfire', 'Warm blood', 'Hearts come back twice as soon after a fight.', 1, 'heart'),
   S('wind', 'hearth', 24, 87, 'dodge', 'Second wind', '+20% stamina recovery per star.', 2, 'breath', (s, n) => { s.breath += n * 0.2; }),
   S('stew', 'hearth', 11, 81, 'moon_stew', 'Good cook', 'Food heals half as much again.', 1, 'warm wind'),
@@ -46,7 +46,12 @@ export const STARS: Star[] = [
 const BY = new Map(STARS.map(s => [s.id, s]));
 const MEALS: Record<string, [string, (s: Stats) => void]> = { ember_curry: ['+25% damage', s => { s.dmg += 0.25; }], sun_salad: ['+15% speed', s => { s.speed += 0.15; s.rollCost *= 0.85; }], moon_tart: ['15% less damage taken', s => { s.guard += 0.15; }], hunter_stew: ['20% less damage taken', s => { s.guard += 0.2; }], honey_cake: ['+20% speed', s => { s.speed += 0.2; }], truffle_roast: ['+30% damage', s => { s.dmg += 0.3; }], glow_soup: ['Lumi gathers light faster', s => { s.charge += 0.7; s.glow += 0.6; }], starfruit: ['A lucky feeling', s => { s.luck += 0.6; }],
   soaked: ['Warm to the bones', s => { s.guard += 0.12; s.breath *= 1.4; }], oasis_water: ['+18% speed', s => { s.speed += 0.18; }], spire_light: ['Louder light', s => { s.power += 0.5; s.charge += 0.5; }], bless_moon: ['Moon-blessed: rare finds', s => { s.luck += 0.8; }], bless_fox: ['Fox-blessed: quick and light', s => { s.speed += 0.12; s.haste += 0.15; }], bless_stone: ['Stone-blessed: hard to hurt', s => { s.guard += 0.2; }],
-  star_soup: ['Lumi twice as eager', s => { s.charge += 1; }] };
+  star_soup: ['Lumi twice as eager', s => { s.charge += 1; }],
+  kale_soup: ['No cold gets in', s => { s.guard += 0.05; }], porridge: ['Dodge comes back sooner', s => { s.breath *= 1.5; s.rollCost *= 0.85; }], miners_pie: ['+40% digging and chopping', s => { s.gather += 0.4; }], fish_chowder: ['Rare finds come easier', s => { s.luck += 0.5; }],
+  pumpkin_pie: ['+10% speed, +15% digging', s => { s.speed += 0.1; s.gather += 0.15; }], frost_sorbet: ['+12% attack speed', s => { s.haste += 0.12; }], moon_stew: ['10% less damage taken', s => { s.guard += 0.1; }], berry_pie: ['+10% speed', s => { s.speed += 0.1; }], fruit_bowl: ['Dodges cost less', s => { s.rollCost *= 0.75; }] };
+/** These last longer than the rest. */
+const LONG = new Set(['kale_soup', 'porridge', 'miners_pie', 'fish_chowder']);
+export const mealText = (id: string) => (MEALS[id] ? `${MEALS[id][0]}, ${LONG.has(id) ? 4 : 2} min` : '');
 export const isMeal = (id: string) => id in MEALS;
 /** Experience needed to go from level n to n + 1. */
 export const need = (n: number) => 36 + n * 22;
@@ -58,19 +63,20 @@ export class Stars {
   rank(id: string) { let n = 0; for (const q of this.g.save.stars) if (q === id) n++; return n; }
   has(id: string) { return this.g.save.stars.includes(id); }
   get points() { return this.level - 1 - this.g.save.stars.length; }
-  apply() { const s: Stats = { ...NEUTRAL }; for (const q of STARS) { const n = this.rank(q.id); if (n && q.f) q.f(s, n); } wear(this.g.save.inv.worn, s); this.extra?.(s); for (const b of this.buffs) b.f(s); s.rollCost = Math.max(0.35, s.rollCost); s.guard = Math.min(0.5, s.guard); Object.assign(this.g.stats, s); }
+  apply() { const s: Stats = { ...NEUTRAL }; for (const q of STARS) { const n = this.rank(q.id); if (n && q.f) q.f(s, n); } wear(this.g.save.inv.worn, s); this.extra?.(s); this.belly?.(s); for (const b of this.buffs) b.f(s); s.rollCost = Math.max(0.35, s.rollCost); s.guard = Math.min(0.5, s.guard); Object.assign(this.g.stats, s); }
   gain(n: number) {
     const g = this.g; if (!(n > 0)) return; g.save.xp += Math.round(n * (1 + this.rank('study') * 0.15)); const was = this.level; this.count(); if (this.level > was) { this.owed += this.level - was; }
   }
   /** good food works for a while */ buffs: { id: string; t: number; name: string; f: (s: Stats) => void }[] = [];
-  eat(id: string) { const m = MEALS[id]; if (!m) return; this.buffs = this.buffs.filter(b => b.id !== id); this.buffs.push({ id, t: 120, name: m[0], f: m[1] }); this.apply(); this.g.ui.toast(`${m[0]} for two minutes`); this.g.sfx('levelup', 0.35); }
+  /** set by homestead.ts */ belly: ((s: Stats) => void) | null = null;
+  eat(id: string, quiet = false) { const m = MEALS[id]; if (!m) return; this.buffs = this.buffs.filter(b => b.id !== id); this.buffs.push({ id, t: LONG.has(id) ? 240 : 120, name: m[0], f: m[1] }); this.apply(); if (!quiet) this.g.ui.toast(`${m[0]} for ${LONG.has(id) ? 'four' : 'two'} minutes`); this.g.sfx('levelup', 0.35); }
   open(id: string): 'full' | 'ready' | 'poor' | 'far' { const s = BY.get(id)!; if (this.rank(id) >= s.max) return 'full'; if (s.req.length && !s.req.some(q => this.has(q))) return 'far'; return this.points > 0 ? 'ready' : 'poor'; }
   light(id: string): boolean { if (this.open(id) !== 'ready') return false; this.g.save.stars.push(id); this.apply(); return true; }
   update(dt: number) {
     const g = this.g, p = g.hero.pos; this.hush -= dt; if (this.buffs.length) { let end = false; for (const b of this.buffs) if ((b.t -= dt) <= 0) { end = true; g.ui.toast(`${b.name} wore off`); } if (end) { this.buffs = this.buffs.filter(b => b.t > 0); this.apply(); } }
     if (this.owed && this.hush <= 0 && !g.ui.open) { // the moment itself
       this.owed = 0; this.hush = 3; this.pulse = 1.1; g.sfx('levelup', 0.8); if (g.enemies.boss || g.siege > 0.3) g.ui.toast(`Level ${this.level}`); else g.ui.banner(`Level ${this.level}`, this.points > 1 ? `${this.points} stars to light` : 'A star to light'); g.bits.sparkle(p.x, p.y + 0.8, p.z, ['#ffce5c', '#fff6c9', '#8fe3ff'], 34, 5, -2); g.hp = Math.min(g.maxHp, g.hp + 4); g.ui.refresh();
-      if (this.level === 2) setTimeout(() => g.say(`Lumi: You got bigger! On the inside! Look up${document.body.classList.contains('touch') ? ', tap your level' : ', press N'}. One of those stars is yours.`, 7), 3600);
+      if (this.level === 2) setTimeout(() => g.say(`Lumi: You have grown stronger. I can see it from here. Look up${document.body.classList.contains('touch') ? ', tap your level' : ', press N'}. One of those stars is yours.`, 7), 3600);
     }
     if (this.pulse > 0) { this.pulse -= dt; const a = this.pulse * 14; for (let k = 0; k < 2; k++) g.bits.spark(p.x + Math.cos(a + k * Math.PI) * 0.8, g.hero.visY + (1.1 - this.pulse) * 2.4, p.z + Math.sin(a + k * Math.PI) * 0.8, 0, 0.6, 0, k ? '#8fe3ff' : '#ffce5c', 0.5, 0.11); }
   }

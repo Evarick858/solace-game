@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { B, CS, Chunk, H, Prop, PropType, SEA, WATER_Y, World, hash } from './world';
 import { buildProp, buildString, looks } from './props';
+import { FLORA } from './flora';
 
 const col = (h: string) => new THREE.Color(h);
 /** Brighter than white: reads as its own light, even at night. */
@@ -67,12 +68,12 @@ const two = (a: string, b: string): [RGB, RGB] => [col(a), col(b)], ROCK2 = two(
 const PAL: Record<number, [RGB, RGB]> = {
   [B.grass]: two('#94c06c', '#66a876'), [B.forest]: two('#5a9f7c', '#3d816f'), [B.petal_grass]: two('#9fcf9c', '#efc0cc'), [B.dirt]: two('#a96a55', '#8f5550'), [B.stone]: ROCK2, [B.sand]: two('#f0cf9c', '#e6b48f'), [B.snow]: two('#f1f3fd', '#d5def6'),
   [B.plank]: two('#c98f5f', '#b67a56'), [B.copper]: ROCK2, [B.iron]: ROCK2, [B.coal]: ROCK2, [B.diamond]: ROCK2, [B.bedrock]: two('#3b3a4c', '#2f2e40'), [B.obsidian]: two('#3a2a5c', '#291d47'),
-  [B.stone_brick]: two('#cdb8aa', '#b39c98'), [B.mossy_brick]: two('#b3b29c', '#94a08f'), [B.dark_brick]: two('#645a80', '#4f4a70'), [B.thatch]: two('#e0b36a', '#c9935a'), [B.glass]: two('#8fd0dc', '#7ab8dc'),
-  [B.log]: two('#8a5f58', '#744b4c'), [B.leaves]: two('#5fa866', '#3c8a68'), [B.path]: two('#b98f7c', '#a57a70'), [B.farmland]: two('#7d4a50', '#693c48'), [B.basalt]: two('#675b70', '#544c60'),
-  [B.lava]: [glow('#ff6a1c', 2.3), glow('#ff4412', 2)], [B.roof_red]: two('#e0705a', '#c9524e'), [B.roof_blue]: two('#5f74c4', '#4a5aa8'), [B.wool]: two('#f6ead4', '#eadac4'), [B.gold]: two('#ffcf4a', '#f0b130'),
-  [B.plaster_cream]: two('#f4e6cc', '#e9d5b8'), [B.plaster_rose]: two('#eab6a4', '#dc9f96'), [B.plaster_sage]: two('#b9cfa4', '#9fbd9c'), [B.plaster_sky]: two('#a9cbdc', '#90b4d2'),
-  [B.roof_teal]: two('#3fa39a', '#2d8488'), [B.roof_plum]: two('#94588e', '#78457c'), [B.roof_amber]: two('#eda24a', '#d9823f'), [B.slate]: two('#566083', '#474f72'), [B.marble]: two('#f3eef2', '#dfd9e6'),
-  [B.paver]: two('#d9c4ae', '#c4a99c'), [B.timber]: two('#9c5f4c', '#844b45'), [B.hedge]: two('#4b9164', '#377a5c'), [B.amber_lamp]: [glow('#ffb648', 2.1), glow('#ff9a3a', 2)], [B.stained_glass]: two('#d886a8', '#c479b8'),
+  [B.stone_brick]: two('#a9a49d', '#918d89'), [B.mossy_brick]: two('#979a88', '#7f8878'), [B.dark_brick]: two('#54515c', '#434049'), [B.thatch]: two('#b99a66', '#a08152'), [B.glass]: two('#8fd0dc', '#7ab8dc'),
+  [B.log]: two('#8a5f58', '#744b4c'), [B.leaves]: two('#5fa866', '#3c8a68'), [B.path]: two('#b98f7c', '#a57a70'), [B.farmland]: two('#7d4a50', '#693c48'), [B.wet_soil]: two('#4f2f3c', '#402634'), [B.basalt]: two('#675b70', '#544c60'),
+  [B.lava]: [glow('#ff6a1c', 2.3), glow('#ff4412', 2)], [B.roof_red]: two('#94503f', '#7c4038'), [B.roof_blue]: two('#4a5876', '#3b4762'), [B.wool]: two('#d9cdb6', '#c9bba2'), [B.gold]: two('#c9a04c', '#ad8439'),
+  [B.plaster_cream]: two('#d8c9ab', '#c8b694'), [B.plaster_rose]: two('#bf9a86', '#ab8677'), [B.plaster_sage]: two('#9ca588', '#88927a'), [B.plaster_sky]: two('#98a5ab', '#84929b'),
+  [B.roof_teal]: two('#44665f', '#365350'), [B.roof_plum]: two('#5e4854', '#4b3a46'), [B.roof_amber]: two('#a8743f', '#8f5f36'), [B.slate]: two('#626a76', '#525a66'), [B.marble]: two('#cbc6c0', '#b6b1ad'),
+  [B.paver]: two('#a89b8a', '#94887b'), [B.timber]: two('#6a4a38', '#573c30'), [B.hedge]: two('#4b9164', '#377a5c'), [B.amber_lamp]: [glow('#ffb648', 2.1), glow('#ff9a3a', 2)], [B.stained_glass]: two('#d886a8', '#c479b8'),
   // 4.0
   [B.lush_turf]: two('#47b455', '#1a8262'), [B.mud]: two('#8a6a5c', '#6a5058'), [B.gold_turf]: two('#e8c47a', '#d49a5c'), [B.myco_turf]: two('#5b4aa2', '#33588e'), [B.prism_rock]: two('#b69cf0', '#7f9ae2'), [B.ash_sand]: two('#8d8290', '#6d6270'), [B.ice]: two('#c4ebf6', '#9ccbea'),
   [B.bamboo_wall]: two('#d8cc74', '#b4bc62'), [B.crystal_block]: [glow('#8050ff', 1.55), glow('#3c94ff', 1.55)], [B.shroom_block]: two('#cf5f94', '#8f55b4'), [B.shroom_stem]: two('#f3e8da', '#dccdd6'), [B.palm_log]: two('#c69a72', '#ab7f60'),
@@ -91,7 +92,7 @@ const LUSH = [flatC('#8fe06a'), flatC('#1c7a5c'), flatC('#c6ee7a')], TROPIC = [f
 /* ---------- soft edges ---------- */
 // Blocks of a kind that lean on open air have their top edge cut back: how far in, how far down. Collision stays a plain cube.
 const CLS = new Uint8Array(NB), INS = [0, 0.11, 0, 0.14, 0.1, 0.14], DRP = [0, 0.13, 0, 0.14, 0.1, 0.14];
-for (const b of [B.grass, B.forest, B.petal_grass, B.dirt, B.stone, B.sand, B.snow, B.path, B.farmland, B.basalt, B.copper, B.iron, B.coal, B.diamond, B.obsidian, B.lush_turf, B.mud, B.gold_turf, B.myco_turf, B.prism_rock, B.ash_sand, B.ice]) CLS[b] = 1;
+for (const b of [B.grass, B.forest, B.petal_grass, B.dirt, B.stone, B.sand, B.snow, B.path, B.farmland, B.wet_soil, B.basalt, B.copper, B.iron, B.coal, B.diamond, B.obsidian, B.lush_turf, B.mud, B.gold_turf, B.myco_turf, B.prism_rock, B.ash_sand, B.ice]) CLS[b] = 1;
 CLS[B.leaves] = 3; CLS[B.hedge] = 4; CLS[B.amber_lamp] = 5; CLS[B.shroom_block] = 3; CLS[B.crystal_block] = 4;
 const CAP = new Uint8Array(NB); CAP[B.grass] = CAP[B.forest] = CAP[B.petal_grass] = CAP[B.snow] = CAP[B.lush_turf] = CAP[B.gold_turf] = CAP[B.myco_turf] = 1; // a skin of moss or snow over earth
 const TURF = new Uint8Array(NB); TURF[B.grass] = TURF[B.forest] = TURF[B.petal_grass] = TURF[B.snow] = TURF[B.sand] = TURF[B.lush_turf] = TURF[B.gold_turf] = TURF[B.myco_turf] = TURF[B.mud] = TURF[B.ash_sand] = 1;
@@ -174,7 +175,7 @@ function grow(id: number) {
 const rowOfScales = (e: number, h: number, half: boolean, n: number, lo: number, hi: number) => { // overlapping rounded tiles, narrow at the foot
   const w = 1 / n; for (let k = half ? -0.5 : 0; k < n; k++) { const a = k * w, m = lo + roll() * (hi - lo), A = Math.max(0, a + 0.02), Z = Math.min(1, a + w - 0.02); if (Z - A < 0.06) continue; patch(Math.max(0, Math.min(1, a + w * 0.28)), e + h * 0.08, Math.max(0, Math.min(1, a + w * 0.72)), e + h * 0.08, Z, e + h * 0.62, A, e + h * 0.62, m); }
 };
-const pane = (k: number) => [WARM, COOL, WARM2, COOL2][k & 3];
+const PANES = [flatC('#9fb4b8'), flatC('#8aa3ad'), flatC('#b8b79a'), flatC('#7f98a6')], pane = (k: number) => PANES[k & 3];
 
 /** Motifs per block. side: 0 wall, 1 top, 2 slope. x, y, z = the block. */
 function motif(id: number, side: number, x: number, y: number, z: number, above: number, below: number) {
@@ -199,7 +200,7 @@ function motif(id: number, side: number, x: number, y: number, z: number, above:
     case B.path: { if (side !== 1) return; // pale stepping stones set in whatever grows around them
       const t = roll() * 0.08; patch(0.1 + t, 0.32, 0.42, 0.12 + t, 0.42, 0.62, 0.06, 0.6, PAVE[(r * 3) | 0]); patch(0.42, 0.12 + t, 0.66, 0.22, 0.64, 0.56, 0.42, 0.62, PAVE[(r * 3) | 0]);
       patch(0.6 - t, 0.72, 0.84, 0.64, 0.95, 0.84, 0.7, 0.93, PAVE[((r * 3) + 1) % 3 | 0]); if (r > 0.6) rhomb(0.26, 0.82, 0.09, 0.07, PAVE[2]); return; }
-    case B.farmland: { if (side !== 1) return; // curved raised beds, drawn on from cell to cell
+    case B.wet_soil: case B.farmland: { if (side !== 1) return; // curved raised beds, drawn on from cell to cell
       const s = sheet, c = (e: number) => Math.sin((z + 1 - e) * 0.85 + x * 0.4) * 0.07; for (const b of [0.27, 0.76]) { const K = [[-0.2, 0, 0.92], [-0.1, 0.15, 1.3], [0.08, 0.15, 1.42], [0.2, 0, 0.92]]; for (let k = 0; k < 3; k++) { const p = K[k], q = K[k + 1], nx = (k - 1) * 0.7, m = (p[2] + q[2]) / 2, R2 = cr * m, G2 = cg * m, B2 = cb * m, v = (u: number, h: number, e: number) => { const a = b + u + c(e) + Math.sin(x * 0.4 + z * 0.85) * 0; return s.dot(bend(0, a, e), bend(1, a, e) + h, bend(2, a, e), nx, 0.75, 0, R2, G2, B2); }; s.quad(v(p[0], p[1], 0), v(q[0], q[1], 0), v(q[0], q[1], 1), v(p[0], p[1], 1)); } }
       return; }
     case B.basalt: if (side === 0) { patch(0, 0, 0.3, 0, 0.3, 0.8, 0, 0.92, 1.18); patch(0.62, 0, 1, 0, 1, 1, 0.62, 0.9, 0.82); } else if (side === 1 && r < 0.7) { patch(0.12, 0.3, 0.5, 0.08, 0.5, 0.92, 0.12, 0.7, 1.13); patch(0.5, 0.08, 0.88, 0.3, 0.88, 0.7, 0.5, 0.92, 0.92); } return;
@@ -208,19 +209,19 @@ function motif(id: number, side: number, x: number, y: number, z: number, above:
       if (side === 0) { const o = (r * 3) | 0; for (let k = 0; k < 3; k++) { if (k) bar(k / 3 - 0.02, 0, k / 3 + 0.02, 1, 0.68); } bar(o / 3 + 0.02, 0, o / 3 + 0.31, 1, 1.1, 0.008); if (r < 0.6) rhomb(o / 3 + 0.165, 0.14, 0.045, 0.045, PEG); if (r > 0.3) rhomb(((o + 1) % 3) / 3 + 0.165, 0.86, 0.045, 0.045, PEG); }
       else { const f = (x + z) & 1; for (let k = 0; k < 4; k++) { const a = k * 0.5 - 0.5; if (f) { const A = Math.max(0, a), E = Math.max(0, -a), A2 = Math.min(1, a + 1), E2 = Math.min(1, 1 - a); if (A2 > A) patch(A, E, A + 0.05, E, A2, E2 - 0.05, A2, E2, 0.7); } else { const A = Math.max(0, a), E = Math.min(1, 1 + a), A2 = Math.min(1, a + 1), E2 = Math.max(0, a); if (A2 > A) patch(A, E - 0.05, A2, E2, A2, E2 + 0.05, A, E, 0.7); } } if (r < 0.35) rhomb(0.5, 0.5, 0.05, 0.05, PEG); } // herringbone
       return;
-    case B.timber: if (side === 1) { rhomb(0.5, 0.5, 0.38, 0.38, 1.35); rhomb(0.5, 0.5, 0.2, 0.2, 0.8, 0.018); return; }
-      bar(0.1, 0, 0.17, 1, 0.68); bar(0.83, 0, 0.9, 1, 0.68); if ((y & 3) === 1) { bar(0, 0.3, 1, 0.7, TEAL, 0.016); bar(0, 0.24, 1, 0.3, GILT, 0.018); bar(0, 0.7, 1, 0.76, GILT, 0.018); rhomb(0.5, 0.5, 0.2, 0.15, GILT, 0.022); } else { bar(0.32, 0.06, 0.68, 0.94, 1.14); } return;
+    case B.timber: if (side === 1) { bar(0.1, 0, 0.17, 1, 0.8); bar(0.83, 0, 0.9, 1, 0.8); bar(0.4, 0.1, 0.46, 0.9, 1.12); return; }
+      bar(0.1, 0, 0.17, 1, 0.68); bar(0.83, 0, 0.9, 1, 0.68); if ((y & 3) === 1) { bar(0, 0.34, 1, 0.66, 0.84, 0.014); bar(0.44, 0.44, 0.56, 0.56, 0.5, 0.018); } else { bar(0.32, 0.06, 0.68, 0.94, 1.14); } return;
     case B.log: if (side === 1) { for (let k = 0; k < 3; k++) { const q = k * 2.09 + r * 2; patch(0.5, 0.5, 0.5 + Math.cos(q) * 0.42, 0.5 + Math.sin(q) * 0.42, 0.5 + Math.cos(q + 0.6) * 0.46, 0.5 + Math.sin(q + 0.6) * 0.46, 0.5 + Math.cos(q + 1.2) * 0.42, 0.5 + Math.sin(q + 1.2) * 0.42, k & 1 ? 1.45 : 1.62); } return; } // split like a cake, not ringed
       patch(0.08, 0, 0.26, 0, 0.34, 1, 0.2, 1, 0.74); patch(0.56, 0, 0.66, 0, 0.8, 1, 0.62, 1, 0.76); if (r < 0.3) patch(0.38, 0.2, 0.5, 0.16, 0.54, 0.66, 0.44, 0.74, 1.24); else if (r < 0.4) patch(0.36, 0.3, 0.56, 0.24, 0.6, 0.4, 0.42, 0.48, MOSS); return;
     case B.leaves: for (let k = 0; k < 3; k++) { const a = 0.18 + roll() * 0.6, e = 0.18 + roll() * 0.6; patch(a, e - 0.17, a + 0.13, e, a, e + 0.17, a - 0.13, e, k & 1 ? 0.78 : 1.24); } return;
     case B.hedge: for (let k = 0; k < 3; k++) { const a = 0.16 + k * 0.31, e = 0.2 + roll() * 0.6; patch(a, e - 0.16, a + 0.14, e, a, e + 0.16, a - 0.14, e, k & 1 ? 0.8 : 1.22); } if (r < 0.5) { rhomb(0.3 + r, 0.7, 0.06, 0.06, BLOSSOM); rhomb(0.7 - r * 0.6, 0.32, 0.05, 0.05, PETAL[1]); } return;
     case B.thatch: { for (let k = 0; k < 3; k++) { bar(0, k / 3, 1, k / 3 + 0.06, 0.72); for (let q = 0; q < 3; q++) { const a = (q + ((k * 0.37 + r) % 1) * 0.6) / 3; bar(a, k / 3 + 0.1, a + 0.05, k / 3 + 0.33, q & 1 ? 0.84 : 1.16, 0.008); } } return; } // bundles of straw
 case B.roof_red: case B.roof_blue: case B.roof_teal: case B.roof_plum: case B.roof_amber: { for (let k = 0; k < 2; k++) { const e = k * 0.5, o = ((k + y + (side ? z : 0)) & 1) * 0.25; bar(0, e, 1, e + 0.07, 0.68); for (const a of [0.125, 0.625]) bar(a + o, e + 0.07, a + o + 0.06, e + 0.5, 0.76); bar(0.2 + o, e + 0.38, 0.62 + o, e + 0.45, 1.16, 0.014); } if (r < 0.25) bar(0.3, 0.1, 0.5, 0.34, 1.12, 0.008); return; } // square shingles, each course shifted by half
-    case B.wool: if (side !== 1) { patch(0, 0.04, 0.5, 0.14, 0.5, 0.2, 0, 0.1, 0.86); patch(0.5, 0.14, 1, 0.04, 1, 0.1, 0.5, 0.2, 0.86); if (r < 0.4) rhomb(0.5, 0.6, 0.09, 0.11, ROSE); } return;
+    case B.wool: if (side !== 1) { patch(0, 0.04, 0.5, 0.14, 0.5, 0.2, 0, 0.1, 0.86); patch(0.5, 0.14, 1, 0.04, 1, 0.1, 0.5, 0.2, 0.86); } return;
     case B.glass: case B.stained_glass: { const S = id === B.stained_glass, k = (x + y * 2 + z) & 3; // leaded lattice, warm and cool panes
       cr = LEAD[0] * light; cg = LEAD[1] * light; cb = LEAD[2] * light; bar(0, 0, 1, 1, 1, 0.004); const p = S ? [ROSE, WARM, VIOLET, COOL] : [pane(k), pane(k + 1), pane(k + 2), pane(k + 3)];
-      rhomb(0.5, 0.5, 0.34, 0.34, S ? AMBER.map(q => q * 0.62) : p[0]); const t = (a: number, e: number, sa: number, se: number, c: number[]) => patch(a, e, a + sa * 0.38, e, a + sa * 0.19, e + se * 0.19, a, e + se * 0.38, c, 0.014);
-      const o = (a: number, e: number, sa: number, se: number, c: number[]) => (sa * se > 0 ? t(a, e, sa, se, c) : patch(a, e, a, e + se * 0.38, a + sa * 0.19, e + se * 0.19, a + sa * 0.38, e, c, 0.014)); o(0.06, 0.06, 1, 1, p[1]); o(0.94, 0.06, -1, 1, p[2]); o(0.94, 0.94, -1, -1, p[1]); o(0.06, 0.94, 1, -1, p[3]); return; }
+      if (S) { bar(0.08, 0.06, 0.46, 0.94, [0.34, 0.16, 0.14], 0.012); bar(0.54, 0.06, 0.92, 0.94, [0.16, 0.2, 0.32], 0.012); bar(0.3, 0.36, 0.7, 0.64, [0.5, 0.36, 0.16], 0.016); return; }
+      void p; for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) bar(0.07 + i * 0.47, 0.06 + j * 0.47, 0.46 + i * 0.47, 0.47 + j * 0.47, pane(k + i + j), 0.012); return; } // four plain panes in a dark frame
     case B.stone_brick: case B.mossy_brick: case B.dark_brick: { // fitted stones, no two alike; now and then one carries a carved lantern
       const jt = id === B.dark_brick ? 0.66 : 0.7, v = (r * 4) | 0, w = 0.055;
       if (v === 0) { patch(0, 0.42, 1, 0.56, 1, 0.56 + w, 0, 0.42 + w, jt); patch(0.56, 0.5, 0.56 + w, 0.51, 0.44 + w, 1, 0.44, 1, jt); patch(0.26, 0, 0.26 + w, 0, 0.36 + w, 0.48, 0.36, 0.47, jt); patch(0.62, 0.56, 1, 0.61, 1, 1, 0.5, 1, 1.1, 0.008); }
@@ -228,16 +229,13 @@ case B.roof_red: case B.roof_blue: case B.roof_teal: case B.roof_plum: case B.ro
       else if (v === 2) { patch(0, 0.66, 1, 0.54, 1, 0.54 + w, 0, 0.66 + w, jt); patch(0.66, 0, 0.66 + w, 0, 0.54 + w, 0.6, 0.54, 0.6, jt); patch(0.24, 0.66, 0.24 + w, 0.65, 0.3 + w, 1, 0.3, 1, jt); patch(0, 0, 0.64, 0, 0.53, 0.58, 0, 0.64, 1.07, 0.008); }
       else { patch(0, 0.5, 0.5, 0.34, 0.5, 0.34 + w, 0, 0.5 + w, jt); patch(0.5, 0.34, 1, 0.62, 1, 0.62 + w, 0.5, 0.34 + w, jt); patch(0.48, 0.36, 0.48 + w, 0.36, 0.62 + w, 1, 0.62, 1, jt); }
       if (id === B.mossy_brick) { patch(0.04, 0.02, 0.5, 0.04, 0.42, 0.2, 0.1, 0.28, MOSS, 0.018); if (r < 0.6) patch(0.55, 0.62, 0.86, 0.56, 0.94, 0.78, 0.64, 0.84, MOSS2, 0.018); }
-      else if (side === 0 && hash(x * 3 + z, y, 77) < 0.045) { rhomb(0.5, 0.5, 0.3, 0.38, 0.62, 0.016); rhomb(0.5, 0.48, 0.19, 0.26, id === B.dark_brick ? VIOLET : WARM, 0.02); rhomb(0.5, 0.44, 0.08, 0.12, CORE, 0.024); }
       return; }
     case B.gold: patch(0, 0.1, 0.5, 0.24, 0.5, 0.32, 0, 0.18, 0.74); patch(0.5, 0.24, 1, 0.1, 1, 0.18, 0.5, 0.32, 0.74); rhomb(0.5, 0.64, 0.24, 0.24, 1.35); rhomb(0.5, 0.64, 0.1, 0.1, 0.72, 0.018); return;
-    case B.plaster_cream: case B.plaster_rose: case B.plaster_sage: case B.plaster_sky: // a painted border runs along the foot, and stars are pressed into the wet wall
-      if (side !== 0) return; if (below < B.plaster_cream || below > B.plaster_sky) { bar(0, 0, 1, 0.1, 0.72); for (let k = 0; k < 3; k++) { const a = k / 3; patch(a + 0.02, 0.1, a + 0.31, 0.1, a + 0.19, 0.27, a + 0.14, 0.27, STENCIL[id - B.plaster_cream]); } }
-      else if (above !== id && r < 0.6) { patch(0, 0.86, 0.5, 0.78, 0.5, 0.86, 0, 0.94, STENCIL[id - B.plaster_cream]); patch(0.5, 0.78, 1, 0.86, 1, 0.94, 0.5, 0.86, STENCIL[id - B.plaster_cream]); }
-      else if (r < 0.3) patch(0.15, 0.5, 0.7, 0.36, 0.84, 0.5, 0.3, 0.66, 1.04); return;
+    case B.plaster_cream: case B.plaster_rose: case B.plaster_sage: case B.plaster_sky: // limewash, darker at the foot
+      if (side !== 0) return; if (below < B.plaster_cream || below > B.plaster_sky) bar(0, 0, 1, 0.08, 0.8); if (r < 0.45) patch(0.15, 0.5, 0.7, 0.36, 0.84, 0.5, 0.3, 0.66, r < 0.2 ? 0.92 : 1.05); return;
     case B.slate: for (let k = 0; k < 3; k++) { const o = roll() * 0.3; patch(0, k / 3 + 0.02, 1, k / 3 + 0.05, 1, k / 3 + 0.1, 0, k / 3 + 0.07, 0.74); patch(0.1 + o, k / 3 + 0.13, 0.5 + o, k / 3 + 0.14, 0.56 + o, k / 3 + 0.3, 0.04 + o, k / 3 + 0.28, k & 1 ? 1.16 : 1.08, 0.009); } return;
-    case B.marble: patch(0, 0.3 + r * 0.2, 0.4, 0.5, 0.42, 0.55, 0, 0.36 + r * 0.2, 0.84); patch(0.4, 0.5, 1, 0.34 + r * 0.3, 1, 0.38 + r * 0.3, 0.42, 0.55, 0.86); if (r < 0.4) patch(0.4, 0.5, 0.58, 0.96, 0.54, 0.98, 0.37, 0.52, GILT); return;
-    case B.paver: { cr *= 0.74; cg *= 0.74; cb *= 0.74; const n = (x & 1) ^ (z & 1); rowOfScales(0, 0.8, n === 1, 1, 1.3, 1.42); rowOfScales(0.5, 0.8, n === 0, 1, 1.3, 1.42); if (r < 0.25) rhomb(0.5, 0.5, 0.09, 0.09, r < 0.12 ? TEAL : ROSE, 0.02); return; }
+    case B.marble: patch(0, 0.3 + r * 0.2, 0.4, 0.5, 0.42, 0.55, 0, 0.36 + r * 0.2, 0.84); patch(0.4, 0.5, 1, 0.34 + r * 0.3, 1, 0.38 + r * 0.3, 0.42, 0.55, 0.86); return;
+    case B.paver: { cr *= 0.74; cg *= 0.74; cb *= 0.74; const n = (x & 1) ^ (z & 1); rowOfScales(0, 0.8, n === 1, 1, 1.3, 1.42); rowOfScales(0.5, 0.8, n === 0, 1, 1.3, 1.42); return; }
     /* ----- 4.0: the new lands ----- */
     case B.lush_turf: if (side !== 1) return; // broad leaves pressed flat, two by two
       if (r < 0.42) { const a = 0.3 + roll() * 0.4, e = 0.3 + roll() * 0.4, k = LUSH[r < 0.12 ? 0 : r < 0.38 ? 1 : 2]; patch(a, e, a + 0.12, e + 0.03, a + 0.26, e + 0.26, a + 0.05, e + 0.2, k); patch(a, e, a - 0.05, e + 0.2, a - 0.26, e + 0.26, a - 0.12, e + 0.03, k); if (r < 0.1) patch(a - 0.02, e - 0.22, a + 0.1, e - 0.14, a + 0.02, e, a - 0.1, e - 0.08, LUSH[1]); }
@@ -315,7 +313,7 @@ export function meshChunk(w: World, c: Chunk): THREE.BufferGeometry {
       if (f === 2) continue; const F = FS[f]; if (VOL[at + F.dn]) continue; s.room(260, 400); shine(at, id, F, f, i, j, ao, tn);
       const top = f === 3 ? y + F.o[1] : (f === 0 ? oE : f === 1 ? oW : f === 4 ? oS : oN) ? yL : y1; for (let k = 0; k < 4; k++) { const a = k === 1 || k === 2 ? 1 : 0, e = k >= 2 ? 1 : 0; Q[k * 3] = x + F.o[0] + F.u[0] * a + F.v[0] * e; Q[k * 3 + 1] = f === 3 ? top : e ? top : y; Q[k * 3 + 2] = z + F.o[2] + F.u[2] * a + F.v[2] * e; }
       qx = F.n[0]; qy = F.n[1]; qz = F.n[2]; light = (ao[0] + ao[1] + ao[2] + ao[3]) / 4; dice = Math.imul(x, 73856093) ^ Math.imul(z, 19349663) ^ Math.imul(y * 8 + f, 83492791);
-      const earth = f !== 3 && (skin || id === B.dirt || id === B.farmland || id === B.path || id === B.sand || id === B.mud);
+      const earth = f !== 3 && (skin || id === B.dirt || id === B.farmland || id === B.wet_soil || id === B.path || id === B.sand || id === B.mud);
       if (earth && !(skin && rock && up)) { // two layers of earth; under turf the upper one is the moss itself, rolling over the edge in one smooth line
         const L = id === B.sand ? DUNE : STRATA, n = L.length, band = (k: number) => L[(((y * 2 + k) % n) + n) % n], wave = (t: number) => { const q = t * 5.3 + y * 0.31, m = q - Math.floor(q); return Math.abs(m - 0.5) * 2; };
         const cap = skin && up, e0 = cap ? 0.8 - wave(tn[0]) * 0.3 : 0.28 + wave(tn[0]) * 0.44, e1 = cap ? 0.8 - wave(tn[1]) * 0.3 : 0.28 + wave(tn[1]) * 0.44, lo = band(0), hi = band(1);
@@ -402,9 +400,14 @@ const MODELS = new Map<string, Builder>();
 const ramp = (cs: string[]) => { const p = cs.map(col); return (y: number, r: number) => p[Math.min(p.length - 1, Math.max(0, Math.floor(((y + 1) / 2 + (r - 0.5) * 0.35) * p.length)))]; };
 const soft = (y: number) => Math.max(0, y - 0.8) * 0.045;
 
+const TALL = new Set<string>(['oak', 'pine', 'snowpine', 'birch', 'deadtree', 'autumn', 'blossom', 'willow']), isTall = (t: string) => TALL.has(t) || !!FLORA[t]?.tree;
 function model(type: PropType, v: number): Builder {
   const key = type + v; let b = MODELS.get(key); if (b) return b;
-  b = new Builder(); MODELS.set(key, b);
+  b = shape(type, v); if (isTall(type)) for (let i = 1; i < b.pos.length; i += 3) b.pos[i] *= 1.2; // trees stand a fifth taller since 5.1
+  MODELS.set(key, b); return b;
+}
+function shape(type: PropType, v: number): Builder {
+  const b = new Builder();
   const bark = col('#6b4631'), barkD = col('#543526');
   if (buildProp(b, type, v)) return b;
   if (type === 'deadtree') {

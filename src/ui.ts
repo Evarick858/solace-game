@@ -1,3 +1,6 @@
+import { filling } from './homestead';
+import { mealText } from './stars';
+import type { CaveSight } from './cavesight';
 import { BIOME_NAME } from './world';
 import { SEASONS, seasonAt } from './seasons';
 // Everything on top of the 3D view: HUD, windows, dialogue, map, title. Pure DOM plus a few small canvases.
@@ -55,6 +58,10 @@ export class UI implements UIApi {
 
   private root = h('div'); private win: Win | null = null; private layer: HTMLElement | null = null; private talking: { key: (code: string) => void; stop: () => void } | null = null; private showing: { next: () => void } | null = null; private titleEl: (HTMLElement & { back?: () => void }) | null = null; private photoEl: HTMLElement | null = null;
   // HUD pieces
+  private food = h('div', 'belly', icon('moon_stew', 1), h('i', '', h('b')));
+  /** How full the stomach is, 0..100; null hides it. */
+  belly(v: number | null) { const e = this.food, q = v === null ? -1 : Math.round(v / 4); if (this.fedWas === q) return; this.fedWas = q; e.hidden = v === null; if (v === null) return; (e.lastElementChild!.firstElementChild as HTMLElement).style.width = v + '%'; e.classList.toggle('low', v < 20); e.classList.toggle('well', v >= 60); e.title = v >= 60 ? 'Well fed: you heal, breathe and work a little better' : v < 20 ? 'Hungry: you heal slowly' : 'Neither full nor hungry'; }
+  private fedWas = -2; /** set by game.ts: eats one, false when there is no need */ onEat: ((id: ItemId) => boolean) | null = null;
   private hearts = h('div', 'hearts'); private sta = h('div', 'sta full', h('i')); private gau = h('div', 'gau', h('i')); private gauK = -2; private coins = h('div', 'coins', icon('coin', 1.25), h('b', '', '0')); private questEl = h('div', 'quest'); private toasts = h('div', 'toasts');
   private mini = h('canvas'); private orb = h('div', 'orb'); private orbKind = ''; private placeEl = h('div', 'place'); private clockEl = h('div', 'clock'); private boss = h('div', 'boss', h('h3'), h('div', 'bar', h('u'), h('i'))); private bannerEl = h('div', 'banner', h('h2'), h('p'));
   private sayEl = h('div', 'say'); private promptEl = h('div', 'prompt'); private pickEl = h('div', 'pick'); private hot = h('div', 'hot'); private hotSlots: Slot[] = []; private vig = h('div', 'vig'); private lvl = h('button', 'lvl', h('b'), h('i')); private pow = h('button', 'pow'); private powIcon = ''; private edge = h('div', 'edge', h('div', 'arrow'), h('span')); private pinged: { x: number; z: number; label: string; icon?: string } | null = null; private lvlKey = ''; private fadeEl = h('div', 'fade');
@@ -71,7 +78,7 @@ export class UI implements UIApi {
     for (let i = 0; i < HOTBAR; i++) { const s = new Slot(() => this.inv.slots[i], `Empty belt pocket ${i + 1}`, i + 1); s.el.tabIndex = -1; s.el.style.setProperty('--sag', String((i - 3.5) ** 2)); s.el.onclick = () => { this.inv.sel = i; this.touchInv(); s.el.blur(); }; this.hotSlots.push(s); this.hot.append(s.el); }
     this.hot.append(this.pickEl, this.gau); this.gau.hidden = true;
     this.root.append(this.vig, this.bannerEl,
-      h('div', 'tl hud-a', h('div', 'vitals', this.lvl, h('div', 'vcol', this.hearts, h('div', 'vrow', this.coins, this.sta))), this.catBtn, this.questEl, this.toasts), h('div', 'tr hud-a', mini, this.placeEl, this.clockEl),
+      h('div', 'tl hud-a', h('div', 'vitals', this.lvl, h('div', 'vcol', this.hearts, h('div', 'vrow', this.food, this.coins, this.sta))), this.catBtn, this.questEl, this.toasts), h('div', 'tr hud-a', mini, this.placeEl, this.clockEl),
       this.boss, h('div', 'msgs hud-a', this.sayEl, this.promptEl, this.noteEl), this.bar, this.hot, this.pow, this.edge, this.fadeEl);
     this.lvl.type = this.pow.type = 'button'; this.lvl.ariaLabel = 'Open your sky'; this.pow.ariaLabel = "Lumi's power"; this.lvl.hidden = this.pow.hidden = this.edge.hidden = true; this.lvl.onclick = () => { if (!this.open) this.onSky?.(); this.lvl.blur(); };
     let held = 0; const next = () => { held = 0; this.onPowerNext?.(); };
@@ -86,6 +93,7 @@ export class UI implements UIApi {
     addEventListener('keydown', e => this.onKey(e), true);
     addEventListener('resize', () => { this.wmap.resize(); });
   }
+  /** set by game.ts: what is known of the tunnels around the hero */ cave: CaveSight | null = null;
   private get inv() { return this.g.save.inv; }
   get open() { return !!(this.win || this.talking || this.showing || this.titleEl || this.photoEl || this.layout?.open); }
   /** Heat and Wrath: a bar over the belt while such a weapon is in hand; set by game.ts */ gauge: (() => { k: number; color: string; name: string; full: boolean } | null) | null = null;
@@ -103,7 +111,7 @@ export class UI implements UIApi {
     this.drawGauge(); if (this.inv.sel !== w.sel) this.drawHot();
     if (this.target && this.way) this.drawWay(); this.drawEdge();
     this.wmap.follow(dt);
-    if ((this.tick -= dt) <= 0) { this.tick = 0.12; if (!this.titleEl && !this.win) this.wmap.drawMini(this.mini, this.target, this.pinged); }
+    if ((this.tick -= dt) <= 0) { this.tick = 0.12; if (!this.titleEl && !this.win) this.wmap.drawMini(this.mini, this.target, this.pinged, this.cave); }
     if ((this.slow -= dt) <= 0) { this.slow = 0.3; this.drawPlace(); }
     if (this.win?.kind === 'map') this.wmap.stepBig(this.target);
   }
@@ -128,7 +136,7 @@ export class UI implements UIApi {
   /** The big button shows what it will do with the thing in your hand. */
   private drawAct(s: Stack | null) {
     const b = document.getElementById('bAct'), d = s && ITEMS[s.id]; if (!b) return;
-    const [verb, ic]: [string, string] = !s || !d ? ['Hit', 'g_fist'] : d.kind === 'food' ? ['Eat', s.id] : d.kind === 'block' ? ['Place', s.id] : s.id === 'rod' ? ['Cast', s.id] : s.id === 'whistle' ? ['Call', s.id] : d.weapon ? [{ pick: 'Dig', axe: 'Chop', bow: 'Shoot', spear: 'Thrust', dagger: 'Stab', sword: 'Swing' }[d.weapon], s.id] : ['Hit', 'g_fist'];
+    const [verb, ic]: [string, string] = !s || !d ? ['Hit', 'g_fist'] : d.kind === 'food' ? ['Eat', s.id] : d.kind === 'block' ? ['Place', s.id] : s.id === 'watering_can' ? ['Water', s.id] : s.id === 'rod' ? ['Cast', s.id] : s.id === 'whistle' ? ['Call', s.id] : d.weapon ? [{ pick: 'Dig', axe: 'Chop', bow: 'Shoot', spear: 'Thrust', dagger: 'Stab', sword: 'Swing' }[d.weapon], s.id] : ['Hit', 'g_fist'];
     const k = verb + ic; if (k === this.was.act) return; this.was.act = k; b.replaceChildren(icon(ic, 2.5), h('span', '', verb)); b.ariaLabel = verb;
   }
   /** Set by the dream: its own name and floor instead of place and clock. */ dreamAt: string | null = null;
@@ -149,11 +157,11 @@ export class UI implements UIApi {
     const deg = Math.round((Math.atan2(sy, sx) * 180) / Math.PI / 5) * 5, txt = d < 4 ? 'here' : Math.round(d) + ' m';
     if (deg !== this.was.way) { this.was.way = deg; this.way!.style.transform = `rotate(${deg}deg)`; } if (txt !== this.was.dist) this.distEl!.textContent = this.was.dist = txt;
   }
-  quest(title: string | null, text = '', target: { x: number; z: number } | null = null) {
+  quest(title: string | null, text = '', target: { x: number; z: number } | null = null, tips?: { text: string; ok: boolean }[], quiet = false) {
     this.questEl.hidden = !title; this.target = title ? target : null; this.way = null; if (!title) return;
     const kids: Kid[] = []; this.was.way = 999; this.was.dist = '';
     if (target) { this.way = icon('point', 1.25); this.distEl = h('span'); kids.push(h('div', 'way', h('div', 'compass', this.way), this.distEl)); } else kids.push(h('div', 'way', h('div', 'compass', icon('quest', 1.25))));
-    this.questEl.replaceChildren(...(kids as Node[]), h('div', '', h('h3', '', title), text ? h('p', '', text) : null)); replay(this.questEl, 'pulse'); if (target) this.drawWay();
+    this.questEl.replaceChildren(...(kids as Node[]), h('div', '', h('h3', '', title), text ? h('p', '', text) : null, tips?.length ? h('ul', 'tips', ...tips.map(q => h('li', q.ok ? 'ok' : '', q.text))) : null)); if (!quiet) replay(this.questEl, 'pulse'); if (target) this.drawWay();
   }
   toast(text: string, id?: ItemId) {
     const m = /^\+(\d+) (.+)$/.exec(text), key = m ? m[2] : text, n = m ? +m[1] : 1;
@@ -185,7 +193,7 @@ export class UI implements UIApi {
   }
   meter(p: { icon: string; frac: number; cost: string } | null, level: number, xp: number, points: number) {
     const k = `${level}|${Math.round(xp * 60)}|${points}`; if (k !== this.lvlKey) { this.lvlKey = k; this.lvl.hidden = false; (this.lvl.firstChild as HTMLElement).textContent = String(level); this.lvl.style.setProperty('--x', xp * 360 + 'deg'); this.lvl.classList.toggle('up', points > 0); const t = this.lvl.lastChild as HTMLElement; t.textContent = points > 0 ? String(points) : ''; this.lvl.ariaLabel = `Level ${level}. ${points > 0 ? plural(points, 'star') + ' to light. ' : ''}Open your sky`; this.lvl.title = 'Your sky'; }
-    this.pow.hidden = !p; if (!p) return; if (p.icon !== this.powIcon) { this.powIcon = p.icon; this.pow.replaceChildren(icon(p.icon, 2), h('em', '', 'R')); } const f = Math.floor(Math.min(1, p.frac) * 48) / 48, s = `${f * 360}deg`; if (this.pow.style.getPropertyValue('--f') !== s) { this.pow.style.setProperty('--f', s); this.pow.classList.toggle('full', f >= 1); }
+    this.pow.hidden = !p; if (!p) return; if (p.icon !== this.powIcon) { this.powIcon = p.icon; this.pow.replaceChildren(icon(p.icon, 2), h('em', '', 'Q')); } const f = Math.floor(Math.min(1, p.frac) * 48) / 48, s = `${f * 360}deg`; if (this.pow.style.getPropertyValue('--f') !== s) { this.pow.style.setProperty('--f', s); this.pow.classList.toggle('full', f >= 1); }
   }
   deed(name: string, ic: string, pay: [ItemId, number]) { const e = h('div', 'deedpop px hud-a', h('div', 'seal', icon(ic, 2)), h('div', '', h('small', '', 'Deed done'), h('b', '', name)), h('span', '', icon(pay[0], 1.5), String(pay[1]))); this.root.querySelectorAll('.deedpop').forEach(q => q.remove()); this.root.append(e); setTimeout(() => e.classList.add('bye'), 3800); setTimeout(() => e.remove(), 4300); }
   hurt() { replay(this.vig, 'hit'); replay(this.hearts, 'shake'); }
@@ -276,10 +284,11 @@ export class UI implements UIApi {
   /** Numbers, each one next to what you hold or wear now. */
   private facts(id: ItemId): HTMLElement {
     const d = ITEMS[id], box = h('div', 'facts'), held = this.g.held(), hd = held && ITEMS[held.id], piece = pieceOf(id), on = piece && this.inv.worn[piece.slot], worn = on ? ITEMS[on] : null, row = (name: string, v: string, diff?: number, unit = '') => box.append(h('div', '', h('span', '', name), h('b', '', v), diff ? h('i', diff > 0 ? 'more' : 'less', `${diff > 0 ? '+' : ''}${+diff.toFixed(1)}${unit}`) : null));
-    if (d.dmg) row('Damage', String(d.dmg), hd?.dmg && held!.id !== id ? d.dmg - hd.dmg : 0); if (d.heal) row('Heals', plural(d.heal / 2, 'heart')); if (d.def) row('Blocks', `${Math.round(d.def * 100)}%`, worn && worn.id !== id ? Math.round((d.def - (worn.def ?? 0)) * 100) : 0, '%'); if (d.stack > 1) row('Stacks to', String(d.stack)); if (piece) box.append(this.setNote(piece.set)); return box;
+    if (d.dmg) row('Damage', String(d.dmg), hd?.dmg && held!.id !== id ? d.dmg - hd.dmg : 0); if (d.heal) { row('Heals', plural(d.heal / 2, 'heart')); row('Fills', `${filling(id)}%`); const m = mealText(id); if (m) box.append(h('p', 'note', m)); } if (d.def) row('Blocks', `${Math.round(d.def * 100)}%`, worn && worn.id !== id ? Math.round((d.def - (worn.def ?? 0)) * 100) : 0, '%'); if (d.stack > 1) row('Stacks to', String(d.stack)); if (piece) box.append(this.setNote(piece.set)); return box;
   }
 
   bag() {
+    this.g.save.flags['did:bag'] = 1;
     const inv = this.inv, card = h('div', 'card tag'), stats = h('div', 'stats'), suit = SLOTS4.map(k => { const s = new Slot(() => (inv.worn[k] ? { id: inv.worn[k]!, n: 1 } : null), SLOT_NAME[k], undefined, 'slot_' + k); s.el.classList.add('armor'); s.el.dataset.quiet = '1'; s.el.onclick = () => off(k); return s; });
     const off = (k: SlotId) => { const from = this.carry?.from; if (from) return this.wear(from); const id = inv.worn[k]; if (!id) return; if (addItem(inv, id, 1) > 0) return this.full(); inv.worn[k] = null; this.g.sfx('equip'); this.touchInv(); };
     let mug: HTMLElement; try { mug = this.heroFace?.() ?? this.lookFace?.(this.g.save.look ?? null) ?? portrait('hero', 3); } catch { mug = portrait('hero', 3); }
@@ -292,7 +301,7 @@ export class UI implements UIApi {
           s.n > 1 && button('btn', 'Split', () => this.split(q)), button('btn', 'Drop', () => { const p = this.g.hero.pos, y = this.g.hero.yaw; q.arr[q.i] = null; this.g.drop(p.x + Math.sin(y) * 1.8, p.y + 0.6, p.z + Math.cos(y) * 1.8, s.id, s.n); if (s.core) this.g.drop(p.x + Math.sin(y) * 1.8, p.y + 0.6, p.z + Math.cos(y) * 1.8, `core_${s.core}`, 1); this.pick(null); this.touchInv(); })];
       });
     };
-    let last: unknown = null, was = { ...inv.worn }, bareWas = !!inv.bare; const mid = h('div', 'pockets'), w = this.show('bag', 'Your kit', 'bagwin', ['KeyB', 'Tab', 'KeyI'], h('div', 'bagbody', h('div', 'hero', face, h('div', 'herocol', wear, stats)), mid, card));
+    let last: unknown = null, was = { ...inv.worn }, bareWas = !!inv.bare; const mid = h('div', 'pockets'), w = this.show('bag', 'Your kit', 'bagwin', ['KeyE', 'Tab', 'KeyI'], h('div', 'bagbody', h('div', 'hero', face, h('div', 'herocol', wear, stats)), mid, card));
     this.startSlots(show, p => { if (this.send(p, inv.slots, p.i < HOTBAR ? HOTBAR : 0)) { this.g.sfx('equip', 0.4); this.touchInv(); } });
     const sort = button('btn quiet small', 'Tidy up', () => { this.pick(null); this.tidy(); this.g.sfx('equip', 0.6); this.touchInv(); }, 'g_sort', 1);
     mid.append(h('div', 'cap', h('h3', '', 'Belt')), this.grid(inv.slots, 0, HOTBAR, true), h('div', 'cap', h('h3', '', 'Pockets'), sort), this.grid(inv.slots, HOTBAR, 40));
@@ -314,11 +323,11 @@ export class UI implements UIApi {
   private full() { this.g.sfx('deny'); this.toast('Your bag is full'); this.whisper('Your bag is full'); }
   /** A short note inside the open window, where toasts cannot be seen. */
   private whisper(t: string) { const w = this.win; if (!w) return; w.el.querySelector('.whisper')?.remove(); const e = h('div', 'whisper', t); w.el.append(e); setTimeout(() => e.remove(), 1900); }
-  private eat(p: Place) { const g = this.g, s = p.arr[p.i]; if (!s) return; if (g.hp >= g.maxHp) { g.sfx('deny', 0.6); const f = p.slot.el.closest('.win')?.querySelector('.card .desc'); if (f) f.textContent = 'You are full of life already. Save it.'; return; } const heal = ITEMS[s.id].heal ?? 1; if (--s.n <= 0) p.arr[p.i] = null; g.sfx('eat'); g.heal(heal); this.pick(null); this.touchInv(); }
+  private eat(p: Place) { const g = this.g, s = p.arr[p.i]; if (!s) return; if (!this.onEat?.(s.id)) { g.sfx('deny', 0.6); const f = p.slot.el.closest('.win')?.querySelector('.card .desc'); if (f) f.textContent = 'You are full. Save it.'; return; } if (--s.n <= 0) p.arr[p.i] = null; this.pick(null); this.touchInv(); }
 
-  chest(id: string) {
+  chest(id: string, title = 'Chest') {
     const box = (this.g.save.chests[id] ??= Array.from({ length: 16 }, () => null)), inv = this.inv, a = h('div', 'pane'), b = h('div', 'pane mine');
-    const w = this.show('chest', 'Chest', 'chestwin', ['KeyF', 'KeyB', 'Tab'], h('div', 'two', a, b), h('p', 'note hide-s', isTouch() ? 'Tap to send a stack across. Hold and drag to choose the pocket.' : 'Click to send a stack across. Drag to choose the pocket.'));
+    const w = this.show('chest', title, 'chestwin', ['KeyF', 'KeyE', 'Tab'], h('div', 'two', a, b), h('p', 'note hide-s', isTouch() ? 'Tap to send a stack across. Hold and drag to choose the pocket.' : 'Click to send a stack across. Drag to choose the pocket.'));
     const cross = (p: Place) => { if (!p.arr[p.i]) return; if (p.arr === box ? this.send(p, inv.slots, HOTBAR) : this.send(p, box)) this.g.sfx('equip', 0.4); else if (p.arr === box) this.full(); else { this.g.sfx('deny'); this.whisper('The chest is full'); } this.touchInv(); };
     this.startSlots(() => {}, cross); const all = (from: (Stack | null)[], to: (Stack | null)[], only: boolean) => { let moved = false, left = false; for (const p of this.grids) if (p.arr === from && p.arr[p.i] && !(from === inv.slots && p.i < HOTBAR) && (!only || to.some(q => q?.id === p.arr[p.i]!.id))) { if (this.send(p, to, to === inv.slots ? HOTBAR : 0)) moved = true; if (p.arr[p.i]) left = true; } if (left && to === inv.slots) this.full(); else this.g.sfx(moved ? 'pickup' : 'deny', 0.7); this.touchInv(); };
     a.append(h('div', 'cap', h('h3', '', 'Inside'), button('btn small', 'Take all', () => all(box, inv.slots, false), 'hand', 1)), this.grid(box, 0, box.length));
@@ -420,12 +429,13 @@ export class UI implements UIApi {
   private controls(w: Win, col: HTMLElement, back: () => void) {
     const k = (...s: string[]) => h('span', '', ...s.map(q => h('kbd', '', q))), t = (ic: string) => h('span', '', icon(ic, 1.5)), row = (a: Node, s: string) => h('div', '', a, h('span', '', s)), b = this.back(w, 'Controls', back); w.el.classList.add('wide');
     const rows = isTouch() ? [row(t('point'), 'Drag at the lower left to walk'), row(t('sword'), 'The big button uses what you hold. Drag from it to aim while building'), row(t('hand'), 'Lights up when there is something to open, read or talk to'), row(t('jump'), 'Jump. Keep holding to glide'), row(t('dodge'), 'Dodge through trouble'), row(t('turn'), 'Drag the other side to look around. Pinch to zoom, all the way in for your own eyes'), row(t('bag'), 'Bag and crafting'), row(t('map'), 'Map. Tap a lit beacon to travel'), row(t('pow_flare'), "Tap for Lumi's power, hold to switch"), row(t('star'), 'Tap your level to light stars')]
-      : [row(k('W', 'A', 'S', 'D'), 'Walk'), row(k('Click', 'J'), 'Attack or use a tool'), row(k('F'), 'Open, talk, light'), row(k('Space'), 'Jump, hold to glide'), row(k('Shift'), 'Dodge'), row(k('1-8'), 'Pick from the belt'), row(k('Right drag'), 'Look around, or hold Q and E'), row(k('Wheel'), 'Closer, further, all the way in'), row(k('B'), 'Bag'), row(k('C'), 'Craft'), row(k('M'), 'Map'), row(k('R'), "Lumi's power"), row(k('T'), 'Switch power'), row(k('N'), 'Your sky'), row(k('L'), 'Journal'), row(k('V'), 'Whistle for the stag'), row(k('G'), 'Change brush'), row(k('Alt + wheel'), 'Next thing on the belt'), ...(this.g.creative ? [row(k('X'), 'Catalogue'), row(k('Z', 'Y'), 'Undo, redo'), row(k('Space', 'Space'), 'Fly, then Space and Shift'), row(k('Middle click'), 'Copy a block')] : []), row(k('Esc'), 'Pause')];
+      : [row(k('W', 'A', 'S', 'D'), 'Walk'), row(k('Click', 'J'), 'Attack or use a tool'), row(k('F'), 'Open, talk, light'), row(k('Space'), 'Jump, hold to glide'), row(k('Shift'), 'Dash. One at a time, then it has to come back'), row(k('1-8'), 'Pick from the belt'), row(k('Right drag'), 'Look around, or hold , and .'), row(k('Wheel'), 'Closer, further, all the way in'), row(k('E'), 'Bag'), row(k('C'), 'Craft'), row(k('M'), 'Map'), row(k('Q'), "Lumi's power"), row(k('T'), 'Switch power'), row(k('N'), 'Your sky'), row(k('L'), 'Journal'), row(k('V'), 'Whistle for the stag'), ...(this.g.creative ? [] : [row(k('X'), 'Put down a torch')]), row(k('G'), 'Change brush'), row(k('Alt + wheel'), 'Next thing on the belt'), ...(this.g.creative ? [row(k('X'), 'Catalogue'), row(k('Z', 'Y'), 'Undo, redo'), row(k('Space', 'Space'), 'Fly, then Space and Shift'), row(k('Middle click'), 'Copy a block')] : []), row(k('Esc'), 'Pause')];
     col.replaceChildren(h('div', 'keys scroll', ...rows)); b.focus({ preventScroll: true });
   }
 
   /* ---------- map ---------- */
   map() {
+    this.g.save.flags['did:map'] = 1;
     const view = h('div', 'view'), lits = h('div', 'lits scroll'), legend = h('div', 'legend', ...LEGEND.map(([ic, t]) => h('span', '', icon(ic, 1), t))), w = this.show('map', 'Map', 'mapwin', ['KeyM'], h('div', 'mapbody', view, h('aside', '', h('h3', '', 'Lit beacons'), lits, h('h3', 'lg', 'Marks'), legend))); let tag: HTMLElement | null = null;
     const go = (s: Structure) => { this.shut(); if (this.wmap.isLit(s) || !this.onTeleport) this.onTravel?.(s.id); else this.onTeleport(s); };
     const choose = (s: Structure | null, x = 0, y = 0) => { tag?.remove(); tag = null; if (!s) return; const lit = this.wmap.isLit(s), free = !!this.g.creative && !!this.onTeleport; tag = h('div', 'maptag', h('b', '', s.name || 'Beacon'), lit || free ? button('btn gold', 'Travel here', () => go(s)) : s.kind === 'beacon' ? h('small', '', 'Still dark') : null); if (y < 120) { tag.style.transform = 'translate(-50%,0)'; y += 28; } else y -= 14; tag.style.left = clamp(x, 90, Math.max(90, view.clientWidth - 90)) + 'px'; tag.style.top = y + 'px'; view.append(tag); };

@@ -114,18 +114,18 @@ export class Fx {
 /* ================= the hero's side of a fight ================= */
 /** Hit plus things only our own Enemies understands; other implementations can ignore them. */
 export interface HitX extends Hit { /** already hit by this blow */ skip?: Set<object>; /** double damage from behind */ back?: boolean; crit?: boolean; heavy?: boolean; /** half width of a line attack */ wide?: number; shot?: boolean; /** colours of the weapon, for the flash where it bites */ pal?: readonly string[] }
-export interface Step { act: Act; dur: number; mul: number; reach: number; arc: number; kb: number; push?: number; wide?: number; stun?: number; heavy?: boolean }
+export interface Step { act: Act; /** how the body does it; the picture of the blow follows act */ pose?: Act; dur: number; mul: number; reach: number; arc: number; kb: number; push?: number; wide?: number; stun?: number; heavy?: boolean }
 const STEPS: Record<WeaponClass, Step[]> = {
-  sword: [{ act: 'slash0', dur: 0.34, mul: 1, reach: 2.1, arc: 0.05, kb: 5, push: 3 }, { act: 'slash1', dur: 0.32, mul: 1, reach: 2.1, arc: 0.05, kb: 5, push: 3 }, { act: 'spin', dur: 0.5, mul: 1.6, reach: 2.4, arc: -1, kb: 10, push: 4, heavy: true }],
-  dagger: [{ act: 'stab0', dur: 0.21, mul: 1, reach: 1.75, arc: 0.5, kb: 2, push: 5 }, { act: 'stab1', dur: 0.2, mul: 1, reach: 1.75, arc: 0.4, kb: 2, push: 5 }, { act: 'stab0', dur: 0.2, mul: 1, reach: 1.75, arc: 0.5, kb: 2, push: 5 }, { act: 'stab1', dur: 0.24, mul: 1.5, reach: 1.9, arc: 0.2, kb: 5, push: 7 }],
-  axe: [{ act: 'chop', dur: 0.56, mul: 1.15, reach: 2.05, arc: 0.45, kb: 9, push: 2, stun: 0.25, heavy: true }, { act: 'chop', dur: 0.54, mul: 1.15, reach: 2.05, arc: 0.45, kb: 9, push: 2, stun: 0.25, heavy: true }, { act: 'chop', dur: 0.62, mul: 1.7, reach: 2.2, arc: 0.3, kb: 13, push: 3, stun: 0.5, heavy: true }],
-  spear: [{ act: 'thrust', dur: 0.4, mul: 1, reach: 3.4, arc: 0.985, wide: 0.4, kb: 6, push: 2 }, { act: 'thrust', dur: 0.38, mul: 1, reach: 3.4, arc: 0.985, wide: 0.4, kb: 6, push: 2 }, { act: 'sweep', dur: 0.5, mul: 1.4, reach: 2.9, arc: -0.1, kb: 11, push: 1, heavy: true }],
-  bow: [{ act: 'shoot', dur: 0.3, mul: 1, reach: 0, arc: 1, kb: 5 }],
-  pick: [{ act: 'pick', dur: 0.4, mul: 1, reach: 1.75, arc: 0.5, kb: 5, stun: 0.15 }],
+  sword: [{ act: 'slash0', pose: 'swA', dur: 0.34, mul: 1, reach: 2.1, arc: 0.05, kb: 5, push: 3 }, { act: 'slash1', pose: 'swB', dur: 0.32, mul: 1, reach: 2.1, arc: 0.05, kb: 5, push: 3 }, { act: 'spin', pose: 'swC', dur: 0.5, mul: 1.6, reach: 2.4, arc: -1, kb: 10, push: 4, heavy: true }],
+  dagger: [{ act: 'stab0', pose: 'dgA', dur: 0.21, mul: 1, reach: 1.75, arc: 0.5, kb: 2, push: 5 }, { act: 'stab1', pose: 'dgB', dur: 0.2, mul: 1, reach: 1.75, arc: 0.4, kb: 2, push: 5 }, { act: 'stab0', pose: 'dgC', dur: 0.2, mul: 1, reach: 1.75, arc: 0.5, kb: 2, push: 5 }, { act: 'stab1', pose: 'dgD', dur: 0.24, mul: 1.5, reach: 1.9, arc: 0.2, kb: 5, push: 7 }],
+  axe: [{ act: 'chop', pose: 'axA', dur: 0.56, mul: 1.15, reach: 2.05, arc: 0.45, kb: 9, push: 2, stun: 0.25, heavy: true }, { act: 'chop', pose: 'axB', dur: 0.54, mul: 1.15, reach: 2.05, arc: 0.45, kb: 9, push: 2, stun: 0.25, heavy: true }, { act: 'chop', pose: 'axC', dur: 0.62, mul: 1.7, reach: 2.2, arc: 0.3, kb: 13, push: 3, stun: 0.5, heavy: true }],
+  spear: [{ act: 'thrust', pose: 'spA', dur: 0.4, mul: 1, reach: 3.4, arc: 0.985, wide: 0.4, kb: 6, push: 2 }, { act: 'thrust', pose: 'spB', dur: 0.38, mul: 1, reach: 3.4, arc: 0.985, wide: 0.4, kb: 6, push: 2 }, { act: 'sweep', pose: 'spC', dur: 0.5, mul: 1.4, reach: 2.9, arc: -0.1, kb: 11, push: 1, heavy: true }],
+  bow: [{ act: 'shoot', pose: 'bwA', dur: 0.3, mul: 1, reach: 0, arc: 1, kb: 5 }],
+  pick: [{ act: 'pick', pose: 'pkA', dur: 0.4, mul: 1, reach: 1.75, arc: 0.5, kb: 5, stun: 0.15 }, { act: 'pick', pose: 'pkB', dur: 0.4, mul: 1, reach: 1.75, arc: 0.5, kb: 5, stun: 0.15 }],
 };
 const CHARGED: Record<WeaponClass, Step> = {
-  sword: { act: 'spin2', dur: 0.72, mul: 1, reach: 2.8, arc: -1, kb: 9, push: 6, heavy: true }, dagger: { act: 'stab0', dur: 0.34, mul: 2.4, reach: 4.6, arc: 0.99, wide: 0.8, kb: 3, push: 26, heavy: true }, axe: { act: 'slam', dur: 0.7, mul: 2, reach: 3.4, arc: -1, kb: 12, push: 3, stun: 1.2, heavy: true },
-  spear: { act: 'thrust', dur: 0.5, mul: 2.4, reach: 5.4, arc: 0.99, wide: 0.65, kb: 14, push: 15, heavy: true }, bow: { act: 'shoot', dur: 0.4, mul: 2, reach: 0, arc: 1, kb: 10 }, pick: { act: 'slam', dur: 0.66, mul: 2.2, reach: 2.4, arc: -1, kb: 9, push: 2, stun: 0.9, heavy: true },
+  sword: { act: 'spin2', pose: 'swX', dur: 0.72, mul: 1, reach: 2.8, arc: -1, kb: 9, push: 6, heavy: true }, dagger: { act: 'stab0', pose: 'dgX', dur: 0.34, mul: 2.4, reach: 4.6, arc: 0.99, wide: 0.8, kb: 3, push: 26, heavy: true }, axe: { act: 'slam', pose: 'axX', dur: 0.7, mul: 2, reach: 3.4, arc: -1, kb: 12, push: 3, stun: 1.2, heavy: true },
+  spear: { act: 'thrust', pose: 'spX', dur: 0.5, mul: 2.4, reach: 5.4, arc: 0.99, wide: 0.65, kb: 14, push: 15, heavy: true }, bow: { act: 'shoot', pose: 'bwX', dur: 0.4, mul: 2, reach: 0, arc: 1, kb: 10 }, pick: { act: 'slam', pose: 'pkX', dur: 0.66, mul: 2.2, reach: 2.4, arc: -1, kb: 9, push: 2, stun: 0.9, heavy: true },
 };
 const BASE: Record<WeaponClass, number> = { sword: 1, dagger: 0.6, axe: 1.4, spear: 0.95, bow: 1.1, pick: 0.6 };
 export class HeroCombat {
@@ -145,9 +145,9 @@ export class HeroCombat {
   release() { this.extreme.release(); this.down = false; if (this.cls === 'bow' && this.g.hero.charge > 0) this.fire = true; }
 
   dash(dirX: number, dirZ: number): boolean {
-    const g = this.g, h = g.hero, l = Math.hypot(dirX, dirZ), cost = 0.35 * statsOf(g).rollCost; if (h.rolling > 0 || this.cool > 0 || h.swimming || l < 0.01) return false;
-    if (g.stamina < cost) { g.sfx('deny', 0.5); return false; }
-    g.stamina -= cost; this.dx = dirX / l; this.dz = dirZ / l; h.yaw = Math.atan2(this.dx, this.dz); h.roll(0.3); this.veil = 3; this.step = null; this.landed = true; this.fire = false; this.hold = 0; this.cool = 0.42; g.sfx('dash');
+    const g = this.g, h = g.hero, l = Math.hypot(dirX, dirZ); if (h.rolling > 0 || this.cool > 0 || h.swimming || l < 0.01) return false;
+    if (g.stamina < 0.999) { g.sfx('deny', 0.5); return false; }
+    g.stamina = 0; /* one dash, then wait: cheaper rolls come back sooner (game.ts) */ this.dx = dirX / l; this.dz = dirZ / l; h.yaw = Math.atan2(this.dx, this.dz); h.roll(0.3); this.veil = 3; this.step = null; this.landed = true; this.fire = false; this.hold = 0; this.cool = 0.42; g.sfx('dash');
     g.bits.burst(h.pos.x, h.pos.y + 0.1, h.pos.z, ['#e8dfc6', '#c9bfa4'], 7, 2); this.fx.v.lance(h.pos.x, h.pos.y + 0.45, h.pos.z, h.yaw, -0.3, 3.2, 0.7, 0.3, PALS.steel); this.fx.v.smoke(h.pos.x, h.pos.y, h.pos.z, 3, 0.35, 0.34, 0.45, ['#6f6250', '#8d7d66', '#b5a486', '#d3c4a4', '#eee3c8'], 0.6); return true;
   }
 
@@ -162,11 +162,18 @@ export class HeroCombat {
 
   private begin(cls: WeaponClass | null, charged = false) {
     const g = this.g, h = g.hero, s = this.blade = g.held(); if (this.idle > 0.75) this.worked = false; this.queued = false; h.charge = 0; this.ready = false; this.hold = 0; this.ticks = 0; this.fell = false;
-    if (!cls) { const food = s && g.def(s.id)?.kind === 'food'; this.step = { act: food ? 'eat' : 'poke', dur: food ? 0.75 : 0.24, mul: 0, reach: 0, arc: 0, kb: 0 }; h.play(this.step.act, this.step.dur); this.landed = false; this.charged = false; return; }
+    if (!cls) { const food = s && g.def(s.id)?.kind === 'food'; this.step = { act: food ? 'eat' : 'poke', pose: food ? 'nibble' : 'jab', dur: food ? 0.85 : 0.28, mul: 0, reach: 0, arc: 0, kb: 0 }; h.play(this.step.pose!, this.step.dur); this.landed = false; this.charged = false; return; }
     const list = STEPS[cls]; if (this.idle > 0.75) this.combo = 0; const st = charged ? CHARGED[cls] : list[this.combo % list.length]; this.combo = charged ? 0 : (this.combo + 1) % list.length;
-    this.assist(st.reach + 1.6); this.step = st; this.charged = charged; this.landed = false; h.play(st.act, st.dur / statsOf(g).haste); g.sfx(cls === 'sword' ? (st.heavy ? 'fx:blade_2' : st.act === 'slash1' ? 'fx:blade_1' : 'fx:blade_0') : cls === 'spear' ? (st.act === 'sweep' ? 'fx:blade_2' : 'fx:spear') : cls === 'axe' ? 'fx:axe' : cls === 'dagger' ? 'fx:dagger' : st.heavy ? 'heavy' : 'swing', cls === 'dagger' ? 0.5 : 0.8);
+    this.assist(st.reach + 1.6); this.step = st; this.charged = charged; this.landed = false; h.play(this.toil(cls, st, charged) ?? st.pose ?? st.act, st.dur / statsOf(g).haste); g.sfx(cls === 'sword' ? (st.heavy ? 'fx:blade_2' : st.act === 'slash1' ? 'fx:blade_1' : 'fx:blade_0') : cls === 'spear' ? (st.act === 'sweep' ? 'fx:blade_2' : 'fx:spear') : cls === 'axe' ? 'fx:axe' : cls === 'dagger' ? 'fx:dagger' : st.heavy ? 'heavy' : 'swing', cls === 'dagger' ? 0.5 : 0.8);
     if (st.push && (charged || this.near(5))) { const e = this.near(1.3), k = e && cls !== 'dagger' ? 0.2 : 1; h.push.x += Math.sin(h.yaw) * st.push * k; h.push.z += Math.cos(h.yaw) * st.push * k; }
   }
+
+  /** With nobody to fight, the same tool works: trees are felled from the side, rock is broken from above, grass is mown. */
+  private toil(cls: WeaponClass, st: Step, charged: boolean): Act | null {
+    if (charged || this.near(st.reach + 1.8)) return null; const k = this.task?.(); if (!k) return null; this.turn = (this.turn + 1) % 2;
+    return k === 'tree' ? (this.turn ? 'fell1' : 'fell0') : k === 'soft' ? (cls === 'dagger' || cls === 'spear' ? null : 'scythe') : cls === 'sword' || cls === 'dagger' || cls === 'spear' ? null : k === 'low' ? 'mineLow' : k === 'high' ? 'mineHigh' : this.turn ? 'mine1' : 'mine0';
+  }
+  /** what the tool would work on right now; set by game.ts */ task: (() => 'tree' | 'rock' | 'soft' | 'low' | 'high' | null) | null = null; private turn = 0;
 
   /** The moment a blow connects. */
   private land() {
@@ -202,7 +209,7 @@ export class HeroCombat {
     const e = this.near(13), sp = 13 + power * 9; if (e) { const a = Math.atan2(e.x - h.pos.x, e.z - h.pos.z), d = Math.atan2(Math.sin(a - yaw), Math.cos(a - yaw)); if (Math.abs(d) < 0.38) { yaw = h.yaw = a; const D = Math.hypot(e.x - h.pos.x, e.z - h.pos.z); vy = ((e.y + 0.5 - y) / Math.max(1, D)) * sp; } }
     const real = g.count('arrow') > 0 && g.take('arrow', 1), sx = Math.sin(yaw), sz = Math.cos(yaw), dmg = this.damage() * (0.5 + power * 0.8) * st.mul * (real ? 1 : 0.5) * (this.riposte > 0 ? 1.6 : 1);
     const shot = this.fx.shoot(real ? 'arrow' : 'bolt', h.pos.x + sx * 0.6, y, h.pos.z + sz * 0.6, sx * sp, vy, sz * sp, 1.3, dmg, true, { pierce: perfect, core: s.core || null, real, r: perfect ? 0.45 : 0.3, from: { ...s } }); this.art.tail(S, shot); this.art.loose(S, shot.x, y, shot.z, yaw, power, perfect);
-    this.step = st; this.landed = true; h.play('shoot', st.dur / statsOf(g).haste); g.sfx('bow', 0.6 + power * 0.4); if (perfect) g.shake(0.08); h.push.x -= sx * power * 3; h.push.z -= sz * power * 3;
+    this.step = st; this.landed = true; h.play(perfect ? 'bwX' : 'bwA', st.dur / statsOf(g).haste); g.sfx('bow', 0.6 + power * 0.4); if (perfect) g.shake(0.08); h.push.x -= sx * power * 3; h.push.z -= sz * power * 3;
   }
 
   update(dt: number) {
@@ -213,7 +220,7 @@ export class HeroCombat {
     else {
       const st = this.step, u = h.swing;
       if (st && !this.landed) {
-        const at = ACTS[st.act].hit; if (!this.fell && (st.act === 'chop' || st.act === 'slam' || (st.act === 'pick' && cls === 'pick')) && u >= at - 0.13) { this.fell = true; const S = this.style; if (S && st.mul) this.art.fall(S, st, h.pos.x, h.visY + 0.75, h.pos.z, h.yaw, this.charged, this.worked); }
+        const at = ACTS[h.doing].hit; if (!this.fell && (st.act === 'chop' || st.act === 'slam' || (st.act === 'pick' && cls === 'pick')) && u >= at - 0.13) { this.fell = true; const S = this.style; if (S && st.mul) this.art.fall(S, st, h.pos.x, h.visY + 0.75, h.pos.z, h.yaw, this.charged, this.worked); }
         if (st.act === 'spin2') { if (u >= at + this.ticks * 0.17) { this.ticks++; this.land(); if (this.ticks >= 4) this.landed = true; } } else if (u >= at) { this.ticks = 1; this.landed = true; this.land(); }
         if (u >= 1) this.landed = true;
       }

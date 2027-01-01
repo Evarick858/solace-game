@@ -1,4 +1,5 @@
 // The painted world for the minimap and the full map. Terrain is drawn once per chunk into region bitmaps, one pixel per block.
+import type { CaveSight } from './cavesight';
 import { CS, SEA, inAbyss } from './world';
 import { iconBitmap } from './icons';
 import type { Game, Structure } from './api';
@@ -103,14 +104,17 @@ export class WorldMap {
   private mark(x: CanvasRenderingContext2D, id: string, px: number, py: number, k = 1) { const s = 16 * k; x.drawImage(iconBitmap(id), Math.round(px - s / 2), Math.round(py - s / 2), s, s); }
   private arrow(x: CanvasRenderingContext2D, px: number, py: number, yaw: number, k: number) { const p = this.g.hero, a = p.yaw, sx = Math.sin(a) * Math.cos(yaw) - Math.cos(a) * Math.sin(yaw), sy = Math.sin(a) * Math.sin(yaw) + Math.cos(a) * Math.cos(yaw); x.save(); x.translate(px, py); x.rotate(Math.atan2(sy, sx)); x.drawImage(iconBitmap('point'), -8 * k, -8 * k, 16 * k, 16 * k); x.restore(); }
 
-  drawMini(cv: HTMLCanvasElement, target: Pt | null, ping: (Pt & { icon?: string }) | null = null) {
+  drawMini(cv: HTMLCanvasElement, target: Pt | null, ping: (Pt & { icon?: string }) | null = null, cave: CaveSight | null = null) {
     const g = this.g, p = g.hero.pos, x = cv.getContext('2d')!, S = cv.width, Z = 2, yaw = g.view.yaw, c = Math.cos(yaw), s = Math.sin(yaw), R = S / 2; x.imageSmoothingEnabled = false;
     this.compose(p.x, p.z, 96, false, 3, 4, null); x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#0b1216'; x.fillRect(0, 0, S, S);
-    const x0 = Math.floor(p.x - 48), z0 = Math.floor(p.z - 48); x.setTransform(c * Z, s * Z, -s * Z, c * Z, R, R); x.drawImage(this.buf, x0 - p.x, z0 - p.z); x.setTransform(1, 0, 0, 1, 0, 0);
+    const x0 = Math.floor(p.x - 48), z0 = Math.floor(p.z - 48); x.setTransform(c * Z, s * Z, -s * Z, c * Z, R, R); if (cave && cave.on > 0.5) { // below ground: the tunnels you know, not the meadow above them
+      const X = Math.floor(p.x), Zz = Math.floor(p.z); x.fillStyle = '#15121f'; x.fillRect(-S, -S, S * 2, S * 2); for (let j = -31; j <= 31; j++) for (let i = -31; i <= 31; i++) { const v = cave.knows(X + i, Zz + j); if (v < 0.25) continue; x.fillStyle = v > 0.6 ? '#8f86b4' : '#4d4768'; x.fillRect(X + i - p.x - 0.03, Zz + j - p.z - 0.03, 1.06, 1.06); }
+    } else x.drawImage(this.buf, x0 - p.x, z0 - p.z); x.setTransform(1, 0, 0, 1, 0, 0);
     const at = (wx: number, wz: number, rim = false): [number, number, boolean] => { const dx = (wx - p.x) * Z, dz = (wz - p.z) * Z; let a = dx * c - dz * s, b = dx * s + dz * c; const m = Math.hypot(a, b), lim = R - 12, out = m > lim; if (out && rim) { a *= lim / m; b *= lim / m; } return [R + a, R + b, out]; };
     for (const q of this.found.values()) { const [a, b, out] = at(q.x, q.z); if (!out) this.mark(x, this.isLit(q) ? 'beacon_lit' : q.kind, a, b); }
     for (const n of g.npcs?.list?.() ?? []) { const [a, b, out] = at(n.x, n.z); if (!out) this.dot(x, a, b, '#8fbf6a'); }
-    const e = g.enemies?.nearest?.(p.x, p.z, 30), bs = g.enemies?.boss; if (e) { const [a, b, out] = at(e.x, e.z); if (!out) this.dot(x, a, b, '#ef6f5e'); } if (bs) { const [a, b] = at(bs.x, bs.z, true); this.mark(x, 'skull', a, b); }
+    const e0 = g.enemies?.nearest?.(p.x, p.z, 30), e = e0 && cave && cave.at(e0.x, e0.z) < 0.45 ? null : e0, bs = g.enemies?.boss; if (e) { const [a, b, out] = at(e.x, e.z); if (!out) this.dot(x, a, b, '#ef6f5e'); } if (bs) { const [a, b] = at(bs.x, bs.z, true); this.mark(x, 'skull', a, b); }
+    if (cave && cave.on > 0.5 && cave.exit) { const [a, b] = at(cave.exit.x, cave.exit.z, true); this.mark(x, 'cavemouth', a, b); }
     if (target) { const [a, b] = at(target.x, target.z, true); this.mark(x, 'quest', a, b); } if (ping) { const [a, b] = at(ping.x, ping.z, true); this.mark(x, ping.icon ?? 'star', a, b); } this.arrow(x, R, R, yaw, 1);
   }
   private dot(x: CanvasRenderingContext2D, a: number, b: number, c: string) { x.fillStyle = '#0b1216'; x.fillRect(Math.round(a) - 3, Math.round(b) - 3, 7, 7); x.fillStyle = c; x.fillRect(Math.round(a) - 2, Math.round(b) - 2, 5, 5); }

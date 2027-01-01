@@ -1,4 +1,4 @@
-# Solace 4.9: The Long Light
+# Solace 5.1: The Long Light
 
 Satu cahaya kecil melawan kegelapan yang sangat besar. Dunia balok 3D yang terlihat seperti pixel art, dilihat dari atas.
 
@@ -13,18 +13,19 @@ Pindah save ke HP atau laptop lain: Menu, Settings, Copy or load a save.
 |---|---|
 | WASD / panah | jalan |
 | Klik kiri / J | serang, tebang, gali, pasang, lempar kail (tahan untuk serangan kuat) |
-| Shift / K | menghindar |
+| Shift / K | menghindar (sekali, lalu tunggu sekitar 2 detik) |
 | F / klik kanan sekali | bicara, buka, nyalakan, baca papan, elus |
 | Spasi | lompat |
 | Arahkan mouse | pilih balok yang digali atau dipasang |
-| R | kekuatan Lumi (T untuk ganti kekuatan) |
+| Q | kekuatan Lumi (T untuk ganti kekuatan) |
 | N | langit bintang (skill) |
 | L | jurnal |
 | V | panggil rusa (butuh Whistle) |
-| Tahan klik kanan + geser (atau Q / E) | putar kamera ke segala arah |
+| X | pasang obor di kakimu (mode cerita) |
+| Tahan klik kanan + geser (atau , dan .) | putar kamera ke segala arah |
 | Roda mouse | zoom; paling dekat = first person |
 | 1-8 / Alt + roda mouse | ganti item |
-| B, C, M, Esc | tas, crafting, peta, jeda |
+| E, C, M, Esc | tas, crafting, peta, jeda |
 | G | ganti kuas bangun |
 | + / - | zoom |
 | X, Z, Y, spasi 2x, klik tengah | khusus creative: katalog, undo, redo, terbang, salin balok |
@@ -32,6 +33,23 @@ Pindah save ke HP atau laptop lain: Menu, Settings, Copy or load a save.
 Di HP, tombol sentuh muncul sendiri. Kiri bawah untuk jalan, geser bagian layar lain untuk memutar kamera, cubit untuk zoom (cubit terus sampai first person). Ketuk angka level untuk skill, ketuk gambar Lumi untuk kekuatannya (tahan untuk ganti).
 
 Gali dan pasang di HP: tahan tombol aksi, muncul tanda "+", geser jari yang sama untuk memindahkannya. Posisi dan ukuran tombol bisa diatur: Menu, Settings, Move the buttons.
+
+## Yang baru di 5.1: gerakan, gua, dan hidup dari tanah
+- **Gerakan baru untuk semuanya**: tiap jenis senjata punya rangkaian jurus sendiri, tiap alat punya ayunan sendiri, siku dan lutut menekuk, plus gerakan berenang, meluncur, menanam, menyiram, memberi makan, dan lainnya.
+- **Gua**: hanya ruang yang tersambung dan dekat denganmu yang terlihat. Peta kecil menggambar lorong yang sudah dilewati dan jalan keluar. X memasang obor, barang jatuh tertarik dari lebih jauh, dan lorong digali setinggi dua balok.
+- **Dataran tinggi dan danau** di dunia baru. Pohon 20% lebih tinggi di semua dunia.
+- **Kebun**: kaleng siram (tanah basah tumbuh sekitar dua kali lebih cepat), tiap tanaman punya musim kesukaan, tanaman baru Frostkale.
+- **Dapur**: 6 makanan baru, hampir semua masakan punya efek sendiri, dan meteran kenyang. Lapar hanya mengurangi bonus, tidak pernah melukai.
+- **Ternak**: gerbang pagar, kotak telur, dan palungan yang diisi. Hewan kenyang memberi dua kali lipat dan anaknya lebih cepat besar.
+- **Musim dingin**: kompor berbahan kayu (hangat, memasak, dan tanaman di dekatnya tetap tumbuh) dan larder (lemari makanan yang menyiapkan sarapan).
+
+## Yang baru di 5.0: dunia lapang, gaya lebih dewasa
+- **Dunia baru lebih luas**: wilayah sekitar dua kali lebih luas dari 4.9, dan kebanyakan berisi 0 sampai 2 bangunan (mercusuar tidak dihitung). Dunia lama tidak berubah.
+- **Desa dan kota Highmere dirancang ulang** untuk dunia baru: rumah kayu dan batu dengan halaman, jalan lebar, dan kastil batu dengan tembok pertahanan.
+- **Karakter dan warga** berproporsi dewasa, wajahnya lebih tenang, warna kain dan bangunan lebih redup. Ini berlaku di semua dunia.
+- **Tutorial baru** berupa daftar kecil yang tercentang saat dilakukan, dan kata-kata Lumi ditulis ulang.
+- Lumi 4x lebih kecil. Menghindar hanya sekali sebelum menunggu. Tas pindah ke E, kekuatan Lumi ke Q.
+- Menebang dan menambang 50% lebih lama, makin cepat dengan alat yang lebih bagus, dan jauh lebih lama dengan alat yang salah.
 
 ## Yang baru di 4.9: semua suara diganti
 - Tidak ada lagi suara buatan rumus komputer. Semua suara dan musik sekarang berasal dari rekaman asli (sumbernya di `docs/SOUND-CREDITS.md`, semuanya CC0 atau domain publik).
@@ -142,8 +160,8 @@ Gali dan pasang di HP: tahan tombol aksi, muncul tanda "+", geser jari yang sama
 - `vfx.ts` (mesin efek piksel)
 - `stars.ts` (level dan skill), `powers.ts` (kekuatan Lumi), `dream.ts` (Deep Dream), `events.ts` (bintang jatuh, Long Night), `journal.ts`
 - `rites.ts` (aturan ruang bos), `lairs.ts` (Hollow Keep), `galleon.ts` (Salt Widow), `nest.ts` (Ash Dragon), `abyss.ts` dan `descent.ts` (The Dark), `shroud.ts` (dinding kegelapan)
-- `kingdom.ts` (kota Highmere), `court.ts` (raja dan istana), `royal.ts` (tugas dan gelar), `far.ts` (pemandangan jauh)
-- `build.ts` (kursor bangun), `farm.ts` (kebun), `wishes.ts` (harapan harian), `looks.ts` dan `figure.ts` (editor dan bentuk karakter), `props.ts` (pohon, perabot)
+- `hamlet.ts` dan `citadel.ts` (desa dan Highmere di dunia 5.0), `kingdom.ts` (Highmere di dunia lama), `court.ts` (raja dan istana), `royal.ts` (tugas dan gelar), `far.ts` (pemandangan jauh)
+- `build.ts` (kursor bangun), `farm.ts` (kebun), `homestead.ts` (siram, kenyang, ternak, kompor, larder), `cavesight.ts` (kabut gua), `motion.ts` (semua gerakan), `wishes.ts` (harapan harian), `looks.ts` dan `figure.ts` (editor dan bentuk karakter), `props.ts` (pohon, perabot)
 - `seasons.ts` (musim), `weather.ts` (cuaca), `fauna.ts` dan `wildlife.ts` (hewan), `flora.ts` dan `plants.ts` (tanaman), `places.ts` dan `visits.ts` (tempat baru)
 - `uititle.ts`, `uicatalog.ts`, `uilayout.ts`: layar judul, katalog, atur tombol
 - `fishing.ts`, `mount.ts`: mancing dan rusa

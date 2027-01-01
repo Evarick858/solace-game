@@ -17,14 +17,15 @@ export type MaterialId = 'wood' | 'stone' | 'puffwheat' | 'soil' | 'sand' | 'sno
   /* 4.0, from animals */ | 'hide' | 'feather' | 'horn' | 'shell' | 'moonfluff' | 'stardust' /* from monsters */ | 'dragon_heart' | 'drowned_pearl' | 'warden_link' | 'first_light' /* what the four lords leave, for the Extreme weapons */ | 'silk' | 'stinger' | 'frost_heart' | 'stone_heart' | 'wing' /* from plants and rocks */ | 'resin' | 'crystal_shard' | 'bamboo' | 'spore';
 export type FoodId = 'berries' | 'apple' | 'mushroom' | 'cooked_mushroom' | 'berry_pie' | 'moon_stew' | 'lumi_tea' | 'sunroot' | 'emberpepper' | 'moonmelon' | 'flatbread' | 'ember_curry' | 'sun_salad' | 'moon_tart'
   /* 4.0, raw */ | 'meat' | 'poultry' | 'egg' | 'milk' | 'honey' | 'truffle' | 'coconut' | 'mango' | 'starfruit' | 'frostberry' | 'pumpkin' | 'glowcap'
-  /* cooked */ | 'steak' | 'roast_poultry' | 'omelette' | 'hunter_stew' | 'cheese' | 'honey_cake' | 'fruit_bowl' | 'gel_jelly' | 'truffle_roast' | 'glow_soup' | 'pumpkin_pie' | 'frost_sorbet' | 'crab_claws';
+  /* cooked */ | 'steak' | 'roast_poultry' | 'omelette' | 'hunter_stew' | 'cheese' | 'honey_cake' | 'fruit_bowl' | 'gel_jelly' | 'truffle_roast' | 'glow_soup' | 'pumpkin_pie' | 'frost_sorbet' | 'crab_claws'
+  /* 5.1 */ | 'frostkale' | 'kale_soup' | 'porridge' | 'miners_pie' | 'fish_chowder' | 'berry_jam' | 'smoked_meat';
 /** Caught with the rod. */
 export type FishId = 'fish_minnow' | 'fish_perch' | 'fish_koi' | 'fish_sandeel' | 'fish_icefin' | 'fish_ghost' | 'fish_ember' | 'fish_moon';
 export type BlockItemId = 'plank' | 'stone_brick' | 'thatch' | 'glass' | 'lantern' | 'torch' | 'campfire' | 'table' | 'forge' | 'chest' | 'fence' | 'bed'
   | 'plaster_cream' | 'plaster_rose' | 'plaster_sage' | 'plaster_sky' | 'roof_red' | 'roof_blue' | 'roof_teal' | 'roof_plum' | 'roof_amber' | 'slate' | 'marble' | 'paver' | 'timber' | 'hedge' | 'amber_lamp' | 'stained_glass'
   | 'turf' | 'forest_turf' | 'petal_turf' | 'rock_block' | 'basalt' | 'dark_brick' | 'mossy_brick' | 'gold_block' | 'log' | 'leaves' | 'wool_block' | 'path' | 'farmland' | 'lava' | 'coal_ore' | 'copper_ore' | 'iron_ore' | 'obsidian_ore' | 'diamond_ore'
   | 'seed_puffwheat' | 'seed_sunroot' | 'seed_emberpepper' | 'seed_moonmelon'
-  | 'seed_pumpkin' | 'seed_frostberry'
+  | 'seed_pumpkin' | 'seed_frostberry' | 'seed_frostkale' | 'gate' | 'nestbox' | 'stove' | 'larder'
   | 'lush_turf' | 'mud' | 'gold_turf' | 'myco_turf' | 'prism_rock' | 'ash_sand' | 'ice' | 'bamboo_wall' | 'crystal_block' | 'shroom_block' | 'shroom_stem' | 'palm_log'
   | 'beehive' | 'trough' | 'hide_rug' | 'crystal_lamp' | 'silk_net' | 'skull_post'
   | 'chair' | 'stool' | 'roundtable' | 'shelf' | 'rug' | 'flowerpot' | 'planter' | 'banner' | 'lamppost' | 'stringpost' | 'bench' | 'easel' | 'statue' | 'haystack' | 'potrack' | 'windchime';
@@ -33,7 +34,7 @@ export type SetId = 'leather' | 'copper' | 'fur' | 'bone' | 'iron' | 'shell' | '
 export type SlotId = 'head' | 'chest' | 'legs' | 'feet';
 export type ArmorId = `${'helm' | 'armor' | 'legs' | 'boots'}_${SetId}`;
 export type Worn = Record<SlotId, ArmorId | null>;
-export type ItemId = MaterialId | FoodId | BlockItemId | ArmorId | `core_${CoreId}` | `${WeaponClass}_${'stone' | 'copper' | 'iron' | 'obsidian' | 'diamond'}` | 'shadowbane' | 'widow_cutlass' | 'heatstrike' | 'skyreach' | 'ashura' | 'dawnpiercer' | 'glider' | 'arrow' | 'rod' | 'whistle' | FishId | 'grilled_fish' | 'star_soup';
+export type ItemId = MaterialId | FoodId | BlockItemId | ArmorId | `core_${CoreId}` | `${WeaponClass}_${'stone' | 'copper' | 'iron' | 'obsidian' | 'diamond'}` | 'shadowbane' | 'widow_cutlass' | 'heatstrike' | 'skyreach' | 'ashura' | 'dawnpiercer' | 'glider' | 'arrow' | 'rod' | 'whistle' | 'watering_can' | FishId | 'grilled_fish' | 'star_soup';
 export interface ItemDef { id: ItemId; name: string; desc: string; kind: 'material' | 'food' | 'block' | 'armor' | 'core' | 'weapon' | 'gear'; stack: number; tier?: Tier; weapon?: WeaponClass; dmg?: number; heal?: number; def?: number; block?: number; prop?: string; core?: CoreId }
 export interface Stack { id: ItemId; n: number; core?: CoreId | null }
 export type Station = 'hand' | 'table' | 'forge' | 'campfire';
@@ -77,7 +78,7 @@ export interface SaveState {
   lit: string[]; /** beacon structure ids that burn */ bosses: BossId[]; quest: number; flags: Record<string, number>;
   edits: [number, number, number, number][]; props: [string, number, number, number, number][]; gone: [number, number][]; opened: string[]; chests: Record<string, (Stack | null)[]>; seen: string[]; bonds: Record<string, number>;
   /** added in 2.0; missing in older saves, game.ts fills them in */ xp: number; stars: string[]; log: Record<string, number>; power: string;
-  /** added in 3.0 */ mode: Mode; name: string; look: Look; flat?: boolean; /** planted things: kind, x, y, z, minutes grown */ crops: [string, number, number, number, number][];
+  /** added in 3.0 */ mode: Mode; name: string; look: Look; flat?: boolean; /** planted things: kind, x, y, z, minutes grown */ crops: [string, number, number, number, number, /** day it was watered */ number?][];
   /** added in 4.0. 1 = a world from before 4.0: new lands and places only start far from home */ gen: number; /** tamed animals: kind, variant, x, y, z, day of the last gift, name */ herd: [string, number, number, number, number, number, string][];
 }
 
@@ -117,7 +118,7 @@ export interface UIApi {
   update(dt: number): void; refresh(): void; closeAll(): void;
   bag(): void; craft(at: Station): void; map(): void; chest(id: string): void; trade(who: string, offers: Offer[]): void; socket(): void; pauseMenu(): void;
   talk(lines: Line[]): Promise<number>; /** index of the last choice */
-  toast(text: string, icon?: ItemId): void; banner(title: string, sub?: string): void; say(text: string, secs?: number): void; quest(title: string | null, text?: string, target?: { x: number; z: number } | null): void;
+  toast(text: string, icon?: ItemId): void; banner(title: string, sub?: string): void; say(text: string, secs?: number): void; quest(title: string | null, text?: string, target?: { x: number; z: number } | null, tips?: { text: string; ok: boolean }[], quiet?: boolean): void;
   bossBar(name: string | null, frac?: number): void;
   /** open a window of your own; same frame, keys and focus rules as the built-in ones */ window(kind: string, title: string, cls: string, keys: string[], ...body: (Node | string)[]): { el: HTMLElement; refresh?: () => void; close?: () => void };
   dreamAt: string | null; icon(id: string, scale?: number): HTMLElement;
