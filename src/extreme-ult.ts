@@ -1,4 +1,3 @@
-// What the big ones of the Extreme weapons are painted with: circles of light in the air, a sheet of real ice, and a hail of arrows.
 import * as THREE from 'three';
 import { Swarm, TAU, clamp, fast, rnd, type Kit } from './extreme-core';
 import { uniforms } from './pixel';
@@ -8,11 +7,8 @@ const NOISE = `float h1(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758
   float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+1.),f.x),f.y);}
   float bay(){ivec2 q=ivec2(gl_FragCoord.xy)&3;int i=q.x+q.y*4;float m[16]=float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);return(m[i]+.5)/16.;}`;
 
-/* ================= circles in the sky ================= */
-/** Draw it once, far too small to see, the moment the weapon is taken in hand: then its shader is ready when it counts. */
 const warm = (m: THREE.Mesh) => { m.visible = true; m.onAfterRender = () => { m.onAfterRender = () => undefined; m.visible = false; }; };
 type Ring = THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
-/** Drawn line by line, as by somebody in a hurry: two rims, a band of letters nobody can read, a star that turns the other way. */
 export class Circles {
   private list: Ring[] = [];
   constructor(scene: THREE.Scene, readonly n: number, deep = '#a8440a', pale = '#ffa632') {
@@ -30,13 +26,10 @@ export class Circles {
       m.frustumCulled = false; m.visible = false; m.rotation.order = 'YXZ'; m.scale.setScalar(0.001); scene.add(m); this.list.push(m); if (!i) warm(m);
     }
   }
-  /** open 0..1: how much of it is written; hot 0..1: it is about to do something */
   set(i: number, x: number, y: number, z: number, yaw: number, tilt: number, r: number, open: number, spin: number, hot: number) { const m = this.list[i]; if (!m) return; m.visible = open > 0.01 && r > 0.03; if (!m.visible) return; m.position.set(x, y, z); m.rotation.set(tilt, yaw, 0); m.scale.setScalar(r); const u = m.material.uniforms; u.uK.value = open; u.uSpin.value = spin; u.uHot.value = hot; u.uN.value = Math.round(clamp(12 + r * 15, 24, 84)); }
   hide() { for (const m of this.list) m.visible = false; }
 }
 
-/* ================= ice ================= */
-/** One sheet over the ground, up and down the steps: clouded, cracked, white along the edge that creeps outwards. */
 export class IceSheet {
   private m: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   constructor(scene: THREE.Scene) {
@@ -56,7 +49,6 @@ export class IceSheet {
           gl_FragColor=vec4(c*.84*mix(1.,.62,side)*mix(vec3(1.),vec3(.4,.66,.92),uNight),1.);}` }));
     this.m.frustumCulled = false; this.m.visible = false; this.m.renderOrder = 1; scene.add(this.m); warm(this.m);
   }
-  /** floor: the ground there, NaN where there is none near this height */
   lay(x: number, z: number, r: number, floor: (x: number, z: number) => number) {
     const P: number[] = [], N: number[] = [], I: number[] = [], f = new Map<string, number>(), at = (i: number, j: number) => { const k = i + ',' + j; let v = f.get(k); if (v === undefined) f.set(k, (v = floor(i, j))); return v; }, quad = (a: number[], n: number[]) => { const b = P.length / 3; P.push(...a); for (let i = 0; i < 4; i++) N.push(...n); I.push(b, b + 1, b + 2, b, b + 2, b + 3); };
     const E = 0.045; for (let j = Math.floor(z - r); j <= z + r; j++) for (let i = Math.floor(x - r); i <= x + r; i++) { if (Math.hypot(i + 0.5 - x, j + 0.5 - z) > r + 0.7) continue; const y = at(i, j); if (y !== y) continue; const Y = y + E; quad([i, Y, j + 1, i + 1, Y, j + 1, i + 1, Y, j, i, Y, j], [0, 1, 0]);
@@ -67,11 +59,8 @@ export class IceSheet {
   hide() { this.m.visible = false; }
 }
 
-/* ================= a hail of arrows ================= */
-/** A streak of light, tip at 0, one block along -z. */
 const BOLT: Box[] = [[-0.06, -0.06, -0.14, 0.12, 0.12, 0.16, '*#fff6d8'], [-0.12, -0.03, -0.26, 0.24, 0.06, 0.14, '*#ffd36b'], [-0.03, -0.12, -0.26, 0.06, 0.24, 0.14, '*#ffd36b'], [-0.035, -0.035, -0.8, 0.07, 0.07, 0.6, '*#ffc04a'], [-0.09, -0.02, -1, 0.18, 0.04, 0.24, '*#d98a24'], [-0.02, -0.09, -1, 0.04, 0.18, 0.24, '*#d98a24']];
 interface Bolt { on: boolean; t: number; d: number; stay: number; ax: number; ay: number; az: number; x: number; y: number; z: number; yaw: number; pitch: number; len: number; u: Unit | null }
-/** Hundreds of them, in a single draw. They know where they end; on arrival the weapon is told. */
 export class Hail {
   private list: Bolt[] = []; private swarm: Swarm; private at = 0;
   constructor(scene: THREE.Scene, private cap: number, private land: (x: number, y: number, z: number, u: Unit | null) => void) { this.swarm = new Swarm(scene, BOLT, cap, undefined, false); for (let i = 0; i < cap; i++) this.list.push({ on: false, t: 0, d: 1, stay: 0, ax: 0, ay: 0, az: 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, len: 1, u: null }); }
@@ -79,7 +68,6 @@ export class Hail {
   update(dt: number) { this.swarm.begin(); for (const q of this.list) { if (!q.on) continue; const was = q.t; q.t += dt; const u = q.t / q.d; if (u < 1) { const g = Math.min(1, u * 4); this.swarm.put(q.ax + (q.x - q.ax) * u, q.ay + (q.y - q.ay) * u, q.az + (q.z - q.az) * u, q.yaw, q.pitch, 0, 1.15 * g, 1.15 * g, q.len * 1.9 * g); continue; } if (was < q.d) this.land(q.x, q.y, q.z, q.u); const k = (q.t - q.d) / q.stay; if (k >= 1) { q.on = false; continue; } const s = 1 - fast(k) * k, sh = Math.sin(q.t * 70) * 0.05 * Math.max(0, 1 - k * 4); this.swarm.put(q.x, q.y - 0.12, q.z, q.yaw + sh, q.pitch + sh, 0, 0.9 * s, 0.9 * s, q.len * (0.3 + 0.7 * s)); } this.swarm.end(); }
 }
 
-/** Hurts many foes many times without a cloud of numbers: what one foe takes is gathered and told a few times a second. most = the most one foe can take each time. */
 export class Tally {
   private m = new Map<Unit, number>(); private t = 0;
   constructor(private k: Kit, private every: number, private color: string) {}
@@ -88,15 +76,12 @@ export class Tally {
 }
 export const turn = (i: number) => (i * 2.39996) % TAU;
 
-/* ================= fire on a chain ================= */
-/** Cubes of flame that go from white to violet to soot, step by step and never in between. */
 export class Embers {
   private m: THREE.InstancedMesh; private list: { on: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; d: number; s: number; up: number }[] = []; private at = 0; private ramp: THREE.Color[]; private o = new THREE.Object3D();
   constructor(scene: THREE.Scene, private cap: number, colors: readonly [string, number][]) { this.ramp = colors.map(([c, k]) => new THREE.Color(c).multiplyScalar(k)); this.m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ fog: false }), cap); this.m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.m.frustumCulled = false; this.m.count = 0; this.m.visible = false; this.m.setColorAt(0, this.ramp[0]); scene.add(this.m); for (let i = 0; i < cap; i++) this.list.push({ on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, d: 1, s: 0.1, up: 0 }); }
   add(x: number, y: number, z: number, vx: number, vy: number, vz: number, secs: number, size: number, up = 5) { const q = this.list[this.at]; this.at = (this.at + 1) % this.cap; q.on = true; q.x = x; q.y = y; q.z = z; q.vx = vx; q.vy = vy; q.vz = vz; q.t = 0; q.d = secs; q.s = size; q.up = up; }
   update(dt: number) { let n = 0; const o = this.o, drag = Math.exp(-dt * 3.2); for (const q of this.list) { if (!q.on) continue; q.t += dt; const u = q.t / q.d; if (u >= 1) { q.on = false; continue; } q.vx *= drag; q.vz *= drag; q.vy = q.vy * drag + q.up * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; const s = q.s * (u < 0.12 ? 0.6 + u * 3.3 : Math.ceil((1 - u) * 5) / 5); o.position.set(Math.round(q.x * 16) / 16, Math.round(q.y * 16) / 16, Math.round(q.z * 16) / 16); o.scale.setScalar(s); o.updateMatrix(); this.m.setMatrixAt(n, o.matrix); this.m.setColorAt(n, this.ramp[Math.min(this.ramp.length - 1, Math.floor(u * this.ramp.length))]); n++; } this.m.count = n; this.m.visible = n > 0; if (n) { this.m.instanceMatrix.needsUpdate = true; this.m.instanceColor!.needsUpdate = true; } }
 }
-/** A sheet of flame that hangs on a moving line and is blown back by its speed. The faster a link flies, the higher it burns. */
 export class FireLine {
   private m: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; private pos: Float32Array; private tex: Float32Array; private was: THREE.Vector3[] = []; private wind: THREE.Vector3[] = []; private high: number[] = []; private fresh = true;
   constructor(scene: THREE.Scene, private n: number, colors: readonly [string, string, string, string]) {
@@ -108,9 +93,7 @@ export class FireLine {
           float f=(1.-v)*1.2+(n-.5)*1.75-.36-(1.-uK)*.5;if(f<0.)discard;vec3 c=f>.72?uC3:f>.44?uC2:f>.17?uC1:uC0;gl_FragColor=vec4(c,1.);}` })); this.m.frustumCulled = false; this.m.visible = false; this.m.renderOrder = 4; scene.add(this.m);
   }
   reset() { this.fresh = true; this.m.visible = false; }
-  /** standing on the ground instead: points and heights, straight up; a height of 0 breaks the line */
   stand(P: readonly { x: number; y: number; z: number; h: number; l: number }[], k: number) { let any = false; for (let i = 0; i < this.n; i++) { const p = P[Math.min(i, P.length - 1)], h = p ? p.h : 0, a = i * 6; if (!p) { this.m.visible = false; return; } any ||= h > 0.03; this.pos[a] = this.pos[a + 3] = p.x; this.pos[a + 1] = p.y; this.pos[a + 4] = p.y + h; this.pos[a + 2] = this.pos[a + 5] = p.z; this.tex[a] = this.tex[a + 3] = p.l; this.tex[a + 1] = 0; this.tex[a + 4] = 1; this.tex[a + 2] = this.tex[a + 5] = h; } this.m.visible = any; if (!any) return; this.m.material.uniforms.uK.value = k; this.m.geometry.attributes.position.needsUpdate = true; this.m.geometry.attributes.aT.needsUpdate = true; }
-  /** k: how hard it burns, 0..1.3; calls out(x,y,z,speed) for every link that moves fast, for sparks */
   update(P: readonly THREE.Vector3[], dt: number, k: number, out?: (x: number, y: number, z: number, vx: number, vy: number, vz: number, v: number) => void) {
     if (k < 0.03 || dt <= 0) { this.m.visible = false; return; } const e = Math.min(1, dt * 14); let L = 0; for (let i = 0; i < this.n; i++) {
       const p = P[i], w = this.was[i], W = this.wind[i]; let vx = (p.x - w.x) / dt, vy = (p.y - w.y) / dt, vz = (p.z - w.z) / dt; if (this.fresh) vx = vy = vz = 0; w.copy(p); const v = Math.hypot(vx, vy, vz), b = Math.min(1, v / 14) / (v || 1); W.x += (-vx * b * 1.15 - W.x) * e; W.y += (0.75 - vy * b * 0.5 - W.y) * e; W.z += (-vz * b * 1.15 - W.z) * e; const end = Math.min(1, i / 2.5), want = k * end * (0.5 + 1.15 * Math.min(1, v / 15)); this.high[i] += (want - this.high[i]) * e; const h = this.high[i], l = W.length() || 1; if (i) L += p.distanceTo(P[i - 1]);

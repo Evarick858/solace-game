@@ -1,30 +1,24 @@
-// Everything on screen. server.js calls draw, drawWorlds, drawRules and clock whenever something changed.
 'use strict';
 const el = (t, cls = '', ...k) => { const e = document.createElement(t); if (cls) e.className = cls; e.append(...k.filter(x => x !== null && x !== undefined)); return e; }, btn = (t, f, cls = '', name = '') => { const b = el('button', cls, t); b.type = 'button'; if (name) b.ariaLabel = name; b.onclick = f; return b; };
-/** one of several */ function pick(name, now, opts, f) { const s = el('div', 'set'); s.role = 'group'; s.ariaLabel = name; for (const [v, t] of opts) { const b = btn(t, () => { for (const q of s.children) q.ariaPressed = String(q === b); f(v); }); b.ariaPressed = String(v === now); s.append(b); } return s; }
+function pick(name, now, opts, f) { const s = el('div', 'set'); s.role = 'group'; s.ariaLabel = name; for (const [v, t] of opts) { const b = btn(t, () => { for (const q of s.children) q.ariaPressed = String(q === b); f(v); }); b.ariaPressed = String(v === now); s.append(b); } return s; }
 function flip(name, now, f) { const b = btn('', () => f(!now), 'sw', name); b.role = 'switch'; b.ariaChecked = String(now); return b; }
-/** keep the keyboard where it was when a part is drawn anew */ function redraw(box, ...k) { const l = [...box.querySelectorAll('button')], i = l.indexOf(document.activeElement); box.replaceChildren(...k); if (i >= 0) box.querySelectorAll('button')[i]?.focus({ preventScroll: true }); }
+function redraw(box, ...k) { const l = [...box.querySelectorAll('button')], i = l.indexOf(document.activeElement); box.replaceChildren(...k); if (i >= 0) box.querySelectorAll('button')[i]?.focus({ preventScroll: true }); }
 const hour = () => { const m = Math.floor(W.time * 1440); return String(Math.floor(m / 60)).padStart(2, '0') + '.' + String(m % 60).padStart(2, '0'); }, SKYNAME = { clear: 'cerah', rain: 'hujan', storm: 'badai', fog: 'berkabut', wind: 'berangin' };
 const ago = ms => { const m = (Date.now() - ms) / 60000; return !ms ? 'belum pernah' : m < 1.5 ? 'baru saja' : m < 60 ? `${Math.floor(m)} menit lalu` : m < 1440 ? `${Math.floor(m / 60)} jam lalu` : m < 2880 ? 'kemarin' : new Date(ms).toLocaleDateString('id', { day: 'numeric', month: 'long', year: 'numeric' }); }, size = b => (b < 1e6 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`);
 const coat = p => { const l = p.look ?? {}, c = (v, d) => (/^#[0-9a-f]{6}$/i.test(v) ? v : d); return { top: c(l.topColor, '#3d6a82'), skin: c(l.skin, '#f0bf98'), hair: c(l.hairColor, '#4a3030') }; };
 const attempt = f => { try { return f(); } catch (x) { log('Gagal: ' + x.message, 'bad'); tell('Tidak berhasil', x.message); return undefined; } };
 
-/* ---------- pages ---------- */
 let page = 'home'; function go(p) { page = p; for (const s of document.querySelectorAll('.page')) s.hidden = s.id !== p; for (const b of document.querySelectorAll('nav button')) if (b.dataset.go === p) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); document.querySelector('main').scrollTop = 0; if (p === 'worlds') drawWorlds(); if (p === 'rules') drawRules(); if (p === 'console') { $('log').scrollTop = 1e9; $('cmd').focus(); } look(); }
 for (const b of document.querySelectorAll('nav button')) b.onclick = () => go(b.dataset.go); $('swap').onclick = () => go('worlds');
-/** the painting moves only while somebody can see it */
 const still = matchMedia('(prefers-reduced-motion: reduce)'); const look = () => { if (page === 'home' && W && !document.hidden) paint($('view'), { ...W, lit: [...doc.keys()].filter(k => k.startsWith('L:')).length }, [...inside.values()].map(coat), still.matches ? 0 : performance.now() / 1000); };
 setInterval(() => { if (!still.matches) look(); }, 140);
 
-/* ---------- questions ---------- */
-/** a small window; resolves with what was filled in, or null */
 function askFor(title, parts, yes, cls = 'gold') {
   const d = $('dlg'), no = btn('Batal', () => d.close('')), ok = el('button', cls, yes); ok.value = 'ok'; $('form').replaceChildren(el('h2', '', title), ...parts, el('div', 'row end', yes ? no : null, yes ? ok : btn('Tutup', () => d.close(''), 'gold'))); d.ariaLabel = title; d.returnValue = ''; d.showModal(); ($('form').querySelector('input[type=text]') ?? (cls === 'bad' ? no : ok.isConnected ? ok : $('form').querySelector('button'))).focus(); $('form').querySelector('input[type=text]')?.select();
   return new Promise(r => { d.onclose = () => r(d.returnValue === 'ok'); });
 }
 const tell = (t, s) => askFor(t, [el('p', '', s)], ''), field = (t, v = '', hint = '', max = 24) => { const i = el('input'); i.type = 'text'; i.maxLength = max; i.value = v; i.placeholder = hint; i.autocomplete = 'off'; i.spellcheck = false; return [el('label', '', t, i), i]; };
 
-/* ---------- home ---------- */
 function face(p) { const c = el('canvas'), k = coat(p), x = c.getContext('2d'), f = (q, a, b, w, h) => { x.fillStyle = q; x.fillRect(a, b, w, h); }; c.width = c.height = 16; f(k.top, 2, 12, 12, 4); f(k.skin, 4, 5, 8, 7); f(k.hair, 3, 2, 10, 4); f(k.hair, 3, 5, 2, 4); f('#1a1c26', 6, 8, 1, 2); f('#1a1c26', 10, 8, 1, 2); return c; }
 function draw() {
   if (!W) return; $('code').textContent = S.code; $('trouble').hidden = !trouble; $('trouble').textContent = trouble && `Dunia belum bisa disimpan: ${trouble}. Aku terus mencoba. Jangan tutup jendela ini dulu.`;
@@ -33,13 +27,11 @@ function draw() {
   redraw($('inside'), ...[...inside.values()].map(p => { const r = recOf(p) ?? {}, m = seat(p).mode, a = m === 'creative' ? 'survival' : 'creative'; return el('li', '', el('div', 'who', face(p), el('div', '', p.name, el('small', '', (m === 'creative' ? 'Creative' : 'Survival') + (r.op ? ', admin' : '')))), el('div', 'row', W.heir ? btn('Beri tas dunia ini', () => inherit(p)) : null, btn(a === 'creative' ? 'Jadi creative' : 'Jadi survival', () => say(`/gamemode ${a} ${p.name}`)), btn(r.op ? 'Cabut admin' : 'Jadikan admin', () => say(`/${r.op ? 'deop' : 'op'} ${p.name}`)), btn('Keluarkan', () => say('/kick ' + p.name), 'quiet'))); }));
   clock(); look();
 }
-/** the bag that came along with a world from single-player */
 async function inherit(p) { if (!await askFor('Beri tas dunia ini?', [el('p', '', `${p.name} menerima tas, baju, level, dan tempat berdiri dari dunia main sendiri. Tas ${p.name} yang sekarang di dunia ini diganti. Hanya bisa sekali.`)], 'Beri ke ' + p.name) || !W.heir || inside.get(p.id) !== p) return; attempt(() => backup('sebelum.tas')); const t = seat(p); t.me = W.heir.me; t.at = Array.isArray(W.heir.at) && W.heir.at.every(fine) ? W.heir.at : null; delete W.heir; p.stale = true; send(p.c, { k: 'again' }); save(); log(`Tas dunia ini untuk ${p.name}`); draw(); }
 function clock() { if (!W) return; $('wname').textContent = W.name; const lit = [...doc.keys()].filter(k => k.startsWith('L:')).length; $('wline').textContent = `Hari ${W.day}, pukul ${hour()}, ${SKYNAME[W.weather] ?? W.weather}. ${W.mode === 'creative' ? 'Creative' : 'Survival'}, ${lit} beacon menyala.`; for (const b of $('sky').children) b.ariaPressed = String(b.dataset.w === W.weather); }
 { const s = el('div', 'set'), t = el('div', 'set'); s.id = 'sky'; s.role = t.role = 'group'; s.ariaLabel = 'Cuaca'; t.ariaLabel = 'Waktu'; for (const [n, c] of [['Pagi', 'dawn'], ['Siang', 'noon'], ['Sore', 'evening'], ['Malam', 'night']]) t.append(btn(n, () => say('/time ' + c))); for (const [n, c] of [['Cerah', 'clear'], ['Hujan', 'rain'], ['Badai', 'storm'], ['Kabut', 'fog'], ['Angin', 'wind']]) { const b = btn(n, () => say('/weather ' + c)); b.dataset.w = c; s.append(b); } $('quick').append(t, s); }
 $('copy').onclick = () => { disk('copy', S.code); $('copy').textContent = 'Tersalin'; setTimeout(() => { $('copy').textContent = 'Salin kode'; }, 1500); };
 
-/* ---------- worlds ---------- */
 const MODES = [['story', 'Survival'], ['creative', 'Creative']];
 function drawWorlds() {
   if (!W || $('worlds').hidden) return; const l = attempt(() => disk('worlds')) ?? [], bin = attempt(() => disk('trash')) ?? [], bk = attempt(() => disk('backups')) ?? [], nameOf = id => l.find(w => w.id === id)?.name ?? bin.find(w => w.id === id)?.name ?? 'dunia lama'; l.sort((a, b) => (b.id === S.current) - (a.id === S.current) || b.saved - a.saved);
@@ -66,7 +58,6 @@ async function revive(b, name) { if (!await askFor('Jadikan dunia?', [el('p', ''
 function take() { attempt(() => { const r = disk('pick'); if (!r) return; const d = fix(r.world); if (!d) throw new Error(`${r.file} bukan dunia Solace, atau dibuat versi yang lebih baru.`); d.players = {}; keepWorld(d); log('Diambil dari file: ' + d.name); if (d.heir) tell('Dunia masuk ke daftar', 'Tas dari main sendiri ikut. Buka dunianya, lalu setelah kamu masuk tekan "Beri tas dunia ini" di sebelah namamu. Hewan, perahu, dan kereta belum ikut.'); }); drawWorlds(); }
 $('make').onclick = () => void make(); $('take').onclick = take; $('folder').onclick = () => disk('folder');
 
-/* ---------- settings ---------- */
 function drawRules() {
   if (!W || $('rules').hidden) return; const r = W.rules, line = (t, s, c) => el('div', 'rule', el('div', '', t, s ? el('small', '', s) : null), c), group = (t, ...k) => el('section', 'group', el('h3', '', t), ...k), set = (k, v) => { S[k] = v; saveServer(); draw(); drawRules(); };
   const people = Object.entries(S.players).sort((a, b) => (b[1].seen ?? 0) - (a[1].seen ?? 0));
@@ -91,8 +82,6 @@ async function newDoor() {
   for (const p of [...inside.values(), ...asking.values()]) no(p.c, 'kick'); inside.clear(); asking.clear(); locks.clear(); keeper = 0; count(); for (const r of Object.values(S.players)) if (!r.ban) r.out = true; S.code = newCode(); save(); log('Kode diganti'); draw(); drawRules(); setTimeout(open, 600);
 }
 
-/* ---------- console ---------- */
-/** a line typed here: with a slash or without, everything is a command */
 function say(t) { log(t[0] === '/' ? t : '/' + t, 'cmd'); const a = run(t); if (a) log(a); }
 const typed = []; let back = 0; $('cmd').onkeydown = e => { if (e.key === 'Enter' && $('cmd').value.trim()) { const t = $('cmd').value.trim(); typed.push(t); back = typed.length; $('cmd').value = ''; say(t); } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && typed.length) { e.preventDefault(); back = Math.max(0, Math.min(typed.length, back + (e.key === 'ArrowUp' ? -1 : 1))); $('cmd').value = typed[back] ?? ''; } };
 $('help').append(...HELP.map(([t, l]) => el('div', '', el('h3', '', t), ...l.map(([c, s]) => btn(el('span', '', el('code', '', c), el('small', '', s)), () => { $('cmd').value = c; $('cmd').focus(); }))))); $('helpbtn').onclick = () => { const q = ($('help').hidden = !$('help').hidden); $('helpbtn').ariaExpanded = String(!q); };

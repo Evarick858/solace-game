@@ -1,6 +1,3 @@
-// Every armour set on a hero: front, back and the size the game shows it at (21 px to a block, seen from above).
-// ?only=iron,fur  some sets   ?mix=1  random mixed outfits (&seed=3)   ?move=1  walk, roll, swing, sit   ?single=1  one piece at a time on everyday clothes   ?items=1  the pieces as loot
-// ?hair=1  every hairdo and hat under a helmet (&only=)   ?back=1  every back item over a chestplate   ?big=2  larger   ?look=3  other clothes
 import * as THREE from 'three';
 import { Hero } from '../src/actors';
 import { SET_IDS, SLOTS4, nothingOn, pieceId } from '../src/armor';
@@ -14,7 +11,6 @@ const LOOKS: Partial<Look>[] = [{}, { hair: 'long', hairColor: '#e8c35a', top: '
 const ren = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true }), scene = new THREE.Scene(); scene.background = new THREE.Color('#5f7f58'); ren.shadowMap.enabled = true;
 const sun = new THREE.DirectionalLight('#fff1d6', 2.9); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -2, right: 2, top: 2, bottom: -2, near: 1, far: 20 }); sun.shadow.bias = -0.0012; sun.shadow.normalBias = 0.02; scene.add(sun, sun.target, new THREE.HemisphereLight('#cfe4ff', '#8f8a72', 1.75));
 const floor = new THREE.Mesh(new THREE.BoxGeometry(8, 1, 8), new THREE.MeshLambertMaterial({ color: '#6aa045' })); floor.position.y = -0.5; floor.receiveShadow = true; scene.add(floor);
-/** w x h pixels, `per` pixels to a block; yaw = where the camera stands, 0 = in front */
 function shot(o: THREE.Object3D, w: number, h: number, per: number, zoom: number, pitch: number, yaw: number, y = 0.92) {
   const mid = new THREE.Vector3(0, y, 0), cam = new THREE.OrthographicCamera(-w / 2 / per, w / 2 / per, h / 2 / per, -h / 2 / per, 0.1, 50); cam.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(12).add(mid); cam.lookAt(mid); sun.position.set(Math.sin(yaw - 0.7) * 5, 8, Math.cos(yaw - 0.7) * 5);
   scene.add(o); ren.setPixelRatio(1); ren.setSize(w, h, false); ren.render(scene, cam); scene.remove(o); const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d')!.drawImage(ren.domElement, 0, 0); cv.style.width = w * zoom + 'px'; cv.style.height = h * zoom + 'px'; return cv;
@@ -25,7 +21,7 @@ function hero(w: Worn, look: Partial<Look> = LOOKS[+(Q.get('look') ?? 0)], set?:
 const trio = (name: string, h: Hero) => cell(name, shot(h.root, 132 * big, 212 * big, 95 * big, 1, 0.3, 0.6), shot(h.root, 132 * big, 212 * big, 95 * big, 1, 0.4, Math.PI - 0.6), ...(big > 1 ? [0.6, 3.6] : [0.6]).map(a => shot(h.root, 44, 62, 21, big > 1 ? 4 : 3, 0.82, a)));
 const one = (name: string, h: Hero, yaw = 0.6, y = 0.92, w = 130) => cell(name, shot(h.root, w * big, 212 * big, 95 * big, 1, 0.35, yaw, y));
 
-if (Q.get('game')) { // the real picture: same renderer and camera as the game
+if (Q.get('game')) {
   const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:2'; document.body.append(cv); const view = new PixelView(cv), at = new THREE.Vector3(0, 0.5, 0), n = sets.length, cols = Math.min(6, n), gap = 1.7; sun.shadow.camera.left = sun.shadow.camera.bottom = -8; sun.shadow.camera.right = sun.shadow.camera.top = 8; sun.shadow.camera.far = 60; sun.shadow.camera.updateProjectionMatrix(); sun.shadow.mapSize.set(2048, 2048); sun.position.set(12, 24, 15); floor.scale.set(8, 1, 8);
   sets.forEach((s, i) => { const h = new Hero({ ...DEFAULT_LOOK, back: 'none' }), c = Math.cos(view.yawTo), S = Math.sin(view.yawTo), x = ((i % cols) - (cols - 1) / 2) * gap, z = (Math.floor(i / cols) - (Math.ceil(n / cols) - 1) / 2) * gap * 1.6; h.setArmor(full(s)); h.pos.set(x * c + z * S, 0, -x * S + z * c); h.yaw = h.body.rotation.y = view.yawTo + +(Q.get('yaw') ?? 0.4); for (let t = 0; t < 0.4; t += 1 / 30) h.animate(1 / 30, t); scene.add(h.root); });
   view.zoom = +(Q.get('game') ?? 1); view.resize(); for (let i = 0; i < 40; i++) view.aim(at, 1); const draw = () => { view.render(scene); requestAnimationFrame(draw); }; draw();
@@ -39,5 +35,4 @@ else if (Q.get('move')) for (const s of sets) {
   at('walk', h => { h.speed = 5; }, 0.62); at('walk', h => { h.speed = 5; }, 0.4, 2.4); at('walk side', h => { h.speed = 5; }, 0.62, 1.57); at('swing', h => { h.equip(sword); h.play('slash0', 0.4); }, 0.17); for (const q of [0.12, 0.2, 0.28]) at('roll', h => h.roll(0.4), q); at('jump', h => { h.grounded = false; h.vy = -5; }, 0.4); at('sit', h => { h.seated = true; }, 0.6); at('ride', h => { h.riding = 0.5; }, 0.6, 0.9, 1.0); at('cheer', h => h.cheer(3), 0.5);
 } else for (const s of sets) trio(s, hero(full(s), { ...LOOKS[+(Q.get('look') ?? 0)], back: 'none' }));
 
-// how long a figure takes to build
 buildFigure(DEFAULT_LOOK); const t0 = performance.now(); let tris = 0; for (let i = 0; i < 5; i++) for (const s of SET_IDS) for (const g of Object.values(buildFigure(DEFAULT_LOOK, full(s)))) tris += g ? g.index!.count / 3 : 0; info.textContent = `${((performance.now() - t0) / 60).toFixed(1)} ms per figure, ${Math.round(tris / 60)} triangles`; document.title = 'ready';

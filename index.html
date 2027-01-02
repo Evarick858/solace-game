@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0b1216">
 <title>Solace</title>
-<script>/* on the web this page is only the door: the finished game is Solace.html */ if (/\.github\.io$/.test(location.hostname) && !/Solace\.html$/.test(location.pathname)) location.replace('./Solace.html' + location.search);</script>
+<script>if (/\.github\.io$/.test(location.hostname) && !/Solace\.html$/.test(location.pathname)) location.replace('./Solace.html' + location.search);</script>
 <style>
 @font-face{font-family:Pirata;src:url(/fonts/pirata-one-latin-400-normal.woff2);font-display:block}
 @font-face{font-family:Barlow;src:url(/fonts/barlow-condensed-latin-600-normal.woff2);font-display:block}
@@ -16,9 +16,7 @@ canvas#game{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixela
 </style>
 </head>
 <body>
-<script>/* the loading cat: the black cat of the intro, out for a walk under a red moon. It stands here, before the game itself, so it is on screen from the first moment;
-   a CSS animation moves it, so it keeps walking while the page is busy building the world.  solaceCat.show(true) = on a dark page, show(false) = over whatever is there, hide() = gone */
-(function () {
+<script>(function () {
   var W = 48, H = 40, N = 16, K = 3, el = null, t0 = 0, strip = null;
   function draw() {
     var c = document.createElement('canvas'), x = c.getContext('2d'); c.width = W * N; c.height = H;

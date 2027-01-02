@@ -1,4 +1,3 @@
-// The animal kingdom on paper: what every species looks like, where it lives, what it eats and what it is good for. No behaviour in here (that is wildlife.ts).
 import * as THREE from 'three';
 import type { ItemId, Sfx } from './api';
 import { Builder } from './mesh';
@@ -8,34 +7,29 @@ import type { Biome } from './world';
 import type { SeasonId } from './seasons';
 
 export type AnimalId = string;
-/** x, y, z of the lowest corner, size, colour. +z is forward. A colour that starts with * glows at night. */
 export type Box = [number, number, number, number, number, number, string];
 export interface Model {
-  body: Box[]; /** the body after shearing */ bare?: Box[]; head: Box[]; /** y, z of the head pivot */ neck: [number, number]; /** one leg on the +x side at the front; copied to all corners */ legs: Box[]; /** z shift of the back pair; 99 = two legs, 0 = none */ back: number;
-  /** the +x wing, hanging down from its shoulder; mirrored */ wing?: Box[]; wp?: [number, number, number]; tail?: Box[]; /** y, z of the tail pivot */ tp?: [number, number]; /** the neck is part of the head: it bends from the shoulder */ long?: boolean;
+  body: Box[]; bare?: Box[]; head: Box[]; neck: [number, number]; legs: Box[]; back: number;
+  wing?: Box[]; wp?: [number, number, number]; tail?: Box[]; tp?: [number, number]; long?: boolean;
 }
-export type Temper = 'calm' | 'shy' | /** fights back */ 'bold' | /** hunts; packs may try the hero at night */ 'hunter';
+export type Temper = 'calm' | 'shy' | 'bold' | 'hunter';
 export type Drop = [ItemId, number, number, number];
 export interface Species {
-  id: AnimalId; name: string; line: string; home: string; fantasy: boolean; m: (v: number) => Model; variants: number; /** fixed variant per biome */ coat?: Partial<Record<Biome, number>>; size: number; /** half width, for bumping into things */ rad: number;
-  speed: number; run: number; hop?: number; /** runs from people within this distance */ shy: number; group: number; hp: number; temper: Temper; /** bite, in half hearts */ dmg: number; /** its own voice, beast:<id> */ sfx: Sfx; vol: number; bits: string[];
-  /** how common, by biome */ lives: Partial<Record<Biome, number>>; /** near: only by the water; far: never by it */ water?: 'near' | 'far'; swim?: boolean; fly?: boolean; /** hovers this high */ lift?: number; active: 'day' | 'night' | 'any'; cave?: boolean; /** x how common, by season; 0 = gone */ year: Partial<Record<SeasonId, number>>;
-  eats: 'grass' | 'leaves' | 'flowers' | 'bugs' | 'fish' | 'meat' | 'trees'; prey?: AnimalId[]; /** favourite food, best guess first */ food: ItemId[]; /** meals until it is yours */ trust: number; drops: Drop[]; /** once a day; wild ones allow it too when free is set */ gift: { label: string; id: ItemId; n: number; free?: boolean }; /** left on the ground now and then */ lays?: ItemId;
-  /** odd habits */ trick?: 'dig' | 'gnaw' | 'climb' | 'steal' | 'roll' | 'graze-high';
+  id: AnimalId; name: string; line: string; home: string; fantasy: boolean; m: (v: number) => Model; variants: number; coat?: Partial<Record<Biome, number>>; size: number; rad: number;
+  speed: number; run: number; hop?: number; shy: number; group: number; hp: number; temper: Temper; dmg: number; sfx: Sfx; vol: number; bits: string[];
+  lives: Partial<Record<Biome, number>>; water?: 'near' | 'far'; swim?: boolean; fly?: boolean; lift?: number; active: 'day' | 'night' | 'any'; cave?: boolean; year: Partial<Record<SeasonId, number>>;
+  eats: 'grass' | 'leaves' | 'flowers' | 'bugs' | 'fish' | 'meat' | 'trees'; prey?: AnimalId[]; food: ItemId[]; trust: number; drops: Drop[]; gift: { label: string; id: ItemId; n: number; free?: boolean }; lays?: ItemId;
+  trick?: 'dig' | 'gnaw' | 'climb' | 'steal' | 'roll' | 'graze-high';
 }
 
 const EYE = '#231c2b', W = '#fff6e0';
-/** pairs a box with its mirror image across x */
 const two = (x: number, y: number, z: number, w: number, h: number, d: number, c: string): Box[] => [[x, y, z, w, h, d, c], [-x - w, y, z, w, h, d, c]];
-/** a box centred on x */
 const mid = (y: number, z: number, w: number, h: number, d: number, c: string): Box => [-w / 2, y, z, w, h, d, c];
 const eyes = (x: number, y: number, z: number, s = 0.08): Box[] => two(x, y, z, 0.03, s, s, EYE);
-/** eyes on the front of the face, with a glint */
 const stare = (x: number, y: number, z: number, s = 0.07): Box[] => [...two(x, y, z, s, s + 0.02, 0.03, EYE), ...two(x + s * 0.5, y + s * 0.55, z + 0.012, s * 0.45, s * 0.45, 0.025, W)];
 const leg = (x: number, z: number, w: number, h: number, c: string, foot = '', fh = 0.1): Box[] => foot ? [[x, fh - 0.01, z, w, h - fh + 0.03, w, c], [x - 0.01, 0, z - 0.01, w + 0.02, fh, w + 0.04, foot]] : [[x, 0, z, w, h, w, c]];
 const paw = (x: number, z: number, w: number, h: number, c: string, foot: string): Box[] => [[x, 0.05, z, w, h - 0.03, w, c], [x - 0.01, 0, z, w + 0.02, 0.09, w + 0.06, foot]];
 
-/* ---------- models ---------- */
 const sheep = (v: number): Model => {
   const w = ['#fbf3e4', '#5a4a4c', '#d9b98f'][v], d = ['#e3d5c1', '#463a40', '#c4a177'][v], f = ['#4a3c42', '#2f2730', '#5a4438'][v], skin = '#e9c4ae';
   return { body: [[-0.34, 0.36, -0.48, 0.68, 0.46, 0.92, w], ...two(0.3, 0.42, -0.46, 0.12, 0.3, 0.28, w), ...two(0.32, 0.38, -0.14, 0.13, 0.36, 0.3, w), ...two(0.29, 0.44, 0.18, 0.12, 0.3, 0.24, w), [-0.27, 0.78, -0.42, 0.3, 0.13, 0.3, w], [0.02, 0.78, -0.36, 0.26, 0.16, 0.3, w], [-0.25, 0.78, -0.08, 0.26, 0.17, 0.3, w], [0.04, 0.78, -0.02, 0.24, 0.12, 0.3, w], [-0.18, 0.78, 0.24, 0.36, 0.13, 0.18, w], ...two(0.305, 0.34, -0.17, 0.1, 0.12, 0.34, d), ...two(0.27, 0.36, -0.44, 0.1, 0.1, 0.24, d), [-0.3, 0.3, -0.42, 0.6, 0.08, 0.8, d], [-0.2, 0.44, -0.58, 0.4, 0.32, 0.12, w], [-0.09, 0.5, -0.67, 0.18, 0.18, 0.1, d]], bare: [[-0.27, 0.34, -0.44, 0.54, 0.38, 0.84, skin], [-0.22, 0.72, -0.36, 0.44, 0.05, 0.66, '#f3d6c4'], [-0.07, 0.5, -0.52, 0.14, 0.14, 0.1, '#d9a992']],
@@ -107,7 +101,6 @@ const seal = (v: number): Model => { const w = ['#8b93a8', '#f4f4f8', '#5c5a6a']
 const walrus = (): Model => { const w = '#a4705a', d = '#825442', l = '#c8937a'; return { body: [mid(0.03, -0.56, 0.86, 0.6, 1.08, w), mid(0.6, -0.4, 0.62, 0.12, 0.78, w), mid(0.1, -0.2, 0.92, 0.36, 0.1, d), mid(0.1, 0.12, 0.9, 0.4, 0.1, d)], tail: [mid(-0.08, -0.3, 0.52, 0.32, 0.32, w), mid(-0.1, -0.5, 0.3, 0.14, 0.24, d), ...two(0.05, -0.12, -0.7, 0.26, 0.07, 0.26, d)], tp: [0.14, -0.54], head: [mid(-0.18, -0.06, 0.54, 0.44, 0.42, w), mid(-0.18, 0.32, 0.44, 0.24, 0.16, l), mid(0.02, 0.44, 0.16, 0.08, 0.05, EYE), ...two(0.1, -0.6, 0.36, 0.09, 0.46, 0.09, '#fff6dc'), ...two(0.2, -0.16, 0.46, 0.06, 0.1, 0.03, '#e8c8a8'), ...two(0.14, 0.1, 0.35, 0.07, 0.07, 0.03, EYE)], neck: [0.64, 0.5], legs: [[0.36, 0, 0.24, 0.32, 0.08, 0.28, d]], back: 99 }; };
 const otter = (): Model => { const w = '#7a5440', d = '#5c3d2e', l = '#dcbc98'; return { body: [mid(0.09, -0.34, 0.26, 0.22, 0.66, w), mid(0.07, -0.28, 0.2, 0.05, 0.56, l)], tail: [mid(-0.05, -0.26, 0.15, 0.12, 0.28, w), mid(-0.05, -0.48, 0.09, 0.09, 0.24, d)], tp: [0.2, -0.32], head: [mid(-0.1, 0, 0.27, 0.22, 0.22, w), mid(-0.1, 0.18, 0.19, 0.13, 0.08, l), mid(0.0, 0.25, 0.08, 0.05, 0.03, EYE), mid(-0.12, 0.02, 0.2, 0.04, 0.18, l), ...two(0.11, 0.06, 0.02, 0.06, 0.06, 0.05, d), ...stare(0.065, 0.03, 0.21, 0.045)], neck: [0.32, 0.28], legs: [[0.06, 0, 0.16, 0.09, 0.12, 0.13, d]], back: -0.44 }; };
 
-/* the ones nobody has a book about */
 const moonhare = (): Model => { const w = '#dfe4ff', d = '#a9b2ec', g = '*#c4d0ff'; return { body: [mid(0.1, -0.28, 0.36, 0.32, 0.5, w), mid(0.4, -0.22, 0.28, 0.06, 0.34, '#ffffff'), ...two(0.15, 0.04, -0.28, 0.1, 0.24, 0.3, d), [0.05, 0.455, -0.14, 0.08, 0.02, 0.12, g], [-0.03, 0.455, -0.08, 0.1, 0.02, 0.08, g], mid(0.18, 0.2, 0.24, 0.2, 0.06, '#ffffff')], tail: [mid(-0.08, -0.18, 0.2, 0.2, 0.18, '#ffffff'), mid(-0.04, -0.21, 0.12, 0.12, 0.06, g)], tp: [0.28, -0.26], head: [mid(-0.08, -0.04, 0.32, 0.28, 0.28, w), ...two(0.04, 0.19, -0.02, 0.11, 0.42, 0.09, w), ...two(0.1, 0.52, -0.06, 0.13, 0.13, 0.1, d), ...two(0.06, 0.24, 0.065, 0.06, 0.32, 0.02, g), mid(0.0, 0.23, 0.08, 0.05, 0.03, '#f0a8c8'), ...two(0.09, 0.04, 0.235, 0.07, 0.09, 0.02, '#4a4fa0'), mid(0.13, 0.235, 0.07, 0.05, 0.02, g)], neck: [0.46, 0.18], legs: [[0.06, 0, 0.08, 0.1, 0.12, 0.15, d]], back: -0.32 }; };
 const emberfox = (): Model => { const m = foxy('#5a3038', '#3f222c', '#2a1a22', '#8a3f34', '*#ffce5c'); m.tail!.push([-0.08, 0.02, -0.52, 0.16, 0.2, 0.2, '*#ff7a2a'], [-0.05, 0.14, -0.64, 0.1, 0.16, 0.12, '*#ffb03b']); m.body.push(mid(0.53, -0.3, 0.1, 0.09, 0.14, '*#ff7a2a'), mid(0.53, -0.1, 0.12, 0.13, 0.14, '*#ff9a3c'), mid(0.53, 0.1, 0.1, 0.09, 0.12, '*#ff7a2a')); m.head.push(...two(0.1, 0.18, 0.105, 0.05, 0.11, 0.02, '*#ff9a3c')); return m; };
 const gardenback = (): Model => { const m = tortoise(), g = '#6cae4c', s = '#7a4f36', h = '#c98f58'; m.body = [mid(0.14, -0.36, 0.6, 0.14, 0.74, '#5d6b46'), mid(0.27, -0.34, 0.56, 0.13, 0.68, '#7d8d58'), mid(0.4, -0.3, 0.5, 0.07, 0.6, s), mid(0.44, -0.27, 0.44, 0.06, 0.54, g), ...two(0.21, 0.4, -0.31, 0.05, 0.2, 0.05, h), ...two(0.21, 0.4, 0.26, 0.05, 0.2, 0.05, h), ...two(0.22, 0.5, -0.27, 0.03, 0.05, 0.54, h), ...two(0.0, 0.5, -0.3, 0.22, 0.05, 0.03, h),
@@ -131,7 +124,6 @@ const glowbeetle = (v: number): Model => { const g = ['*#c4ff6a', '*#7adcff'][v]
 const wickbird = (): Model => { const w = '#f4ead4', d = '#d8c49c', x = '#5a7a6a', f = '*#ffb03b'; const m = heron(); m.body = [mid(0.56, -0.26, 0.28, 0.26, 0.48, x), mid(0.8, -0.2, 0.2, 0.05, 0.34, '#7a9a84')]; m.tail = [mid(-0.06, -0.14, 0.18, 0.1, 0.16, '#44604f')]; m.wing = [[0, -0.22, -0.22, 0.045, 0.25, 0.42, '#44604f']]; m.wp = [0.135, 0.82, -0.02]; m.head = [mid(-0.06, -0.06, 0.15, 0.14, 0.16, w), mid(0.06, -0.04, 0.12, 0.42, 0.12, w), [0.05, 0.14, -0.05, 0.04, 0.2, 0.06, d], [-0.09, 0.2, 0.0, 0.04, 0.12, 0.06, d], mid(0.42, -0.1, 0.2, 0.2, 0.22, w), [0.08, 0.36, -0.06, 0.05, 0.14, 0.07, d], mid(0.61, -0.07, 0.14, 0.04, 0.15, d), mid(0.65, -0.02, 0.03, 0.07, 0.03, EYE), mid(0.7, -0.05, 0.09, 0.12, 0.09, f), mid(0.8, -0.03, 0.05, 0.1, 0.05, '*#fff0a0'), mid(0.47, 0.12, 0.07, 0.07, 0.24, '#c98a4a'), ...eyes(0.09, 0.51, 0.02, 0.06)]; m.legs = m.legs.map(b => [...b.slice(0, 6), '#7a5a3a'] as Box); return m; };
 const kettleback = (v: number): Model => { const p = ['#c8794a', '#5a88a8', '#d8a85a'][v], d = ['#9a5634', '#40667f', '#ae803c'][v], c = '#e8927a', e = '#c46a58'; return { body: [mid(0.12, -0.24, 0.46, 0.32, 0.44, p), mid(0.42, -0.18, 0.34, 0.06, 0.32, d), mid(0.47, -0.07, 0.1, 0.07, 0.1, '#ffe2a0'), mid(0.12, -0.26, 0.48, 0.06, 0.48, d), [0.22, 0.24, -0.08, 0.16, 0.08, 0.1, p], [0.34, 0.28, -0.08, 0.08, 0.16, 0.1, p], [0.33, 0.43, -0.09, 0.1, 0.03, 0.12, d], [-0.38, 0.38, -0.06, 0.16, 0.05, 0.06, d], [-0.4, 0.2, -0.06, 0.05, 0.22, 0.06, d], [-0.38, 0.18, -0.06, 0.16, 0.05, 0.06, d], mid(0.26, 0.2, 0.16, 0.1, 0.015, '#ffe2a0'), ...two(0.22, 0.06, 0.18, 0.13, 0.12, 0.14, c), ...two(0.24, 0.1, 0.31, 0.05, 0.1, 0.09, '#ffc4b0')], head: [mid(-0.06, -0.02, 0.24, 0.12, 0.12, c), ...two(0.04, 0.04, 0.04, 0.04, 0.12, 0.04, e), ...two(0.025, 0.14, 0.03, 0.075, 0.075, 0.075, EYE), ...two(0.055, 0.18, 0.1, 0.03, 0.03, 0.015, W)], neck: [0.14, 0.22], legs: [[0.2, 0, 0.08, 0.13, 0.13, 0.06, e], [0.2, 0, -0.06, 0.14, 0.13, 0.06, e], [0.2, 0, -0.2, 0.13, 0.13, 0.06, e]], back: 99 }; };
 
-/** A rhino as the Grove remembers it: a walking hill, with its garden and a horn that grew instead of being grown. */
 const mosshorn = (): Model => { const w = '#5f6a66', d = '#48524f', l = '#7d8a80', s = '#8b8f92', m = '#5f9a4a', m2 = '#86bf58', c = '*#8ff0ff', c2 = '*#5cc4f0', g = '*#a8f8c0', cap = '#b98ad8'; return {
   body: [mid(0.48, -0.86, 0.94, 0.74, 1.5, w), mid(0.44, -0.7, 0.76, 0.06, 1.2, d), mid(0.54, 0.2, 1.06, 0.8, 0.46, l), mid(0.56, -0.9, 1.0, 0.6, 0.34, l), mid(1.2, -0.84, 0.72, 0.07, 0.5, m), mid(1.33, 0.22, 0.86, 0.09, 0.42, m), mid(1.41, 0.28, 0.5, 0.06, 0.28, m2), ...two(0.5, 0.92, -0.84, 0.05, 0.28, 0.26, m), ...two(0.525, 0.98, 0.26, 0.04, 0.4, 0.34, m), ...two(0.535, 0.74, 0.34, 0.04, 0.26, 0.1, m2), ...two(0.47, 0.72, -0.34, 0.03, 0.34, 0.06, d), ...two(0.47, 0.7, -0.02, 0.03, 0.36, 0.06, d),
     [0.2, 1.26, -0.76, 0.06, 0.14, 0.06, '#efe4cc'], [0.13, 1.38, -0.83, 0.2, 0.08, 0.2, cap], [0.19, 1.45, -0.77, 0.08, 0.03, 0.08, g], [-0.3, 1.26, -0.64, 0.05, 0.09, 0.05, '#efe4cc'], [-0.35, 1.34, -0.69, 0.15, 0.06, 0.15, cap], [-0.16, 1.27, -0.8, 0.09, 0.17, 0.09, c2], [-0.06, 1.27, -0.74, 0.07, 0.11, 0.07, c], [0.3, 1.42, 0.42, 0.08, 0.14, 0.08, c2], [-0.4, 1.42, 0.3, 0.09, 0.1, 0.09, c]],
@@ -139,12 +131,10 @@ const mosshorn = (): Model => { const w = '#5f6a66', d = '#48524f', l = '#7d8a80
   head: [mid(-0.34, 0, 0.6, 0.54, 0.46, w), mid(-0.36, 0.42, 0.48, 0.4, 0.34, l), mid(-0.36, 0.74, 0.44, 0.26, 0.06, d), mid(0.18, 0.0, 0.64, 0.09, 0.34, m), mid(0.25, 0.04, 0.34, 0.05, 0.2, m2), ...two(0.28, -0.14, 0.06, 0.06, 0.28, 0.2, m), mid(0.02, 0.52, 0.27, 0.16, 0.24, s), mid(0.16, 0.56, 0.2, 0.22, 0.17, c2), mid(0.36, 0.6, 0.14, 0.22, 0.12, c), mid(0.56, 0.64, 0.08, 0.18, 0.08, '*#dcfcff'), [0.08, 0.14, 0.56, 0.09, 0.14, 0.09, c], [-0.16, 0.14, 0.6, 0.08, 0.1, 0.08, c2], mid(0.18, 0.32, 0.15, 0.16, 0.13, c2), ...two(0.16, 0.2, 0.0, 0.13, 0.2, 0.09, d), ...two(0.3, -0.02, 0.3, 0.02, 0.09, 0.09, g), ...two(0.31, 0.0, 0.33, 0.02, 0.05, 0.04, EYE), ...two(0.16, -0.16, 0.755, 0.06, 0.06, 0.03, EYE)],
   neck: [0.94, 0.64], legs: [[0.15, 0.05, 0.24, 0.3, 0.5, 0.3, d], [0.14, 0, 0.24, 0.32, 0.1, 0.34, s], [0.16, 0.34, 0.23, 0.3, 0.1, 0.3, m]], back: -0.98 }; };
 
-/* ---------- the table ---------- */
 export const SPECIES: Record<AnimalId, Species> = {};
 const pairs = (s: string) => s.split(' ').filter(Boolean).map(q => q.split(':'));
 const nums = <K extends string>(s = ''): Partial<Record<K, number>> => Object.fromEntries(pairs(s).map(([k, v]) => [k, Number(v)])) as Partial<Record<K, number>>;
 type Extra = Partial<Omit<Species, 'drops' | 'lives' | 'year' | 'gift' | 'food'>>;
-/** drops: "meat:2-3 horn:1@.4"; lives and year: "meadow:3 forest:1"; gift: "Milk milk 1" with a ! when wild ones allow it too */
 function add(id: AnimalId, name: string, line: string, home: string, m: (v: number) => Model, hp: number, speed: number, run: number, drops: string, food: string, gift: string, lives: string, o: Extra & { year?: string } = {}) {
   const [label, item, n] = gift.replace('!', '').split(' '), { year, ...rest } = o;
   SPECIES[id] = { id, name, line, home, m, hp, speed, run, fantasy: false, variants: 1, size: 1, rad: 0.3, shy: 0, group: 1, temper: 'calm', dmg: 1, sfx: `beast:${id}`, vol: 0.4, bits: ['#e8dcc8', '#b9a48c'], active: 'day', eats: 'grass', trust: 2, ...rest, year: nums<SeasonId>(year), lives: nums<Biome>(lives), food: food.split(' ') as ItemId[],
@@ -217,13 +207,11 @@ add('glowbeetle', 'Glow beetle', 'Reads in bed. Is the lamp. Is also the bed.', 
 add('wickbird', 'Wickbird', 'Burns at one end. Fishes with the other.', 'Candle Fen', wickbird, 5, 0.6, 3.4, 'feather:2 poultry:1 resin:1@.5', 'fish_minnow fish_ghost resin', 'Collect resin 1', 'marsh:4', { ...F, water: 'near', swim: true, fly: true, group: 2, rad: 0.2, shy: 2, vol: 0.4, bits: ['#ffb03b', '#f4ead4'], active: 'any', eats: 'fish' });
 add('kettleback', 'Kettleback', 'Moved into a teapot. Refuses to discuss the rent.', 'Dunes and Cinder Reach shores', kettleback, 6, 0.9, 2.2, 'shell:1 copper:1-2', 'lumi_tea fish_minnow berries', 'Collect copper 1', 'desert:1.2 ash:1.5 savanna:0.5', { ...F, variants: 3, rad: 0.28, shy: 1.2, vol: 0.42, bits: ['#c8794a', '#e8927a'], active: 'any', eats: 'bugs', trust: 2 });
 
-/* ---------- geometry ---------- */
 const tint = new Map<string, THREE.Color>();
 const color = (h: string) => { let c = tint.get(h); if (!c) { c = new THREE.Color(h.replace('*', '')); if (h[0] === '*') c.multiplyScalar(1.7 / Math.max(c.r, c.g, c.b)); tint.set(h, c); } return c; };
 export function bake(l: Box[], flip = false, into = new Builder(), ox = 0, oy = 0, oz = 0): Builder { for (const [x, y, z, w, h, d, c] of l) into.box((flip ? -x - w : x) + ox, y + oy, z + oz, w, h, d, color(c)); return into; }
-/** The two diagonal pairs of legs; two-legged ones get one leg in each. */
 function pairsOf(m: Model): [Box[], Box[]] { const a: Box[] = [], b: Box[] = []; for (const [x, y, z, w, h, d, c] of m.legs) { a.push([x, y, z, w, h, d, c]); b.push([-x - w, y, z, w, h, d, c]); if (m.back !== 99) { a.push([-x - w, y, z + m.back, w, h, d, c]); b.push([x, y, z + m.back, w, h, d, c]); } } return [a, b]; }
-export interface Parts { m: Model; body: THREE.BufferGeometry; bare: THREE.BufferGeometry | null; head: THREE.BufferGeometry; a: THREE.BufferGeometry | null; b: THREE.BufferGeometry | null; tail: THREE.BufferGeometry | null; wr: THREE.BufferGeometry | null; wl: THREE.BufferGeometry | null; /** how long the legs are, and how tall it stands */ leg: number; tall: number; /** the red scarf and two little lanterns every tame animal wears across its shoulders */ scarf: THREE.BufferGeometry }
+export interface Parts { m: Model; body: THREE.BufferGeometry; bare: THREE.BufferGeometry | null; head: THREE.BufferGeometry; a: THREE.BufferGeometry | null; b: THREE.BufferGeometry | null; tail: THREE.BufferGeometry | null; wr: THREE.BufferGeometry | null; wl: THREE.BufferGeometry | null; leg: number; tall: number; scarf: THREE.BufferGeometry }
 const cache = new Map<string, Parts>();
 export function partsOf(id: AnimalId, v: number): Parts {
   const key = id + v; let g = cache.get(key); if (g) return g; const m = SPECIES[id].m(v), [a, b] = pairsOf(m), q = (l?: Box[], f = false) => (l?.length ? bake(l, f).geometry() : null); let top = 0, legs = 0;
@@ -232,16 +220,13 @@ export function partsOf(id: AnimalId, v: number): Parts {
   const u = clamp(wide * 0.36, 0.06, 0.13), r = '#d0453e', scarf: Box[] = [mid(up - 0.01, z - u * 0.6, wide * 2 + 0.06, u * 0.5, u * 1.4, r), ...two(wide, up - u * 2.2, z - u * 0.6, 0.03, u * 2.2, u * 1.4, r), ...two(wide + 0.015, up - u * 4, z - u * 0.65, u, u * 1.8, u, '*#ffce5c'), ...two(wide + 0.005, up - u * 2.4, z - u * 0.8, u * 1.25, u * 0.4, u * 1.3, '#7a4a30'), ...two(wide + 0.005, up - u * 4.3, z - u * 0.8, u * 1.25, u * 0.4, u * 1.3, '#7a4a30'), mid(up + u * 0.4, z - u * 0.5, u * 1.6, u * 0.7, u * 1.2, '#ffce5c')];
   g = { m, body: q(m.body)!, bare: q(m.bare), head: q(m.head)!, a: q(a), b: q(b), tail: q(m.tail), wr: q(m.wing), wl: q(m.wing, true), leg: legs, tall: top, scarf: q(scarf)! }; cache.set(key, g); return g;
 }
-/** The whole animal, standing, as one geometry with vertex colours. For portraits. */
 export function faunaPicture(id: AnimalId, v = 0): THREE.BufferGeometry {
   const m = SPECIES[id].m(Math.min(v, SPECIES[id].variants - 1)), [a, b] = pairsOf(m), o = bake(m.body); bake(m.head, false, o, 0, m.neck[0], m.neck[1]); bake(a, false, o); bake(b, false, o); if (m.tail) bake(m.tail, false, o, 0, m.tp![0], m.tp![1]);
   if (m.wing) { const p = m.wp!; bake(m.wing, false, o, p[0], p[1], p[2]); bake(m.wing, true, o, -p[0], p[1], p[2]); } return o.geometry();
 }
-/* 6.14: the four that can be ridden. They look up, they go on eating, and they only mind being hit or being fed wrong. */
 add('mosshorn', 'Mosshorn', 'A hill that got up once and liked it.', 'Underlight Grove, seldom', mosshorn, 80, 0.7, 5.6, 'hide:4-5 horn:2 crystal_shard:2-3', 'crystalbeet', 'Collect glowcap 2', 'glowwood:0.9', { ...F, size: 1.28, rad: 0.78, vol: 0.7, bits: ['#5f9a4a', '#5f6a66', '#8ff0ff'], temper: 'bold', dmg: 4, active: 'any', sfx: 'beast:rhino' });
 Object.assign(SPECIES.horse, { shy: 0, temper: 'bold', dmg: 2 });
 for (const id in STEEDS) SPECIES[id].food = [...STEEDS[id].food];
-/** The saddle for this back: cloth, seat, and trimmings by the material. y is the top of the seat. */
 const saddles = new Map<string, { g: THREE.BufferGeometry; y: number }>();
 export function saddleOf(id: AnimalId, v: number): { g: THREE.BufferGeometry; y: number } {
   const key = id + v, old = saddles.get(key); if (old) return old; let up = 0, w = 0; for (const [x, y, z, a, b, d] of SPECIES[id].m(v).body) if (z < 0.1 && z + d > -0.3) { if (x < 0 && x + a > 0) up = Math.max(up, y + b); w = Math.max(w, x + a); }
@@ -251,7 +236,5 @@ export function saddleOf(id: AnimalId, v: number): { g: THREE.BufferGeometry; y:
   const o = { g: bake(l).geometry(), y: up + 0.13 }; saddles.set(key, o); return o;
 }
 
-/** One page per species for the journal. */
 export const FAUNA: { id: AnimalId; name: string; line: string; home: string; gives: ItemId[]; likes: ItemId[]; fantasy: boolean }[] = Object.values(SPECIES).map(s => ({ id: s.id, name: s.name, line: s.line, home: s.home, gives: [...new Set([...s.drops.map(d => d[0]), s.gift.id, ...(s.lays ? [s.lays] : [])])], likes: s.food, fantasy: s.fantasy }));
-/* 6.13: new favourites out of the garden */
 for (const [id, l] of Object.entries({ cow: 'corn cabbage', sheep: 'cabbage', chicken: 'corn rice', rabbit: 'carrot cabbage', pig: 'potato corn', goat: 'cabbage carrot', duck: 'rice', goose: 'corn', boar: 'potato', deer: 'carrot', parrot: 'grape', toucan: 'grape', monkey: 'pineapple', moonhare: 'starbean', squirrel: 'corn', camel: 'carrot' })) SPECIES[id as AnimalId]?.food.push(...(l.split(' ') as ItemId[]));

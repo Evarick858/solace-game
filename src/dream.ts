@@ -1,4 +1,3 @@
-// The Deep Dream: an endless run of floating arenas behind the beacon fire. It lives in a corner of the world nobody can walk to, and leaves no trace in the save.
 import * as THREE from 'three';
 import type { EnemyId, Game, ItemId, Stats } from './api';
 import type { Enemies } from './enemies';
@@ -25,7 +24,7 @@ const THEMES: Theme[] = [
 const G0 = 22, R0 = 13, BOSS = ['warden', 'widow', 'dragon'] as const;
 
 export class Dream {
-  active = false; floor = 0; back = { x: 0, y: 0, z: 0, time: 0 }; hearts = 0; /** set by game.ts */ onBoss: (x: number, y: number, z: number) => void = () => {}; onMove: (x: number, y: number, z: number) => void = () => {};
+  active = false; floor = 0; back = { x: 0, y: 0, z: 0, time: 0 }; hearts = 0; onBoss: (x: number, y: number, z: number) => void = () => {}; onMove: (x: number, y: number, z: number) => void = () => {};
   private boons = new Map<string, number>(); private state: 'idle' | 'fight' | 'rest' = 'idle'; private waves = 0; private wait = 0; private pot = new Map<ItemId, number>(); private hits = 0; private zapT = 0; moonT = 0; private busy = false; private echo = false; private add: Cloud; private t = 0; private base = 1; private fallT = 0; private bossUp = false;
   constructor(private g: Game, private E: Enemies, private stars: Stars, private powers: Powers) {
     this.add = new Cloud(g.scene, 'glow', 120);
@@ -37,15 +36,13 @@ export class Dream {
       } else if (e.k === 'kill') { if (this.n('burst')) { E.fx.ring(e.x, G0 + 0.3, e.z, 0.3, 3, 0.9, 0.4, ['#ffffff', '#ffb04a', '#e2483d']); this.strike(e.x, G0, e.z, 2.8, 7 * this.n('burst') * g.stats.dmg, 7); } }
     });
   }
-  /** between floors everything on the ground comes to the hero */ get sweeping() { return this.active && this.state === 'rest'; }
+  get sweeping() { return this.active && this.state === 'rest'; }
   private n(id: string) { return this.boons.get(id) ?? 0; }
   private strike(x: number, y: number, z: number, r: number, dmg: number, kb: number) { this.echo = true; try { this.E.strike({ x, y, z, dirX: 0, dirZ: 1, reach: r, arc: -1, dmg: Math.max(1, dmg), kb, shot: true } as never); } finally { this.echo = false; } }
   private put(id: ItemId, n: number) { this.pot.set(id, (this.pot.get(id) ?? 0) + n); }
   fill() { this.g.maxHp = Math.min(40, this.g.maxHp + 2); this.g.hp = this.g.maxHp; this.g.ui.refresh(); }
-  /** A hit is about to land. True = the moon took it. */
   shield(): boolean { const k = this.n('moon'); if (!this.active || !k || this.moonT > 0) return false; this.moonT = 10 / k; const p = this.g.hero.pos; this.g.sfx('parry'); this.E.fx.ring(p.x, p.y + 0.6, p.z, 0.4, 2.4, 0.8, 0.4, ['#ffffff', '#bcd3ff', '#5a7fd8']); this.E.fx.word('BLOCK', p.x, p.y + 2, p.z, '#bcd3ff'); return true; }
 
-  /* ---------- the floating island ---------- */
   private build() {
     const w = this.g.world, T = THEMES[Math.floor((this.floor - 1) / 2) % THEMES.length], seed = this.floor * 77 + this.g.save.seed, cx0 = Math.floor((DREAM.x - 48) / CS), cx1 = Math.floor((DREAM.x + 48) / CS), cz0 = Math.floor((DREAM.z - 48) / CS), cz1 = Math.floor((DREAM.z + 48) / CS), boss = this.floor % 5 === 0;
     const isles = Array.from({ length: 11 }, (_, i) => { const a = i / 11 * 6.283 + hash(i, 1, seed), d = 24 + hash(i, 2, seed) * 18; return { x: Math.cos(a) * d, z: Math.sin(a) * d, r: 2.2 + hash(i, 3, seed) * 3.6, y: G0 - 9 + Math.floor(hash(i, 4, seed) * 14) }; });
@@ -64,7 +61,6 @@ export class Dream {
     return T;
   }
 
-  /* ---------- coming and going ---------- */
   async enter() {
     if (this.active || this.busy) return; this.busy = true; const g = this.g, p = g.hero.pos; this.back = { x: p.x, y: p.y, z: p.z, time: g.time }; this.boons.clear(); this.pot.clear(); this.floor = 0; this.hearts = 0; this.base = Math.min(4, 1 + Math.floor(g.save.lit.length / 4) + Math.min(2, g.save.bosses.length)); g.sfx('beacon_charge', 0.6); await g.ui.fade(1, 1.2, '#fff6e0');
     this.active = g.dreaming = true; this.E.clear(); this.E.quiet = true; this.stars.extra = s => { for (const [id, n] of this.boons) BOONS.find(b => b.id === id)?.f?.(s, n); }; this.stars.apply(); g.hp = g.maxHp; await this.next(true); this.busy = false; if (!g.save.flags['l:dream']) { g.save.flags['l:dream'] = 1; g.say('Lumi: So this is where it all goes when we blow it out. Do not fall off. I do not know what is under it.', 7); }
@@ -86,11 +82,9 @@ export class Dream {
     const k = await g.ui.choose(`Floor ${f} is quiet`, 'Take one thing deeper with you, or wake up. The deeper the dream, the longer you stay well rested.', picks.map(b => ({ icon: b.icon, name: b.name + (this.n(b.id) ? ` ${this.n(b.id) + 1}` : ''), text: b.text, tone: b.tone })), 'Wake up well rested');
     if (!this.active) { this.busy = false; return; } if (k < 0 || k >= picks.length) { this.busy = false; await this.wake(true); return; } const b = picks[k]; this.boons.set(b.id, this.n(b.id) + 1); this.stars.apply(); b.now?.(this); g.hp = Math.min(g.maxHp, g.hp + 4); g.sfx('star'); await this.next(); this.busy = false;
   }
-  /** Down to nothing: stand up again, or wake with half. Called by game.ts instead of dying. */
   async fallen() { const g = this.g; if (this.n('again')) { this.boons.delete('again'); g.hp = Math.ceil(g.maxHp / 2); g.hero.inv = 2.5; g.flash(0.8); g.sfx('beacon_lit', 0.6); this.strike(g.hero.pos.x, G0, g.hero.pos.z, 7, 12, 16); g.ui.refresh(); g.say('Lumi: Five more minutes!', 3); return; } await this.wake(false); }
   async wake(won: boolean) {
     if (!this.active) return; const g = this.g, f = this.floor; this.state = 'idle'; g.hero.inv = 3; await g.ui.fade(1, won ? 0.8 : 1.3, won ? '#fff6e0' : '#05040b'); this.active = g.dreaming = false; g.ui.dreamAt = null; this.E.quiet = false; this.E.siege = 0; g.hp = 0; this.E.clear(); this.stars.extra = null; this.stars.apply(); this.boons.clear(); this.hearts = 0; this.onMove(this.back.x, this.back.y, this.back.z); g.time = this.back.time; g.hp = g.maxHp; g.hero.inv = 2; g.ui.bossBar(null); g.ui.refresh();
-    // a dream gives no goods, only rest: it makes the work of the day lighter. Every fifth floor leaves one gift, once.
     const deep = won ? f : f - 1, rest = Math.min(900, deep * 90) * (won ? 1 : 0.5), gifts: string[] = []; if (rest > 0) this.stars.boost('dreamt', rest); g.log('dreams');
     for (let q = 5; q <= deep; q += 5) if (!g.save.flags['dreamgift:' + q]) { g.save.flags['dreamgift:' + q] = 1; g.give((['core_ember', 'core_frost', 'core_storm', 'core_soul'] as const)[(q / 5 - 1) % 4], 1); g.give('light_shard', 3); gifts.push(String(q)); }
     await g.ui.fade(0, 1, won ? '#fff6e0' : '#05040b'); g.ui.banner(won ? 'Awake' : 'You fell out of the dream', rest > 0 ? `Well rested for ${Math.max(1, Math.round(rest / 60))} min${gifts.length ? '. The dream left you a gift' : ''}` : `Floor ${f}`); g.say(won ? 'Lumi: You were smiling. And swinging your arms. Mostly swinging.' : 'Lumi: You kicked me. It is fine. What was it about?', 5);

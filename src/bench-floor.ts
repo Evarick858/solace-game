@@ -1,4 +1,3 @@
-// What lies under a crafting station: the ground the hero is standing on, seen from close by. Grass stays grass, a plank floor stays a plank floor, and the season and the dark come along.
 import * as THREE from 'three';
 import type { Game } from './api';
 import type { Box } from './actors';
@@ -7,9 +6,8 @@ import { uniforms } from './pixel';
 import { B, type Biome } from './world';
 
 type Kind = 'turf' | 'soil' | 'sand' | 'snow' | 'rock' | 'tiles' | 'bricks' | 'boards' | 'cloth' | 'ice' | 'path' | 'furrows';
-interface Look { k: Kind; /** light and dark side of it */ c: [string, string]; blade?: string[]; flowers?: string[]; /** bright specks in it */ fleck?: string[]; size?: N }
-/** what a station needs to know: the same key means the same floor */
-export interface Floor { key: string; build(bare: (x: N, z: N) => boolean, y?: N): Box[]; /** light thrown back up */ bounce: string; /** things grow here */ wild: boolean }
+interface Look { k: Kind; c: [string, string]; blade?: string[]; flowers?: string[]; fleck?: string[]; size?: N }
+export interface Floor { key: string; build(bare: (x: N, z: N) => boolean, y?: N): Box[]; bounce: string; wild: boolean }
 
 const GREEN = ['#8cc156', '#6fae4c', '#a5d163'], MEADOW = ['#ff9ac0', '#ffe07a', '#f6f0ff', '#ff8a78'];
 const turf = (a: string, b: string, blade: string[], flowers: string[] = []): Look => ({ k: 'turf', c: [a, b], blade, flowers }), rock = (a: string, b: string, fleck?: string[]): Look => ({ k: 'rock', c: [a, b], fleck }), tiles = (a: string, b: string, size = 4): Look => ({ k: 'tiles', c: [a, b], size }), bricks = (a: string, b: string): Look => ({ k: 'bricks', c: [a, b] }), boards = (a: string, b: string): Look => ({ k: 'boards', c: [a, b] });
@@ -26,13 +24,12 @@ const LOOK: Record<number, Look> = {
   [B.glass]: { k: 'ice', c: ['#8fd0dc', '#7ab8dc'] }, [B.stained_glass]: tiles('#d886a8', '#7f8fd0', 2.6), [B.amber_lamp]: tiles('#ffc45a', '#f0a040', 5), [B.wool]: { k: 'cloth', c: ['#d9cdb6', '#c9bba2'] }, [B.blood_cloth]: { k: 'cloth', c: ['#6a2624', '#4b1818'] },
   [B.plank]: boards('#bd8258', '#a06a48'), [B.timber]: boards('#7a5743', '#614436'), [B.log]: boards('#8a5f58', '#744b4c'), [B.palm_log]: boards('#c69a72', '#ab7f60'), [B.elder_wood]: boards('#8d7468', '#6c5458'), [B.rope_bridge]: boards('#b08a5c', '#8d6b48'), [B.bamboo_wall]: boards('#d8cc74', '#b4bc62'), [B.thatch]: boards('#b99a66', '#a08152'), [B.shroom_block]: { k: 'cloth', c: ['#cf5f94', '#a557a4'] }, [B.shroom_stem]: { k: 'cloth', c: ['#f3e8da', '#dccdd6'] }, [B.path]: { k: 'path', c: ['#cbb09c', '#b3968a'] },
 };
-/** what grows, or does not grow, in a land */ const LAND: Record<Biome, number> = { meadow: B.grass, forest: B.forest, desert: B.sand, snow: B.snow, blossom: B.petal_grass, jungle: B.lush_turf, marsh: B.mud, savanna: B.gold_turf, glowwood: B.myco_turf, crystal: B.prism_rock, ash: B.ash_sand, grave: B.grave_turf };
+const LAND: Record<Biome, number> = { meadow: B.grass, forest: B.forest, desert: B.sand, snow: B.snow, blossom: B.petal_grass, jungle: B.lush_turf, marsh: B.mud, savanna: B.gold_turf, glowwood: B.myco_turf, crystal: B.prism_rock, ash: B.ash_sand, grave: B.grave_turf };
 const OPEN = new Set<Kind>(['turf', 'soil', 'sand', 'rock', 'path', 'furrows']), hue = new THREE.Color(), blend = (a: string, b: string, t: N) => (a[0] === '*' || t <= 0 ? a : '#' + new THREE.Color(a).lerp(hue.set(b), t).getHexString());
 
-/** The floor under the hero, right now. */
 export function floorUnder(g: Game): Floor {
   const w = g.world, p = g.hero.pos, x = Math.floor(p.x), z = Math.floor(p.z); let y = Math.floor(p.y + 0.05) - 1, id = 0; for (let k = 0; k < 4 && !(id = w.get(x, y - k, z)); k++); y = Math.floor(p.y + 0.05) + 1;
-  let look = LOOK[id] ?? LOOK[B.plank] /* a deck, or something that floats */, under = LOOK[LAND[w.biome(x, z)]]; let roof = false; for (let k = 1; k < 14 && !roof; k++) roof = !!w.get(x, y + k, z);
+  let look = LOOK[id] ?? LOOK[B.plank] , under = LOOK[LAND[w.biome(x, z)]]; let roof = false; for (let k = 1; k < 14 && !roof; k++) roof = !!w.get(x, y + k, z);
   const q = (v: N) => Math.round(Math.max(0, Math.min(1, v)) * 4) / 4, green = (l: Look) => l.k === 'turf', fall = roof || g.dreaming ? 0 : q(g.seasons.autumn), snow = roof || g.dreaming ? 0 : q(uniforms.uSnow.value), dark = q(g.dark(p.x, p.z));
   const wear = (l: Look): Look => { const f = (c: string) => { let o = c; if (green(l)) o = blend(o, '#cf9a52', fall * 0.45); if (OPEN.has(l.k)) { o = blend(o, '#eef1fc', snow * 0.75); o = blend(o, '#5d5a78', dark * 0.5); } return o; }; return { ...l, c: [f(l.c[0]), f(l.c[1])], blade: l.blade?.map(f), flowers: snow > 0.4 ? [] : l.flowers?.map(c => blend(c, '#6d6a88', dark * 0.5)) }; };
   look = wear(look); under = wear(under); return { key: [id, look.k === 'path' ? w.biome(x, z) : '', fall, snow, dark, roof].join(), bounce: look.c[1], wild: look.k === 'turf' || look.k === 'soil' || look.k === 'path', build: (bare, lie = 0) => { const dim = (l: Look): Look => (lie < 0 ? { ...l, c: [tone(l.c[0], 0.78), tone(l.c[1], 0.78)] } : l); return build(dim(look), dim(under), bare, lie, 5 + id * 3); } };
@@ -40,7 +37,7 @@ export function floorUnder(g: Game): Floor {
 
 function build(l: Look, under: Look, bare: (x: N, z: N) => boolean, y: N, seed: N): Box[] {
   const deep = y < 0 ? 1.45 : 1, X0 = -33 * (y < 0 ? 1.25 : 1), X1 = -X0, Z0 = -18 * deep, Z1 = -Z0, o: Box[] = [], r = dice(seed), [a, b] = l.c, four = [a, blend(a, b, 0.35), blend(a, b, 0.7), b], any = <T,>(q: readonly T[]) => q[Math.floor(r() * q.length)], put = (x: N, h: N, z: N, w: N, t: N, d: N, c: string) => o.push([x, y + h, z, w, t, d, c]);
-  /** big soft squares of earth with small patches */ const earth = (s: N, cols: string[], patch: N, rough: N) => { for (let z = Z0; z < Z1; z += s) for (let x = X0; x < X1; x += s) { const c = any(cols), h = r() * rough; put(x, -1, z, s, 1 - h, s, c); for (let k = 0; k < patch; k++) { const w = 0.3 + r() * 0.5; put(x + r() * (s - 0.7), -h - 0.02, z + r() * (s - 0.7), w, 0.05, w * 0.8, tone(c, r() > 0.5 ? 1.12 : 0.88)); } } };
+  const earth = (s: N, cols: string[], patch: N, rough: N) => { for (let z = Z0; z < Z1; z += s) for (let x = X0; x < X1; x += s) { const c = any(cols), h = r() * rough; put(x, -1, z, s, 1 - h, s, c); for (let k = 0; k < patch; k++) { const w = 0.3 + r() * 0.5; put(x + r() * (s - 0.7), -h - 0.02, z + r() * (s - 0.7), w, 0.05, w * 0.8, tone(c, r() > 0.5 ? 1.12 : 0.88)); } } };
   const pebble = (x: N, z: N, c: string, s = 0.3 + r() * 0.5) => put(x, -0.1, z, s * 1.3, s * 0.7, s, c), tuft = (x: N, z: N, c: string, tall = 1) => { for (let j = 0; j < 3; j++) put(x + j * 0.22 - 0.2, -0.1, z + (j % 2) * 0.2, 0.13, (0.5 + r() * 0.7) * tall, 0.13, tone(c, 0.9 + j * 0.1)); }, bloom = (x: N, z: N, c: string) => { put(x, -0.1, z, 0.1, 0.55, 0.1, '#4f9a66'); put(x - 0.18, 0.42, z - 0.18, 0.46, 0.14, 0.46, c); put(x - 0.04, 0.54, z - 0.04, 0.18, 0.08, 0.18, '#ffe58a'); };
   const strew = (n: N, f: (x: N, z: N, q: N) => void) => { for (let k = 0; k < n; k++) { const x = X0 + r() * (X1 - X0), z = Z0 * 0.8 + r() * (Z1 - Z0) * 0.8, q = r(); if (!bare(x, z)) f(x, z, q); } }, stones = ['#8593b4', '#9a9eac', '#7d8194'];
   const grow = (q: Look, n: N) => strew(n, (x, z, u) => { if (q.blade?.length && u < 0.72) tuft(x, z, any(q.blade)); else if (u < 0.86) pebble(x, z, any(q.fleck && q.k !== 'turf' ? q.fleck : stones)); else if (q.flowers?.length) bloom(x, z, any(q.flowers)); });

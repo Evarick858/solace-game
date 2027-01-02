@@ -1,11 +1,10 @@
-// The four big ones: how they are won over, what saddle fits, how they throw people off, and the meter for holding on.
 import type { Game, ItemId } from './api';
 import { clamp } from './world';
 
 export interface Steed {
-  food: ItemId[]; /** chance that one bite is enough; every bite that was not adds to it */ luck: number; saddle: ItemId; /** x walking speed */ speed: number;
-  /** the first ride: seconds to hold on, how hard each kick is, seconds between kicks, how fast a tilt grows by itself, and the chance that being thrown undoes the taming */ secs: number; kick: number; every: number; tip: number; lose: number;
-  /** what the attack button does */ verb: string; cost: number;
+  food: ItemId[]; luck: number; saddle: ItemId; speed: number;
+  secs: number; kick: number; every: number; tip: number; lose: number;
+  verb: string; cost: number;
 }
 export const ANGRY = 0.3, MORE = 0.05, MOST = 0.7;
 export const STEEDS: Record<string, Steed> = {
@@ -21,11 +20,9 @@ const CSS = `.buck{position:absolute;left:50%;bottom:calc(150px + env(safe-area-
 .bk-track i{position:absolute;top:-5px;left:50%;width:8px;height:28px;margin-left:-4px;background:#fff6e0;box-shadow:0 0 0 3px var(--ink)}
 .bk-time{height:6px;background:#1b1a2b;box-shadow:0 0 0 3px var(--ink);overflow:hidden}.bk-time i{display:block;height:100%;transform-origin:0 0;background:#ffce5c}
 @media (max-height:500px){.buck{bottom:auto;top:56px}}`;
-/** Holding on: a needle that wants to fall over, and somebody underneath who helps it. */
 export class Balance {
-  /** -1 thrown left .. 1 thrown right */ x = 0; private v = 0; private next = 0.7; t = 0; /** just kicked: 1 falling to 0, and which way */ jolt = 0; side = 1; private el: HTMLElement | null = null; private pin!: HTMLElement; private bar!: HTMLElement; private word!: HTMLElement;
+  x = 0; private v = 0; private next = 0.7; t = 0; jolt = 0; side = 1; private el: HTMLElement | null = null; private pin!: HTMLElement; private bar!: HTMLElement; private word!: HTMLElement;
   constructor(private s: Steed) {}
-  /** push: -1..1 from the player. Returns 'on' while it lasts. */
   step(dt: number, push: number): 'on' | 'held' | 'thrown' {
     const s = this.s, hard = 0.75 + 0.25 * Math.min(1, this.t / s.secs * 1.4); this.t += dt; this.jolt = Math.max(0, this.jolt - dt * 3);
     if ((this.next -= dt) <= 0) { this.next = s.every * (0.75 + Math.random() * 0.5); this.side = Math.random() < 0.62 ? Math.sign(this.x || Math.random() - 0.5) : Math.random() < 0.5 ? -1 : 1; this.v += this.side * s.kick * hard * (0.7 + Math.random() * 0.5); this.jolt = 1; }

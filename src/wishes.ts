@@ -1,4 +1,3 @@
-// Three small wishes a day, written by Lumi. Progress is counted from the journal's own numbers.
 import type { Game, ItemId } from './api';
 import { hash } from './world';
 

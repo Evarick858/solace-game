@@ -1,12 +1,9 @@
-// The hero's looks: what can be chosen, how old saves are repaired, and the wardrobe where you choose it.
 import * as THREE from 'three';
 import { Hero, actorMat } from './actors';
 import { Clay, DEFAULT_LOOK } from './figure';
 import type { Look } from './api';
 export { DEFAULT_LOOK };
 
-/* =============================== what there is =============================== */
-/** [value, friendly name] */
 export type Option = readonly [string, string];
 export const SKINS: Option[] = [['#fbe0cf', 'Milk'], ['#f0bf98', 'Peach'], ['#e2ab7c', 'Honey'], ['#cf9460', 'Toffee'], ['#b87a4f', 'Almond'], ['#96603c', 'Chestnut'], ['#744729', 'Walnut'], ['#50301f', 'Ebony'], ['#8fb573', 'Moss'], ['#a4b6e8', 'Moonlit'], ['#b08ad0', 'Dusk'], ['#dd7a62', 'Ember']];
 export const HAIRS: Option[] = [['short', 'Neat'], ['messy', 'Tousled'], ['curly', 'Curls'], ['afro', 'Afro'], ['braids', 'Braids'], ['long', 'Long'], ['ponytail', 'Ponytail'], ['bun', 'Top bun'], ['bob', 'Bob'], ['mohawk', 'Mohawk'], ['undercut', 'Undercut'], ['twin', 'Two tails'], ['hijab', 'Hijab'], ['bald', 'Bald']];
@@ -22,7 +19,6 @@ export const HATS: Option[] = [['none', 'Nothing'], ['straw', 'Straw hat'], ['wi
 export const CLOTHS: Option[] = [['#d0ccc2', 'Linen'], ['#ada28c', 'Oat'], ['#c2aa7b', 'Honey'], ['#dba578', 'Ember'], ['#ad6c62', 'Brick'], ['#90565e', 'Berry'], ['#c18a97', 'Peony'], ['#6c485a', 'Plum'], ['#836e97', 'Heather'], ['#57577e', 'Midnight'], ['#647d9e', 'Lake'], ['#5c8480', 'Lagoon'], ['#3a5855', 'Pine sea'], ['#6e845a', 'Moss'], ['#455c48', 'Forest'], ['#775948', 'Leather'], ['#483f3b', 'Peat'], ['#666972', 'Slate'], ['#2b2930', 'Ink'], ['#d0b88c', 'Brass']];
 
 const set = (name: string, blurb: string, look: Look) => ({ name, blurb, look });
-/** Whole outfits, for people who would rather start walking. */
 export const PRESETS = [
   set('Wayfarer', 'Came out of the sea with nothing', DEFAULT_LOOK),
   set('Hedge wizard', 'Reads what others burn', { skin: '#fbe0cf', hair: 'long', hairColor: '#f3eee4', eyes: 'sleepy', eyeColor: '#8a5ac8', face: 'beard', top: 'robe', topColor: '#57577e', trimColor: '#c2aa7b', legs: 'baggy', legsColor: '#483f3b', shoes: 'pointy', shoesColor: '#90565e', back: 'none', backColor: '#57577e', hat: 'wizard', hatColor: '#57577e' }),
@@ -35,15 +31,12 @@ export const PRESETS = [
 ];
 
 const LISTS: Partial<Record<keyof Look, Option[]>> = { hair: HAIRS, eyes: EYES, face: FACES, top: TOPS, legs: LEGS, shoes: SHOES, back: BACKS, hat: HATS };
-/** Cloth of 4.9 and before, and the quieter dye it became in 5.0. */
 const OLD_DYE: Record<string, string> = { '#f2ead8': '#d0ccc2', '#c9b48c': '#ada28c', '#e2b45c': '#c2aa7b', '#ff9a45': '#dba578', '#c9503c': '#ad6c62', '#a83a4a': '#90565e', '#e07a92': '#c18a97', '#7d3b5c': '#6c485a', '#8a63b0': '#836e97', '#4a4a92': '#57577e', '#4a7ab8': '#647d9e', '#4f9a92': '#5c8480', '#2f6660': '#3a5855', '#6f9a4a': '#6e845a', '#3f6b45': '#455c48', '#8a5232': '#775948', '#54433c': '#483f3b', '#6f7484': '#666972', '#2e2a38': '#2b2930', '#f2c573': '#d0b88c', '#e0cfae': '#c1b8a6' };
-/** Whatever an old save holds, a complete look comes out. */
 export function fixLook(x: unknown): Look {
   const out = { ...DEFAULT_LOOK }, q = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
   for (const k of Object.keys(out) as (keyof Look)[]) { const v = q[k], l = LISTS[k]; if (typeof v === 'string' && (l ? l.some(o => o[0] === v) : /^#[0-9a-f]{6}$/i.test(v))) out[k] = v.startsWith('#') ? (/^(top|trim|legs|shoes|back|hat)Color$/.test(k) && OLD_DYE[v.toLowerCase()]) || v.toLowerCase() : v; }
   return out;
 }
-/** Colours that get along: main, trim, legs, extra. */
 const PALETTES = [['#6c485a', '#d0b88c', '#ada28c', '#dba578'], ['#5c8480', '#d0ccc2', '#483f3b', '#ad6c62'], ['#455c48', '#c2aa7b', '#775948', '#ada28c'], ['#57577e', '#c2aa7b', '#666972', '#c18a97'], ['#ad6c62', '#d0ccc2', '#2b2930', '#c2aa7b'], ['#d0ccc2', '#647d9e', '#57577e', '#ad6c62'], ['#c2aa7b', '#90565e', '#483f3b', '#3a5855'], ['#836e97', '#d0ccc2', '#57577e', '#d0b88c'], ['#775948', '#ada28c', '#455c48', '#90565e'], ['#c18a97', '#d0ccc2', '#6c485a', '#5c8480'], ['#3a5855', '#dba578', '#ada28c', '#6c485a'], ['#666972', '#dba578', '#2b2930', '#ad6c62'], ['#90565e', '#d0b88c', '#483f3b', '#647d9e'], ['#6e845a', '#d0ccc2', '#775948', '#c2aa7b']];
 const pick = <T,>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)], id = (a: Option[]) => pick(a)[0];
 export function randomLook(): Look {
@@ -51,10 +44,8 @@ export function randomLook(): Look {
   return { skin: pick(odd ? SKINS.slice(8) : SKINS.slice(0, 8))[0], hair, hairColor: hair === 'hijab' ? pick([p[1], p[3], '#4f9a92', '#7d3b5c', '#c9b48c']) : pick(Math.random() < 0.7 ? HAIR_COLORS.slice(0, 10) : HAIR_COLORS)[0], eyes: id(EYES), eyeColor: id(EYE_COLORS), face: Math.random() < 0.4 ? 'none' : id(FACES), top: id(TOPS), topColor: p[0], trimColor: p[1], legs: id(LEGS), legsColor: p[2], shoes: id(SHOES), shoesColor: pick(['#8a5232', '#54433c', p[3], p[2]]), back: Math.random() < 0.3 ? 'none' : id(BACKS), backColor: pick([p[3], p[1], '#8a5232']), hat: Math.random() < 0.5 ? 'none' : id(HATS), hatColor: pick([p[3], p[0]]) };
 }
 
-/* =============================== the little theatre =============================== */
 const TILT = 0.4, FAR = 140, THUMB = 72;
 type Shot = { y: number; h: number; yaw: number };
-/** One small renderer for the big preview and all the thumbnails. Same edge rules as the game, on a clear background. */
 class Theatre {
   private r = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'low-power' }); private cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, FAR); private scene = new THREE.Scene(); private base: THREE.Mesh;
   private rts = new Map<string, THREE.WebGLRenderTarget>(); private quad: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>; private qs = new THREE.Scene(); private W = THUMB; private H = THUMB; private sun = new THREE.DirectionalLight('#fff0d2', 2.9);
@@ -62,7 +53,7 @@ class Theatre {
   constructor() {
     this.r.setPixelRatio(1); this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.BasicShadowMap; this.r.setSize(THUMB, THUMB, false); this.r.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; });
     const s = this.sun; s.position.set(9, 15, 12); s.castShadow = true; s.shadow.mapSize.set(512, 512); Object.assign(s.shadow.camera, { left: -2, right: 2, top: 2.4, bottom: -2, near: 1, far: 50 }); s.shadow.bias = -0.002; s.shadow.normalBias = 0.02;
-    const k = new Clay().p(0, -0.16, 0, 1.3, 0.16, 1.3, '#6b9a45').p(0, -0.36, 0, 1.24, 0.22, 1.24, '#5b4a48').p(0, -0.5, 0, 0.96, 0.16, 0.96, '#3f3438'); // a round piece of meadow to stand on
+    const k = new Clay().p(0, -0.16, 0, 1.3, 0.16, 1.3, '#6b9a45').p(0, -0.36, 0, 1.24, 0.22, 1.24, '#5b4a48').p(0, -0.5, 0, 0.96, 0.16, 0.96, '#3f3438');
     for (let i = 0; i < 16; i++) { const a = i * 2.4, r = 0.62 + ((i * 7) % 5) * 0.055, x = Math.sin(a) * r, z = Math.cos(a) * r; k.p(x, 0, z, 0.06, 0.1 + (i % 3) * 0.04, 0.05, i % 2 ? '#84b553' : '#4f7f3f', 0.3, 0.4, 1, 0, ((i % 5) - 2) * 0.12); if (i % 4 === 0) k.p(x * 1.02, 0.11, z * 1.02, 0.1, 0.08, 0.1, ['#ffd45e', '#ff9ab4', '#f4f1ff', '#ffb454'][i / 4], 0.4); if (i % 5 === 2) k.p(x, -0.2, z, 0.2, 0.14, 0.18, '#7c6c68', 0.35); }
     this.base = new THREE.Mesh(k.geometry(), actorMat); this.base.receiveShadow = true;
     this.scene.add(s, s.target, new THREE.HemisphereLight('#d5e2ff', '#a08a78', 1.9), this.base, this.star.root, this.model.root);
@@ -87,9 +78,8 @@ class Theatre {
   close() { for (const q of this.rts.values()) { q.depthTexture?.dispose(); q.dispose(); } this.star.dispose(); this.model.dispose(); this.base.geometry.dispose(); this.quad.geometry.dispose(); this.quad.material.dispose(); this.sun.dispose(); this.r.dispose(); this.r.forceContextLoss(); }
 }
 
-/* =============================== the wardrobe =============================== */
 type Pic = { kind: 'pic'; key: keyof Look; title: string; list: Option[]; shot: Shot; plain?: Partial<Look> };
-type Dye = { kind: 'dye'; key: keyof Look; title: string; list: Option[]; /** pointless while this part is not worn */ needs?: keyof Look };
+type Dye = { kind: 'dye'; key: keyof Look; title: string; list: Option[]; needs?: keyof Look };
 type Group = Pic | Dye | { kind: 'sets' };
 const HEAD: Shot = { y: 1.2, h: 1.25, yaw: 0.45 }, svg = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 const TABS: { name: string; icon: string; view: Shot; groups: Group[] }[] = [
@@ -138,19 +128,16 @@ grid-template:"head tabs" auto "stage body" minmax(0,1fr) "poses foot" auto/minm
 .lk-pic[aria-checked=true],.lk-btn[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ember)!important}.lk-dye[aria-checked=true]::before{background:none;border-radius:13px;box-shadow:0 0 0 2px var(--ember)}.lk-dye[aria-checked=true] i{box-shadow:none}.lk-go{background:var(--ember)!important}`;
 const I = { x: 'M6 6l12 12M18 6L6 18', dice: 'M5 5h14v14H5zM9 9v.01M15 9v.01M12 12v.01M9 15v.01M15 15v.01', undo: 'M8 5L4 9l4 4M4 9h9.500a5.500 5.500 0 0 1 0 11H9', reset: 'M20 12a8 8 0 1 1-2.500-5.800M20 3.500V7.500h-4', drop: 'M7 17l9-9M14.500 5.500l4 4M5 19l1-4 3 3z' };
 
-// keys are caught at the window before anything else hears them; the listener is there from the start so it comes first
 let keys: ((e: KeyboardEvent) => void) | null = null;
 if (typeof window !== 'undefined') for (const n of ['keydown', 'keyup', 'keypress'] as const) window.addEventListener(n, e => { if (keys) { if (n === 'keydown') keys(e); e.stopImmediatePropagation(); } }, true);
-/** True while the wardrobe is open. */
 export const editorOpen = () => !!keys;
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; };
 const HAIR_IDS = new Set(HAIR_COLORS.map(q => q[0]));
 
-/** Opens the wardrobe over everything else. Resolves with the new look, or null when the player backs out. */
 export function openEditor(look: Look, opts: { title?: string; done?: string } = {}): Promise<Look | null> {
   if (keys) return Promise.resolve(null);
   const start = fixLook(look), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, before = document.activeElement as HTMLElement | null; let cur: Look = { ...start }, tab = 0, was: Look[] = [], stage: Theatre;
-  try { stage = new Theatre(); } catch { return Promise.resolve(null); } // no second WebGL context to be had
+  try { stage = new Theatre(); } catch { return Promise.resolve(null); }
   if (!document.getElementById('lk-css')) { const s = el('style'); s.id = 'lk-css'; s.textContent = CSS; document.head.append(s); }
   const root = el('div', 'lk'), title = opts.title ?? 'Who are you, then?'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', title);
   const head = el('header', 'lk-head'), h2 = el('h2'), shut = el('button', 'lk-x', svg(I.x)), box = el('div', 'lk-stage'), big = el('canvas'), note = el('p', 'lk-note'), poses = el('div', 'lk-poses'), tabs = el('div', 'lk-tabs'), body = el('div', 'lk-body'), foot = el('footer', 'lk-foot');
@@ -159,16 +146,14 @@ export function openEditor(look: Look, opts: { title?: string; done?: string } =
   const dice = btn('Surprise me', I.dice, () => change(randomLook())), back = btn('Undo', I.undo, () => { const l = was.pop(); if (l) { cur = l; refresh(); } }), redo = btn('Start over', I.reset, () => change({ ...start })), go = btn(opts.done ?? "That's me", '', () => close({ ...cur }), 'lk-go');
   foot.append(dice, back, redo, go); root.append(head, tabs, box, body, poses, foot);
 
-  /* ---- poses ---- */
   let act: '' | 'walk' | 'swing' = '', beat = 0, combo = 0; const star = stage.star, poseB: Record<string, HTMLButtonElement> = {};
   const pose = (p: typeof act) => { act = act === p ? '' : p; beat = 0; star.cancel(); star.speed = act === 'walk' ? 3 : 0; star.equip(act === 'swing' ? { id: 'sword_copper', n: 1 } : null); for (const k of ['walk', 'swing']) poseB[k].setAttribute('aria-pressed', String(act === k)); wake = 3; };
   poseB.walk = btn('Walk', '', () => pose('walk')); poseB.swing = btn('Swing', '', () => pose('swing')); poseB.walk.setAttribute('aria-pressed', 'false'); poseB.swing.setAttribute('aria-pressed', 'false');
   poses.append(poseB.walk, poseB.swing, btn('Cheer', '', () => { if (act) pose(act); star.cheer(1.8); wake = 3; }));
 
-  /* ---- choices ---- */
   let own = false, lastHair = HAIR_IDS.has(start.hairColor) ? start.hairColor : '#4a3030', lastCloth = start.hair === 'hijab' ? start.hairColor : '#4f9a92';
   function change(patch: Partial<Look>, quiet = false) {
-    const n = { ...cur, ...patch }; // hair colour doubles as the colour of the scarf, so swap it along
+    const n = { ...cur, ...patch };
     if (patch.hair && !patch.hairColor && (patch.hair === 'hijab') !== (cur.hair === 'hijab')) { if (patch.hair === 'hijab') { lastHair = cur.hairColor; n.hairColor = lastCloth; } else { lastCloth = cur.hairColor; n.hairColor = lastHair; } }
     if ((Object.keys(n) as (keyof Look)[]).every(k => n[k] === cur[k])) return; if (!quiet) { was.push(cur); if (was.length > 80) was.shift(); } const swap = (n.hair === 'hijab') !== (cur.hair === 'hijab') && TABS[tab].name === 'Hair'; cur = n; if (swap) { const y = body.scrollTop; fill(); body.scrollTop = y; const c = patch.hair && body.querySelector<HTMLElement>(`[data-k="hair"][data-v="${patch.hair}"]`); if (c) c.focus({ preventScroll: true }); } refresh();
   }
@@ -200,28 +185,24 @@ export function openEditor(look: Look, opts: { title?: string; done?: string } =
   function open(i: number, focus = false) { tab = (i + TABS.length) % TABS.length; [...tabs.children].forEach((b, k) => { b.setAttribute('aria-selected', String(k === tab)); (b as HTMLElement).tabIndex = k === tab ? 0 : -1; }); const b = tabs.children[tab] as HTMLElement; tabs.scrollLeft = b.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - b.offsetWidth) / 2; if (focus) b.focus({ preventScroll: true }); body.setAttribute('aria-label', TABS[tab].name); fill(); body.scrollTop = 0; if (!held) spin = near(TABS[tab].view.yaw); refresh(); if (calm) { eye.y = TABS[tab].view.y; eye.h = TABS[tab].view.h; } }
   TABS.forEach((t, i) => { const b = el('button', 'lk-tab', svg(t.icon)), s = el('span'); s.textContent = t.name; b.append(s); b.setAttribute('role', 'tab'); b.title = t.name; b.setAttribute('aria-label', t.name); b.onclick = () => open(i); tabs.append(b); });
 
-  /* ---- turning ---- */
   let yaw = 0.3, spin = 0.3, held = false, hand = -1, x0 = 0, idle = 0, wake = 3; const eye: Shot = { y: 0.82, h: 2.5, yaw: 0 }, near = (a: number) => yaw + Math.atan2(Math.sin(a + 0.3 - yaw), Math.cos(a + 0.3 - yaw));
   box.onpointerdown = e => { if (hand >= 0 || e.button) return; hand = e.pointerId; x0 = e.clientX; held = true; box.setPointerCapture(hand); };
   box.onpointermove = e => { if (e.pointerId !== hand) return; spin += (e.clientX - x0) * 0.012; x0 = e.clientX; yaw = spin; wake = 1; }; box.onpointerup = box.onpointercancel = e => { if (e.pointerId === hand) { hand = -1; idle = 0; held = false; } };
   for (const n of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'mousedown', 'mousemove', 'mouseup', 'touchstart', 'touchmove', 'touchend', 'wheel', 'click', 'dblclick', 'contextmenu'] as const) root.addEventListener(n, e => { e.stopPropagation(); if (n === 'contextmenu') e.preventDefault(); }, { passive: n !== 'contextmenu' });
 
-  /* ---- time ---- */
   let raf = 0, last = performance.now(), t = 0, shown = '';
   function frame(now: number) {
     raf = requestAnimationFrame(frame); const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt; idle += dt; const W = box.clientWidth, H = box.clientHeight; if (!W || !H) return;
     if (act === 'swing' && (beat -= dt) <= 0) { const m = (['slash0', 'slash1', 'spin'] as const)[combo++ % 3]; star.play(m, m === 'spin' ? 0.6 : 0.38); beat = m === 'spin' ? 1.5 : 0.62; }
     const v = TABS[tab].view, k = 1 - Math.exp(-dt * 7), full = act === 'swing'; eye.y += ((full ? 0.86 : v.y) - eye.y) * k; eye.h += ((full ? 2.9 : v.h) - eye.h) * k; if (calm) { eye.y = full ? 0.86 : v.y; eye.h = full ? 2.9 : v.h; } yaw += (spin - yaw) * (calm ? 1 : k);
-    // narrow stages: keep the shoulders in the picture
     const dpr = Math.min(devicePixelRatio || 1, 3), px = Math.max(1, Math.round((H * dpr) / 190)), w = Math.ceil((W * dpr) / px), h = Math.ceil((H * dpr) / px), hh = Math.max(eye.h, (1.45 * h) / w), sway = calm || held || idle < 2.5 ? 0 : Math.sin((idle - 2.5) * 0.55) * 0.42, size = w + 'x' + h;
-    if (calm && !act && star.swing >= 1) { if (wake <= 0 && size === shown) { work(); return; } wake -= dt; } // stand still, please
+    if (calm && !act && star.swing >= 1) { if (wake <= 0 && size === shown) { work(); return; } wake -= dt; }
     star.animate(dt, calm && !act && wake <= 0 ? 0 : t); shown = size; stage.show(big, w, h, { y: eye.y, h: hh, yaw: yaw + sway }); work();
   }
-  function work() { // two thumbnails a frame, so a phone never holds its breath
+  function work() {
     for (let i = 0; i < 2; i++) { const q = queue.shift(); if (!q) return; const c = el('canvas'); stage.thumb(c, q.look, q.shot); if (cache.size > 220) cache.delete(cache.keys().next().value!); cache.set(q.key, c); paint(q.to, c); const p = pics.find(a => a.to === q.to); if (p) p.key = q.key; }
   }
 
-  /* ---- keys ---- */
   const inside = () => [...root.querySelectorAll<HTMLElement>('button:not(:disabled),input')].filter(b => b.tabIndex >= 0 && b.offsetParent);
   function key(e: KeyboardEvent) {
     const a = document.activeElement as HTMLElement | null, typing = a instanceof HTMLInputElement, c = e.code, stop = () => e.preventDefault();

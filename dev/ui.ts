@@ -1,4 +1,3 @@
-// Bench for the UI: real world and renderer (one still frame), mock everything else. window.t has shortcuts for every screen.
 import * as THREE from 'three';
 import { World, B } from '../src/world';
 import { meshChunk, meshProps, meshWater } from '../src/mesh';
@@ -6,7 +5,6 @@ import { PixelView, waterMaterial, worldMaterial } from '../src/pixel';
 import { ITEMS, addItem, countItem, newInventory, takeItem } from '../src/items';
 import type { Game, ItemId, Line } from '../src/api';
 
-// take over the body of the real index.html so the pads and page styles are the shipped ones
 const doc = new DOMParser().parseFromString(await (await fetch('/index.html')).text(), 'text/html');
 doc.querySelectorAll('script').forEach(s => s.remove()); document.head.append(doc.querySelector('style')!); document.body.replaceChildren(...doc.body.childNodes);
 const { UI } = await import('../src/ui');

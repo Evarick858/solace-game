@@ -1,9 +1,7 @@
-// Who is in, where they stand, and what time it is. Everything that comes from a guest is checked before it is kept or passed on.
-// S = this server: its code, its doors, and who may come in. W = the world that is open now. ui.js draws both.
 'use strict';
 const PROTO = 3, GEN = 13, $ = id => document.getElementById(id);
 const WORDS = ['LUMI', 'MOSS', 'FERN', 'EMBER', 'OTTER', 'MAPLE', 'CEDAR', 'PEARL', 'COMET', 'RAVEN', 'AMBER', 'BERRY', 'CLOUD', 'DELTA', 'FLINT', 'GROVE', 'HONEY', 'IVORY', 'LOTUS', 'MANGO', 'NORTH', 'OLIVE', 'PLUM', 'QUILL', 'RIVER', 'STONE', 'TULIP', 'UMBRA', 'VIOLET', 'WILLOW'];
-const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }; // a relay (TURN) for stubborn networks would be added here; the guests do not need it
+const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
 const rnd = n => { const a = new Uint32Array(1), top = Math.floor(2 ** 32 / n) * n; do crypto.getRandomValues(a); while (a[0] >= top); return a[0] % n; };
 const newCode = () => WORDS[rnd(WORDS.length)] + '-' + String(1000 + rnd(9000)), fine = x => typeof x === 'number' && Number.isFinite(x);
 
@@ -15,21 +13,17 @@ function cleanAt(a) {
 }
 
 
-/* ---------- what guests may change ---------- */
 const int = (x, top = 1e6) => Number.isInteger(x) && Math.abs(x) <= top, word = s => typeof s === 'string' && /^\w{1,32}$/.test(s);
 const okEdit = e => Array.isArray(e) && e.length === 4 && int(e[0]) && int(e[1], 400) && int(e[2]) && int(e[3], 255) && e[3] >= 0, okProp = q => Array.isArray(q) && q.length === 5 && word(q[0]) && int(q[1]) && int(q[2], 400) && int(q[3]) && int(q[4], 3) && q[4] >= 0;
 const thing = q => q === null || (typeof q === 'object' && !Array.isArray(q) && word(q.id) && fine(q.n));
-/** one shared thing: a chest, a plant, a lit beacon */
 function okEntry(q) {
   if (!Array.isArray(q) || q.length !== 2 || typeof q[0] !== 'string' || !/^[LOBCPSDWTGF]:[\w:.,-]{1,80}$/.test(q[0]) || q[0].includes('__')) return false; const [k, v] = q; if (v === null) return true; const t = k[0];
   const ok = t === 'C' ? Array.isArray(v) && v.length <= 300 && v.every(thing) : t === 'P' ? Array.isArray(v) && v.length <= 12 && v.length >= 5 && word(v[0]) && v.slice(1, 5).every(fine) : t === 'G' ? typeof v === 'object' && v.k === k.slice(2) && [v.x, v.y, v.z, v.left].every(fine) && !!v.worn && typeof v.worn === 'object' : fine(v) || typeof v === 'boolean';
   return ok && JSON.stringify(v).length <= 60000;
 }
 
-/* ---------- worlds ---------- */
 const SKIES = ['clear', 'rain', 'storm', 'fog', 'wind'], RULES = { keep: false, still: false, sky: true, len: 9, sleep: 'all' };
-const newId = () => 'w' + Date.now().toString(36) + rnd(1296).toString(36).padStart(2, '0'), seedOf = s => { s = String(s ?? '').trim(); if (!s) return 1 + rnd(99999); const n = Number(s); if (Number.isInteger(n) && n > 0 && n < 1e9) return n; let h = 7; for (const c of s) h = (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0; return 1 + (h % 99999); }; // the same word gives the same land as in the game
-/** Any file that says it is a world, made safe; null = it is not one. */
+const newId = () => 'w' + Date.now().toString(36) + rnd(1296).toString(36).padStart(2, '0'), seedOf = s => { s = String(s ?? '').trim(); if (!s) return 1 + rnd(99999); const n = Number(s); if (Number.isInteger(n) && n > 0 && n < 1e9) return n; let h = 7; for (const c of s) h = (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0; return 1 + (h % 99999); };
 function fix(d) {
   if (!d || typeof d !== 'object' || !int(d.seed, 1e9) || d.seed < 1) return null; const gen = int(d.gen, GEN) && d.gen > 0 ? d.gen : d.gen === undefined ? 1 : 0; if (!gen) return null; const r = d.rules ?? {}, l = (x, f) => (Array.isArray(x) ? x.filter(f) : []), players = {};
   for (const [k, p] of Object.entries(d.players ?? {})) if (/^p[a-z0-9]{1,40}$/.test(k) && p && typeof p === 'object') players[k] = { at: Array.isArray(p.at) && p.at.length === 4 && p.at.every(fine) ? p.at : null, me: p.me && typeof p.me === 'object' ? p.me : null, mode: p.mode === 'creative' ? 'creative' : 'story' };
@@ -42,7 +36,7 @@ const fresh = (o = {}) => fix({ name: o.name || 'Dunia kita', seed: seedOf(o.see
 const newPid = () => 'p' + rnd(2 ** 31).toString(36) + rnd(2 ** 31).toString(36); let S = disk('server'), W = null; const notes = [];
 const okCode = c => typeof c === 'string' && /^[A-Z]{3,8}-\d{4}$/.test(c);
 if (!S || !okCode(S.code)) S = { v: 3, code: newCode(), current: '', players: {} }; S.players ??= {}; S.max = int(S.max, 8) && S.max > 0 ? S.max : 4; if (!['knock', 'open', 'closed'].includes(S.door)) S.door = 'knock'; if (![0, 15, 30, 60].includes(S.auto)) S.auto = 30;
-{ // 6.15 and 7.0 kept one world in one file: it becomes the first of many, and everybody keeps code, permission and bag
+{
   const old = disk('legacy'); if (old && int(old.seed, 1e9) && okCode(old.code)) {
     S.code = old.code; const seats = {}; for (const [t, p] of Object.entries(old.players ?? {})) if (/^[0-9a-f]{32}$/.test(t)) { const pid = newPid(); S.players[t] = { pid, name: text(p.name, 16) || 'Tamu', look: cleanLook(p.look), seen: p.seen ?? 0, op: !!p.op, out: !!p.out, ban: !!p.ban }; if (old.v === 2) seats[pid] = { at: p.at, me: p.me, mode: p.mode }; }
     const w = fix(old.v === 2 ? { ...old, players: seats } : { name: old.name, seed: old.seed, gen: old.gen }); if (w) { if (w.name === 'Our world') w.name = 'Dunia kita'; const id = newId(); disk('write', id, JSON.stringify(w)); S.current = id; disk('saveServer', JSON.stringify(S)); disk('legacyDone'); notes.push('Dunia lama dipindah ke tempat baru'); }
@@ -57,28 +51,25 @@ function log(t, kind = '') { const p = document.createElement('p'), b = document
 function save() { dirty = false; try { disk('write', S.current, pack()); disk('saveServer', JSON.stringify(S)); if (trouble) { trouble = ''; draw(); } } catch (x) { dirty = true; if (!trouble) log('GAGAL menyimpan dunia: ' + x.message, 'bad'); trouble = x.message; draw(); } return !dirty; }
 function saveServer() { try { disk('saveServer', JSON.stringify(S)); } catch (x) { log('GAGAL menyimpan pengaturan: ' + x.message, 'bad'); } }
 function state(t, c = '') { $('state').textContent = t; $('state').className = c; }
-/** one message carries 16 KB at most: longer ones go in pieces */
-const send = (c, m) => { try { if (!c.open) return; const t = JSON.stringify(m); if (t.length < 4000) c.send(m); else for (let i = 0; i < t.length; i += 4000) c.send({ k: '+', s: t.slice(i, i + 4000), e: i + 4000 >= t.length ? 1 : 0 }); } catch { /* its end will be told */ } };
+const send = (c, m) => { try { if (!c.open) return; const t = JSON.stringify(m); if (t.length < 4000) c.send(m); else for (let i = 0; i < t.length; i += 4000) c.send({ k: '+', s: t.slice(i, i + 4000), e: i + 4000 >= t.length ? 1 : 0 }); } catch { } };
 const all = (m, but) => { for (const p of inside.values()) if (p !== but) send(p.c, m); };
-/** positions are only worth sending fresh */ const stream = (m, but) => { for (const p of inside.values()) if (p !== but && (p.c.dataChannel?.bufferedAmount ?? 0) < 20000) send(p.c, m); };
-/** id: two worlds can have grown from the same seed */ const land = () => ({ id: S.current, name: W.name, seed: W.seed, gen: W.gen, flat: W.flat, time: W.time, day: W.day });
+const stream = (m, but) => { for (const p of inside.values()) if (p !== but && (p.c.dataChannel?.bufferedAmount ?? 0) < 20000) send(p.c, m); };
+const land = () => ({ id: S.current, name: W.name, seed: W.seed, gen: W.gen, flat: W.flat, time: W.time, day: W.day });
 const who = () => { for (const p of inside.values()) send(p.c, { k: 'who', l: [...inside.values()].filter(q => q !== p).map(q => ({ id: q.id, name: q.name, look: q.look })) }); };
 const no = (c, why) => { send(c, { k: 'no', why }); setTimeout(() => c.close(), 400); };
 
 
-function change(o) { // one change of the land; false = nonsense, not passed on
+function change(o) {
   if (!Array.isArray(o)) return false; if (o[0] === 'e') { const e = o.slice(1); if (!okEdit(e) || edits.size > 2e6) return false; edits.set(e.slice(0, 3).join(), e); return true; }
   const q = o.slice(1); if ((o[0] !== 'a' && o[0] !== 'r') || !okProp(q)) return false; const at = q.slice(1, 4).join();
   if (o[0] === 'a') { if (props.size > 4e5) return false; props.set(at, q); } else { if (props.get(at)?.[0] === q[0]) props.delete(at); if (!q[4]) gone.add(q[1] + ',' + q[3]); } return true;
 }
 function entry(q) { if (!okEntry(q)) return false; const [k, v] = q; if (v === null) { doc.delete(k); return true; } if (doc.size > 2e5) return false; doc.set(k, v); return true; }
 
-/* ---------- coming and going ---------- */
 const recOf = p => (Object.hasOwn(S.players, p.token) ? S.players[p.token] : null), allowed = p => { const r = recOf(p); return !!r && !r.out && !r.ban; }, low = s => String(s).toLowerCase(), online = token => [...inside.values()].some(q => q.token === token);
-/** what somebody owns in this world: place, bag and progress, way of playing */ const seat = p => { const r = recOf(p); return (W.players[r.pid] ??= { at: null, me: null, mode: W.mode }); };
-/** the same name on another phone: the owner says yes, and the bags of all worlds move over */
+const seat = p => { const r = recOf(p); return (W.players[r.pid] ??= { at: null, me: null, mode: W.mode }); };
 const former = p => Object.entries(S.players).find(([t, r]) => t !== p.token && !r.ban && low(r.name) === low(p.name) && !online(t));
-function admit(p) { // the owner pressed yes
+function admit(p) {
   let r = recOf(p); if (!r) { const f = former(p); if (f) { r = f[1]; delete S.players[f[0]]; log(p.name + ' memakai tasnya yang lama'); } else r = { pid: newPid() }; } Object.assign(r, { name: p.name, look: p.look, seen: Date.now(), out: false, ban: false }); S.players[p.token] = r; saveServer(); enter(p);
 }
 const locks = new Map(); let keeper = 0; const tellLocks = () => all({ k: 'locks', l: [...locks.keys()] });
@@ -87,14 +78,14 @@ const count = () => { disk('guests', inside.size); };
 function enter(p) {
   const r = recOf(p); if (!r) return; if (busy) { setTimeout(() => { if (p.c.open) enter(p); }, 300); return; }
   if (inside.size >= S.max && !online(p.token)) { no(p.c, 'full'); if (!p.peek) log(p.name + ' ditolak: dunia penuh'); return; }
-  const q0 = W.players[r.pid]; if (p.peek) { send(p.c, { k: 'ok', id: p.id, land: land(), at: q0?.at ?? null }); draw(); return; } // the title screen only asks; the game itself comes in a moment later
+  const q0 = W.players[r.pid]; if (p.peek) { send(p.c, { k: 'ok', id: p.id, land: land(), at: q0?.at ?? null }); draw(); return; }
   for (const q of [...inside.values()]) if (q.token === p.token) { inside.delete(q.id); drop(q); no(q.c, 'twice'); }
-  if ([...inside.values()].some(q => low(q.name) === low(p.name))) { let n = 2; const base = p.name.slice(0, 14); while ([...inside.values()].some(q => low(q.name) === low(base + ' ' + n))) n++; p.name = base + ' ' + n; } // commands go by name
+  if ([...inside.values()].some(q => low(q.name) === low(p.name))) { let n = 2; const base = p.name.slice(0, 14); while ([...inside.values()].some(q => low(q.name) === low(base + ' ' + n))) n++; p.name = base + ' ' + n; }
   Object.assign(r, { name: p.name, look: p.look, seen: Date.now() }); const t = seat(p); p.in = true; inside.set(p.id, p); pack(); dirty = true;
   send(p.c, { k: 'ok', id: p.id, land: land(), at: t.at ?? null, mode: t.mode, op: !!r.op, me: t.me ?? null, weather: W.weather, rules: { keep: W.rules.keep }, edits: W.edits, props: W.props, gone: W.gone, doc: W.doc });
   who(); for (const q of inside.values()) if (q !== p && q.last) send(p.c, { k: 'at', a: [q.id, ...q.last] }); send(p.c, { k: 'locks', l: [...locks.keys()] }); send(p.c, heaven()); post(); count(); log(p.name + ' masuk'); draw();
 }
-/** what somebody had in hand is free again */ function drop(p) { let n = 0; for (const [k, id] of locks) if (id === p.id) { locks.delete(k); n++; } if (n) tellLocks(); }
+function drop(p) { let n = 0; for (const [k, id] of locks) if (id === p.id) { locks.delete(k); n++; } if (n) tellLocks(); }
 function gonePlayer(p) { inside.delete(p.id); drop(p); count(); save(); who(); post(); beds(); }
 function left(p, why) { asking.delete(p.id); if (inside.get(p.id) === p) { gonePlayer(p); if (!busy) log(p.name + (why || ' keluar')); } draw(); }
 function out(p, why) { gonePlayer(p); no(p.c, why); draw(); }
@@ -130,9 +121,7 @@ function guest(c) {
   c.on('close', () => { clearTimeout(late); left(p); }); c.on('error', () => left(p));
 }
 
-/* ---------- opening, making and putting away worlds ---------- */
 const wait = ms => new Promise(r => setTimeout(r, ms));
-/** Everybody inside is asked to come in again and lands in the other world; their bags here are saved first. */
 async function openWorld(id) {
   if (busy || id === S.current) return false; busy = true; draw(); try {
     const next = fix(disk('read', id)); if (!next) throw new Error('filenya tidak terbaca'); if (W) { for (const p of inside.values()) send(p.c, { k: 'again' }); if (inside.size) await wait(900); if (!save()) throw new Error('dunia sekarang belum bisa disimpan'); }
@@ -141,14 +130,11 @@ async function openWorld(id) {
 }
 function keepWorld(w) { const id = newId(); disk('write', id, JSON.stringify(w)); return id; }
 const backup = (why = 'manual') => { const n = disk('backup', S.current, pack(), why); sinceBackup = 0; return n; };
-/** everybody in this world plays this way now */
 function modeForAll(m) { W.mode = m; const go = [...inside.values()].filter(p => seat(p).mode !== m); for (const t of Object.values(W.players)) t.mode = m; for (const p of go) send(p.c, { k: 'again' }); save(); draw(); }
 
-/* ---------- commands, from this window or from an admin in the game ---------- */
 const MODE = { survival: 'story', story: 'story', s: 'story', 0: 'story', creative: 'creative', kreatif: 'creative', c: 'creative', 1: 'creative' }, modeName = m => (m === 'creative' ? 'creative' : 'survival'), ON = { on: true, true: true, ya: true, nyala: true, off: false, false: false, tidak: false, mati: false };
 const TIME = { dawn: 0.25, pagi: 0.25, day: 0.3, siang: 0.3, noon: 0.5, evening: 0.7, sore: 0.7, night: 0.82, malam: 0.82, midnight: 0 }, SKY = { clear: 'clear', cerah: 'clear', rain: 'rain', hujan: 'rain', storm: 'storm', badai: 'storm', fog: 'fog', kabut: 'fog', wind: 'wind', angin: 'wind' };
 const HELP = [['Pemain', [['/list', 'siapa yang ada'], ['/gamemode creative Nama', 'atau survival; Nama bisa diganti all'], ['/give Nama wood 20', 'beri barang'], ['/tp Nama NamaLain', 'atau /tp Nama x y z'], ['/heal Nama', 'penuhkan nyawa'], ['/clear Nama', 'kosongkan tas'], ['/kick Nama', 'keluarkan'], ['/ban Nama', 'blokir; /unban untuk membuka'], ['/op Nama', 'jadikan admin; /deop untuk mencabut']]], ['Dunia', [['/time day', 'noon, night, atau jam: /time 18'], ['/weather rain', 'clear, storm, fog, wind'], ['/keepinventory on', 'tas aman saat mati'], ['/difficulty hard', 'baru terasa di 7.1'], ['/worlds', 'daftar dunia'], ['/world NamaDunia', 'ganti dunia'], ['/newworld Nama', 'buat dunia baru dan buka']]], ['Server', [['/say halo', 'pengumuman'], ['/save', 'simpan sekarang'], ['/backup', 'buat cadangan']]]];
-/** the players a command means, and the rest of the line. Names may have spaces. */
 function aim(rest, by, l = [...inside.values()]) {
   const t = low(rest); if (/^(all|semua|@a)(\s|$)/.test(t)) return [l, rest.replace(/^\S+\s*/, '')]; if (by && /^(me|aku|@s)(\s|$)/.test(t)) return [[by], rest.replace(/^\S+\s*/, '')];
   const hit = l.filter(p => t === low(p.name) || t.startsWith(low(p.name) + ' ')).sort((a, b) => b.name.length - a.name.length)[0]; if (hit) return [[hit], rest.slice(hit.name.length).trim()];
@@ -181,24 +167,21 @@ function run(line, by = null) {
   }
 }
 
-/** a rule of this world, from a switch or a command */
 function rule(k, v) { W.rules[k] = v; if (k === 'keep') all({ k: 'rules', keep: v }); if (k === 'len' || k === 'still') sky(); if (k === 'sleep') beds(); save(); drawRules(); }
 
-/* ---------- the meeting place ---------- */
 function open() {
   clearTimeout(retry); peer?.destroy(); state('Menyambung...'); const P = (peer = new Peer('k7vq-' + S.code.toLowerCase(), { config: ICE, debug: 0 }));
   const again = (s, t) => { if (peer !== P) return; state(s, 'off'); clearTimeout(retry); retry = setTimeout(open, t); };
   P.on('open', () => { if (peer === P) { state('Menyala', 'on'); log('Server menyala'); } });
   P.on('connection', c => { if (c.serialization !== 'json') { c.close(); return; } if (inside.size + asking.size > 16) { c.close(); return; } guest(c); });
-  // only the meeting place was lost: whoever is inside stays inside
-  P.on('disconnected', () => { if (peer !== P || P.destroyed) return; state('Internet terputus, mencoba lagi...', 'off'); clearTimeout(retry); retry = setTimeout(() => { if (peer !== P || P.destroyed) return; if (inside.size) { try { P.reconnect(); } catch { /* next time */ } } else open(); }, 4000); });
+  P.on('disconnected', () => { if (peer !== P || P.destroyed) return; state('Internet terputus, mencoba lagi...', 'off'); clearTimeout(retry); retry = setTimeout(() => { if (peer !== P || P.destroyed) return; if (inside.size) { try { P.reconnect(); } catch { } } else open(); }, 4000); });
   P.on('error', e => { if (e.type === 'unavailable-id') again('Kode masih dipakai, mencoba lagi...', 6000); else if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type) && !inside.size) again('Tidak ada internet, mencoba lagi...', 6000); });
 }
 
 let turn = 240; function begin() {
   const l = disk('worlds'), w = S.current ? fix(disk('read', S.current)) : null; W = w;
   if (!W) { for (const q of l) { W = fix(disk('read', q.id)); if (W) { S.current = q.id; break; } } } if (!W) { W = fresh(); S.current = newId(); } fill(); save(); for (const n of notes) log(n); draw(); drawWorlds(); drawRules(); open();
-  setInterval(() => { // time passes only while somebody is there
+  setInterval(() => {
     const t = performance.now(), dt = Math.min(5, (t - lastTick) / 1000); lastTick = t; if (busy) return;
     if (inside.size) { if (!W.rules.still) { W.time += dt / (W.rules.len * 60); while (W.time >= 1) { W.time -= 1; W.day++; } } dirty = true; if (W.rules.sky && (turn -= dt) <= 0) { const r = rnd(100); W.weather = W.weather !== 'clear' ? 'clear' : r < 45 ? 'rain' : r < 60 ? 'storm' : r < 80 ? 'fog' : 'wind'; turn = W.weather === 'clear' ? 180 + rnd(240) : 70 + rnd(80); }
       if (S.auto && (sinceBackup += dt) > S.auto * 60) try { backup('otomatis'); } catch (x) { sinceBackup = 0; log('Cadangan otomatis gagal: ' + x.message, 'bad'); } }

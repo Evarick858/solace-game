@@ -1,20 +1,17 @@
-// The whole world, seen from outside: a planet of blocks with a fire on every hill, and the night all of them went out.
-// Drawn small and blown up with hard pixels, by the same recipe as the game itself (pixel.ts). Nothing here is used after the film.
 import * as THREE from 'three';
 
 type V3 = THREE.Vector3;
-/** blocks from the middle to the sea */ export const R = 84;
+export const R = 84;
 const GRID = R + 16, FIRES = 84, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), cl = (v: number, a = 0, b = 1) => (v < a ? a : v > b ? b : v), mix = (a: number, b: number, t: number) => a + (b - a) * t, ss = (a: number, b: number, v: number) => { v = cl((v - a) / (b - a)); return v * v * (3 - 2 * v); };
 const at = (lon: number, lat: number) => { const a = lon * Math.PI / 180, b = lat * Math.PI / 180; return V(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)); };
 const hash = (x: number, y: number, z: number) => { let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(z | 0, 1274126177); h = Math.imul(h ^ (h >>> 13), 1103515245); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 function noise(x: number, y: number, z: number) { const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), f = (t: number) => t * t * (3 - 2 * t), a = f(x - X), b = f(y - Y), c = f(z - Z), q = (k: number) => mix(mix(hash(X, Y, Z + k), hash(X + 1, Y, Z + k), a), mix(hash(X, Y + 1, Z + k), hash(X + 1, Y + 1, Z + k), a), b); return mix(q(0), q(1), c); }
 const fbm = (v: V3, s: number, o: number) => { let n = 0, a = 0.5, t = 0; for (let i = 0; i < o; i++) { n += a * noise(v.x * s + i * 17.3, v.y * s + 5.1, v.z * s - i * 9.7); t += a; a *= 0.5; s *= 2.05; } return n / t; };
 
-/** the middle of what the film ever sees; the far side of the world is not built */ const FACE = at(8, 8);
-/** the tallest fire, the first to go */ export const FIRST = at(-24, 20);
-/** where the last light comes down */ export const LAST = at(40, -12);
+const FACE = at(8, 8);
+export const FIRST = at(-24, 20);
+export const LAST = at(40, -12);
 
-/* ---------- a map of the sphere: six squares ---------- */
 class Ball<T extends Float32Array | Uint8Array> {
   constructor(public n: number, public d: T) {}
   cell(x: number, y: number, z: number) { const a = Math.abs(x), b = Math.abs(y), c = Math.abs(z), n = this.n; let f: number, u: number, v: number; if (a >= b && a >= c) { f = x > 0 ? 0 : 1; u = y / a; v = z / a; } else if (b >= c) { f = y > 0 ? 2 : 3; u = x / b; v = z / b; } else { f = z > 0 ? 4 : 5; u = x / c; v = y / c; } return (f * n + Math.min(n - 1, Math.floor((v * 0.5 + 0.5) * n))) * n + Math.min(n - 1, Math.floor((u * 0.5 + 0.5) * n)); }
@@ -56,10 +53,7 @@ export class Planet {
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.post); this.quad.frustumCulled = false; this.qs.add(this.quad);
   }
 
-  /* =============================== the land =============================== */
-  /** Builds everything in slices, so that the page stays alive. */
   async build(rest: () => Promise<void>) {
-    // how high the ground is, in every direction
     const H = this.high = new Ball(168, new Float32Array(6 * 168 * 168)); { const todo: [V3, number][] = []; H.each((d, i) => todo.push([d.clone(), i])); for (let k = 0; k < todo.length; k++) { const [d, i] = todo[k]; H.d[i] = this.ground(d); if (k % 9000 === 8999) await rest(); } }
     this.light(); this.spread(); await rest();
     await this.land(rest); this.cloud(); this.fire(); await rest(); this.dark(); this.veil(); this.ready = true;
@@ -68,49 +62,39 @@ export class Planet {
     const c = fbm(d, 1.9, 4) + 0.10 * ss(0.5, 0.95, d.dot(FIRST)) + 0.13 * ss(0.86, 0.985, d.dot(LAST)) - 0.475; if (c < 0) return R - 0.2; const m = fbm(d, 4.3, 3), ridge = 1 - Math.abs(m * 2 - 1);
     let h = 1 + c * 10.5 + Math.pow(ss(0.87, 0.995, ridge), 1.3) * 11 * ss(0.05, 0.14, c); const a = Math.acos(cl(d.dot(FIRST), -1, 1)) * R, b = Math.acos(cl(d.dot(LAST), -1, 1)) * R; h = mix(h, 8, ss(13, 5, a)); h = mix(h, 3, ss(13, 6, b)); return R + Math.round(h);
   }
-  private biome(d: V3): number { // 0 meadow 1 forest 2 blossom 3 desert 4 snow 5 stone
+  private biome(d: V3): number {
     const la = Math.abs(d.y + (fbm(d, 3.1, 2) - 0.5) * 0.35), n = fbm(d.clone().addScalar(3.7), 2.9, 2), h = this.high.get(d.x, d.y, d.z) - R; if (h > 9) return h > 13 ? 4 : 5; if (la > 0.78) return 4; if (d.dot(LAST) > 0.985) return 0; if (n > 0.60 && la < 0.4) return 3; if (n < 0.37) return 2; return fbm(d, 5.3, 2) > 0.52 ? 1 : 0;
   }
-  /** One fire to a hill, none of them too close to the next. */
   private light() {
     const F = this.fires, ok = (d: V3, gap: number) => F.every(f => f.d.dot(d) < Math.cos(gap)); F.push({ d: FIRST.clone(), r: 25, h: 0, big: 2.3, t: 0, from: -1 }); let seed = 1;
     for (const gap of [0.215, 0.18, 0.15]) for (let k = 0; k < 900 && F.length < FIRES; k++) { const d = V(hash(seed++, 1, 1) * 2 - 1, hash(seed++, 2, 1) * 2 - 1, hash(seed++, 3, 1) * 2 - 1); if (d.length() > 1) continue; d.normalize(); if (d.dot(FACE) < -0.22 || d.dot(LAST) > 0.975 || d.dot(FIRST) > 0.955 || !ok(d, gap)) continue; const h = this.high.get(d.x, d.y, d.z); if (h < R + 1.5) continue; F.push({ d: d.clone(), r: 9 + hash(seed, 4, 4) * 3.5, h: 0, big: 1 + hash(seed, 5, 5) * 0.4, t: 99, from: -1 }); }
     for (const f of F) f.h = this.high.get(f.d.x, f.d.y, f.d.z);
   }
 
-  /* =============================== how the Dark travels =============================== */
   private cubes: Cube[] = [];
-  /** From fire to fire, always to the nearest that still burns. It sets out slowly and hurries more and more. */
   private spread() {
     const F = this.fires, n = F.length, far = new Array(n).fill(1e9), done = new Array(n).fill(false); far[0] = 0; const gap = (a: V3, b: V3) => Math.acos(cl(a.dot(b), -1, 1));
     for (let k = 0; k < n; k++) { let b = -1; for (let i = 0; i < n; i++) if (!done[i] && (b < 0 || far[i] < far[b])) b = i; done[b] = true; for (let i = 0; i < n; i++) if (!done[i]) { const q = gap(F[b].d, F[i].d), c = far[b] + q * (1 + q * 1.6) * (0.85 + hash(i, b, 7) * 0.4); if (c < far[i]) { far[i] = c; F[i].from = b; } } }
     const most = Math.max(...far), time = (d: number) => 1.1 + 9.7 * Math.pow(cl(d / most, 0, 1.4), 0.78); F.forEach((f, i) => { f.t = i ? time(far[i]) : 0; });
     const run: { p: V3; t: number }[] = [], side = V(), q = V();
-    /** one arm along the ground, from a to b */ const arm = (a: V3, b: V3, t0: number, t1: number, thick: number, lift: number, id: number, strands: number) => {
+    const arm = (a: V3, b: V3, t0: number, t1: number, thick: number, lift: number, id: number, strands: number) => {
       const len = gap(a, b) * R, m = Math.max(4, Math.ceil(len / (0.5 + thick * 0.16))); side.crossVectors(a, b).normalize(); for (let s = 0; s < strands; s++) for (let i = 0; i <= m; i++) {
         const u = i / m, w = Math.sin(u * Math.PI), bend = (noise(u * 3.1 + id * 7.7, s * 1.3, 1) - 0.5) * 0.2 * w + (s - (strands - 1) / 2) * 0.012 * (0.4 + w) + Math.sin(u * 11 + s * 2.1 + id) * 0.010 * w; q.copy(a).lerp(b, u).addScaledVector(side, bend).normalize(); const t = mix(t0, t1, u), h = this.high.get(q.x, q.y, q.z) + 0.2 + lift * w * (0.5 + 0.7 * hash(id, s, 3)) + Math.sin(u * 9 + s * 2 + id) * 0.4 * w;
         if (!s) run.push({ p: q.clone(), t }); this.cubes.push({ p: q.clone().multiplyScalar(h), n: q.clone(), s: thick * (1 - 0.42 * u) * (s ? 0.72 : 1) * (0.85 + 0.3 * hash(i, s, id)), t, k: hash(i, id, s) }); } };
     F.forEach((f, i) => { if (i) { const p = F[f.from]; arm(p.d, f.d, p.t + 0.12, f.t, 1.55 + 0.8 * (1 - f.t / 11), 2.5 + 4 * hash(i, 1, 9), i, 2); } });
-    // feelers that lead nowhere, and a ring of them that comes up to the last light and stops
     for (let k = 0; k < 120; k++) { const o = run[Math.floor(hash(k, 11, 2) * run.length)], e = V(hash(k, 1, 5) - 0.5, hash(k, 2, 5) - 0.5, hash(k, 3, 5) - 0.5).addScaledVector(o.p, 0).normalize(); e.addScaledVector(o.p, -e.dot(o.p)).normalize(); const len = 0.08 + hash(k, 4, 5) * 0.15, b = o.p.clone().addScaledVector(e, len).normalize(); if (b.dot(LAST) > 0.994) continue; arm(o.p, b, o.t + 0.1, o.t + 0.5 + len * 6, 1.0, 2 + hash(k, 6, 6) * 5, 200 + k, 1); }
     for (let k = 0; k < 22; k++) { const a = k / 22 * 6.283 + hash(k, 8, 8) * 0.2, e = V().crossVectors(LAST, V(0, 1, 0)).normalize(), f = V().crossVectors(e, LAST), o = (r: number, da = 0) => LAST.clone().addScaledVector(e, Math.cos(a + da) * r).addScaledVector(f, Math.sin(a + da) * r).normalize(); arm(o(0.24, 0.6), o(0.088 + hash(k, 9, 9) * 0.018), 9.6 + hash(k, 7, 7) * 0.8, 11.6 + hash(k, 5, 7) * 0.5, 1.25, 1.6 + hash(k, 3, 7) * 2.5, 400 + k, 2); }
-    // what stands up out of the first tower: arms as tall as mountains
     const top = F[0].d.clone().multiplyScalar(this.high.get(FIRST.x, FIRST.y, FIRST.z) + 2), e = V().crossVectors(FIRST, V(0, 1, 0)).normalize(), f = V().crossVectors(e, FIRST); for (let k = 0; k < 15; k++) { const a = k / 15 * 6.283 + hash(k, 1, 31) * 0.4, out = 13 + hash(k, 2, 31) * 20, up = 15 + hash(k, 3, 31) * 24, dir = e.clone().multiplyScalar(Math.cos(a)).addScaledVector(f, Math.sin(a)), cross = V().crossVectors(dir, FIRST), m = 78; for (let i = 0; i <= m; i++) { const u = i / m, c = u * u, p = top.clone().addScaledVector(FIRST, Math.sin(u * 2.35) * up - c * 3).addScaledVector(dir, out * (c * 0.9 + u * 0.25)).addScaledVector(cross, Math.sin(u * 5 + k) * 5.5 * u); this.cubes.push({ p, n: FIRST.clone(), s: 3 * Math.pow(1 - u, 0.85) + 0.4, t: 0.35 + u * (2.2 + hash(k, 4, 31) * 1.6), k: hash(i, k, 32) }); } }
-    // when the ground itself goes dark
     const W = this.when = new Ball(64, new Float32Array(6 * 64 * 64)), box = new Map<number, { p: V3; t: number }[]>(), S = 7, key = (x: number, y: number, z: number) => (Math.floor((x + 1) * S) * 64 + Math.floor((y + 1) * S)) * 64 + Math.floor((z + 1) * S); for (const o of run) { const k = key(o.p.x, o.p.y, o.p.z); (box.get(k) ?? box.set(k, []).get(k)!).push(o); } run.push({ p: FIRST, t: 0.3 }); box.set(key(FIRST.x, FIRST.y, FIRST.z), [...(box.get(key(FIRST.x, FIRST.y, FIRST.z)) ?? []), { p: FIRST, t: 0.3 }]);
     W.each((d, i) => { let b = 13.2; for (let x = -2; x <= 2; x++) for (let y = -2; y <= 2; y++) for (let z = -2; z <= 2; z++) for (const o of box.get(key(d.x + x / S, d.y + y / S, d.z + z / S)) ?? []) { const c = o.t + d.distanceTo(o.p) * 17; if (c < b) b = c; } const a = Math.acos(cl(d.dot(LAST), -1, 1)); W.d[i] = Math.min(b, 12.4) + 90 * ss(0.088, 0.066, a); });
   }
 
-  /* =============================== things to look at =============================== */
   private geo = { p: [] as number[], n: [] as number[], c: [] as number[], up: [] as number[], f: [] as number[], w: [] as number[], g: [] as number[], i: [] as number[] };
   private tint = new THREE.Color();
-  /** one flat square; glow: 0 plain, 1 water, 2 + n: a window that belongs to fire n */
   private face(a: V3, b: V3, c: V3, d: V3, n: V3, col: THREE.Color, near: [number, number, number, number, number], glow = 0) {
     const G = this.geo, i = G.p.length / 3; if ((b.x - a.x) * 0 + ((b.y - a.y) * (c.z - a.z) - (b.z - a.z) * (c.y - a.y)) * n.x + ((b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z)) * n.y + ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) * n.z < 0) [b, d] = [d, b]; for (const v of [a, b, c, d]) { G.p.push(v.x, v.y, v.z); G.n.push(n.x, n.y, n.z); G.c.push(col.r, col.g, col.b); G.up.push(near[4]); G.f.push(near[0], near[2]); G.w.push(near[1], near[3]); G.g.push(glow); } G.i.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }
-  /** the two fires that reach this place, how strongly, and when it goes dark */
   private around(d: V3, h: number): [number, number, number, number, number] { let a = 0, x = 0, b = 0, y = 0; this.fires.forEach((f, i) => { const c = f.d.dot(d); if (c < 0.945) return; const q = Math.acos(Math.min(1, c)) * R, k = Math.hypot(q, (h - f.h - 3) * 0.5) / f.r; if (k >= 1) return; const v = (1 - k) * (1 - k) * f.big; if (v > x) { b = a; y = x; a = i; x = v; } else if (v > y) { b = i; y = v; } }); return [a, x, b, y, this.when.get(d.x, d.y, d.z)]; }
-  /** a box standing on the ground: d = which way is up */
   private stand(d: V3, h: number, turn: number, x: number, y: number, z: number, w: number, t: number, l: number, col: THREE.Color | THREE.Color[], glow = 0, near = this.around(d, h)) {
     const e = V().crossVectors(Math.abs(d.y) > 0.9 ? V(1, 0, 0) : V(0, 1, 0), d).normalize().applyAxisAngle(d, turn), f = V().crossVectors(e, d).negate(), o = d.clone().multiplyScalar(h), P = (a: number, b: number, c: number) => o.clone().addScaledVector(e, a).addScaledVector(d, b).addScaledVector(f, c), X = x + w, Y = y + t, Z = z + l, k = Array.isArray(col) ? col : [col, col], q = k[1], s = k[0];
     this.face(P(x, Y, z), P(x, Y, Z), P(X, Y, Z), P(X, Y, z), d, q, near, glow); this.face(P(X, y, Z), P(X, y, z), P(X, Y, z), P(X, Y, Z), e, s, near, glow); this.face(P(x, y, z), P(x, y, Z), P(x, Y, Z), P(x, Y, z), e.clone().negate(), s, near, glow); this.face(P(x, y, Z), P(X, y, Z), P(X, Y, Z), P(x, Y, Z), f, s, near, glow); this.face(P(X, y, z), P(x, y, z), P(x, Y, z), P(X, Y, z), f.clone().negate(), s, near, glow);
@@ -123,13 +107,12 @@ export class Planet {
       for (let q = 0; q < 6; q++) { const [i, j, k] = D[q]; if (solid(x + i, y + j, z + k)) continue; d.set(a / r, b / r, c / r); near ??= this.around(d, r); const up = N[q].dot(d), bi = biomes.get(a, b, c), v = hash(x, y, z), deep = h - r; if (up < -0.9) continue;
         const col = wet ? sea[v < 0.34 ? 0 : v < 0.67 ? 1 : 2] : h - R < 1.6 && bi !== 4 ? sand : deep > 1.25 && up < 0.62 ? soil[bi] : top[bi][v < 0.55 ? 0 : v < 0.9 ? 1 : 2], m = V(x, y, z), P = (e: number, f: number, g: number) => V(m.x + e, m.y + f, m.z + g); this.tint.copy(col).multiplyScalar((0.93 + 0.14 * hash(z, x, y)) * (up > 0.5 ? 1 : 0.8));
         const s = i > 0 ? [P(1, 0, 1), P(1, 0, 0), P(1, 1, 0), P(1, 1, 1)] : i < 0 ? [P(0, 0, 0), P(0, 0, 1), P(0, 1, 1), P(0, 1, 0)] : j > 0 ? [P(0, 1, 1), P(1, 1, 1), P(1, 1, 0), P(0, 1, 0)] : j < 0 ? [P(0, 0, 0), P(1, 0, 0), P(1, 0, 1), P(0, 0, 1)] : k > 0 ? [P(0, 0, 1), P(1, 0, 1), P(1, 1, 1), P(0, 1, 1)] : [P(1, 0, 0), P(0, 0, 0), P(0, 1, 0), P(1, 1, 0)]; this.face(s[0], s[1], s[2], s[3], N[q], this.tint, near, wet ? 1 : 0); n++; } } } if (x % 6 === 0) await rest(); }
-    // trees, houses, towers
     const leaf = [['#5d9a45', '#74b052'], ['#3c7a41', '#4f9350'], ['#d77c9f', '#f0a5bd'], ['#7f9a4d', '#94ad5a'], ['#56836f', '#e9f1fa'], ['#56836f', '#7aa08a']].map(l => l.map(C)), bark = C('#6a4730'), wall = [C('#c7b08a'), C('#a5513c')], wall2 = [C('#b9a98f'), C('#4f6c8c')], stone = [C('#8b8fa5'), C('#a9adc0')], dim = C('#5c6079'), win = C('#ffc46a');
     for (let k = 0; k < 11000; k++) { d.set(hash(k, 1, 50) * 2 - 1, hash(k, 2, 50) * 2 - 1, hash(k, 3, 50) * 2 - 1); if (d.length() > 1) continue; d.normalize(); if (d.dot(FACE) < -0.28 || d.dot(LAST) > 0.9975) continue; const h = H.get(d.x, d.y, d.z), b = biomes.get(d.x, d.y, d.z); if (h < R + 1.6 || b === 5 || h > R + 11) continue; if (hash(k, 4, 50) > [0.3, 1, 0.75, 0.1, 0.45, 0][b] || this.fires.some(f => f.d.dot(d) > (f.big > 2 ? 0.9975 : 0.9991))) continue; const s = 0.75 + hash(k, 5, 50) * 0.7, t = hash(k, 6, 50) * 6.28, near = this.around(d, h), g = d.clone(); this.stand(g, h - 0.6, t, -0.14 * s, 0, -0.14 * s, 0.28 * s, 1.5 * s, 0.28 * s, bark, 0, near); if (b === 1 || b === 4) { this.stand(g, h - 0.6, t, -0.62 * s, 1.1 * s, -0.62 * s, 1.24 * s, 0.75 * s, 1.24 * s, leaf[b], 0, near); this.stand(g, h - 0.6, t, -0.4 * s, 1.85 * s, -0.4 * s, 0.8 * s, 0.9 * s, 0.8 * s, leaf[b], 0, near); } else this.stand(g, h - 0.6, t, -0.68 * s, 1.2 * s, -0.68 * s, 1.36 * s, 1.15 * s, 1.36 * s, leaf[b], 0, near); if (k % 600 === 0) await rest(); }
     this.fires.forEach((f, i) => {
       const near = this.around(f.d, f.h + 2), b = f.big > 2; near[1] = near[3] = 0.25; const s = b ? 1.7 : 0.85, tall = b ? 10.5 : 2.9, t = hash(i, 1, 60) * 1.5; this.stand(f.d, f.h - 1, t, -1.5 * s, 0, -1.5 * s, 3 * s, 1.3, 3 * s, [dim, stone[0]], 0, near); this.stand(f.d, f.h, t, -0.85 * s, 0, -0.85 * s, 1.7 * s, tall * 0.55, 1.7 * s, stone, 0, near); this.stand(f.d, f.h, t, -0.65 * s, tall * 0.55, -0.65 * s, 1.3 * s, tall * 0.45, 1.3 * s, stone, 0, near); this.stand(f.d, f.h, t, -1.05 * s, tall, -1.05 * s, 2.1 * s, 0.45, 2.1 * s, [stone[0], stone[1]], 0, near); for (const [x, z] of [[-1, -1], [0.72, -1], [-1, 0.72], [0.72, 0.72]]) this.stand(f.d, f.h, t, x * s, tall + 0.45, z * s, 0.28 * s, 0.7 * s, 0.28 * s, dim, 0, near);
       for (let k = 0; k < (b ? 9 : 2 + Math.floor(hash(i, 2, 60) * 4)); k++) { const a = hash(i, k, 61) * 6.28, r = (b ? 0.075 : 0.045) + hash(i, k, 62) * 0.045, e = V().crossVectors(f.d, V(0.3, 1, 0.2)).normalize().applyAxisAngle(f.d, a), g = f.d.clone().addScaledVector(e, r).normalize(), h = H.get(g.x, g.y, g.z); if (h < R + 1.4 || h > f.h + 3) continue; const q = this.around(g, h), w = 0.85 + hash(i, k, 63) * 0.5, c = hash(i, k, 64) > 0.5 ? wall : wall2; this.stand(g, h - 0.3, a, -w / 2, 0, -w / 2, w, 1.05, w, c[0], 0, q); this.stand(g, h - 0.3, a, -w * 0.62, 1.05, -w * 0.62, w * 1.24, 0.3, w * 1.24, c[1], 0, q); this.stand(g, h - 0.3, a, -w * 0.36, 1.35, -w * 0.62, w * 0.72, 0.3, w * 1.24, c[1], 0, q); for (const z of [-w / 2 - 0.02, w / 2 - 0.06]) this.stand(g, h - 0.3, a, -0.16, 0.38, z, 0.32, 0.36, 0.08, win, 2 + i, q); } });
-    const G = this.geo, g = new THREE.BufferGeometry(), free = function (this: THREE.BufferAttribute) { (this as unknown as { array: unknown }).array = null; } /* once on the card, it need not stay here as well */, A = (k: string, l: number[], s: number) => g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(l), s).onUpload(free)); A('position', G.p, 3); g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(G.n, v => Math.round(v * 127)), 3, true).onUpload(free)); A('color', G.c, 3); A('aT', G.up, 1); A('aF', G.f, 2); A('aW', G.w, 2); A('aG', G.g, 1); g.setIndex(new THREE.BufferAttribute(new Uint32Array(G.i), 1)); g.boundingSphere = new THREE.Sphere(V(), R * 1.3); this.geo = { p: [], n: [], c: [], up: [], f: [], w: [], g: [], i: [] };
+    const G = this.geo, g = new THREE.BufferGeometry(), free = function (this: THREE.BufferAttribute) { (this as unknown as { array: unknown }).array = null; } , A = (k: string, l: number[], s: number) => g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(l), s).onUpload(free)); A('position', G.p, 3); g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(G.n, v => Math.round(v * 127)), 3, true).onUpload(free)); A('color', G.c, 3); A('aT', G.up, 1); A('aF', G.f, 2); A('aW', G.w, 2); A('aG', G.g, 1); g.setIndex(new THREE.BufferAttribute(new Uint32Array(G.i), 1)); g.boundingSphere = new THREE.Sphere(V(), R * 1.3); this.geo = { p: [], n: [], c: [], up: [], f: [], w: [], g: [], i: [] };
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: `attribute vec3 color;attribute float aT,aG;attribute vec2 aF,aW;uniform float uOn[${FIRES}];varying vec3 vC,vP,vN;varying float vT,vL,vG,vO;void main(){vC=color;vP=position;vN=normal;vT=aT;vG=aG;vL=aW.x*uOn[int(aF.x+.5)]+aW.y*uOn[int(aF.y+.5)];vO=aG>1.5?uOn[int(aG-1.5)]:0.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader: `uniform float uT,uTime,uSparkA,uLastA;uniform vec3 uMoon,uSpark,uLast;varying vec3 vC,vP,vN;varying float vT,vL,vG,vO;${NOISE}
         void main(){vec3 n=normalize(vN),o=normalize(vP),e=normalize(cameraPosition-vP);vec3 b=floor(vP*3.+n*.1);float gr=h31(mod(b,91.)),day=max(0.,dot(n,uMoon)),side=smoothstep(-.35,.6,dot(o,uMoon));
@@ -153,7 +136,6 @@ export class Planet {
     F.forEach((f, i) => { const b = f.big > 2, s = b ? 2.5 : 1.0, h = f.h + (b ? 10.9 : 3.3); Q.setFromUnitVectors(V(0, 1, 0), f.d); for (let k = 0; k < 4; k++) { const w = [1.25, 0.95, 0.62, 0.34][k] * s, l = [0.9, 1.5, 2.1, 2.9][k] * s; M.compose(f.d.clone().multiplyScalar(h), Q, V(w, l, w)); m.setMatrixAt(i * 4 + k, M); I[(i * 4 + k) * 2] = i; I[(i * 4 + k) * 2 + 1] = k; } }); box.setAttribute('aI', new THREE.InstancedBufferAttribute(I, 2)); m.frustumCulled = false; this.scene.add(m);
     this.sparks = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 4.6, 6.5) }), 40); this.sparks.frustumCulled = false; this.scene.add(this.sparks);
   }
-  /** arms and smoke: one heap of cubes that grow where the Dark has just arrived */
   private dark() {
     const L = this.cubes, smoke = L.filter(c => c.k < 0.34), n = L.length, N = n + smoke.length * 2, g = new THREE.InstancedBufferGeometry(), b = new THREE.BoxGeometry(1, 1, 1); g.index = b.index; g.setAttribute('position', b.getAttribute('position')); g.setAttribute('normal', b.getAttribute('normal')); const P = new Float32Array(N * 3), U = new Float32Array(N * 3), D = new Float32Array(N * 4); let i = 0; const put = (c: Cube, kind: number, s: number, k: number) => { P.set([c.p.x, c.p.y, c.p.z], i * 3); U.set([c.n.x, c.n.y, c.n.z], i * 3); D.set([s, c.t, kind, k], i * 4); i++; }; for (const c of L) put(c, 0, c.s, c.k * 7.3 % 1); for (const c of smoke) { put(c, 1, c.s * 1.5 + 0.9, c.k * 2.9); put(c, 1, c.s * 1.1 + 0.6, (c.k * 91.7) % 1); } this.cubes = [];
     g.setAttribute('iP', new THREE.InstancedBufferAttribute(P, 3)); g.setAttribute('iU', new THREE.InstancedBufferAttribute(U, 3)); g.setAttribute('iD', new THREE.InstancedBufferAttribute(D, 4)); g.instanceCount = N; g.boundingSphere = new THREE.Sphere(V(), R * 2);
@@ -167,7 +149,6 @@ export class Planet {
           vec3 c=mix(vec3(.0015,.0012,.003),vec3(.0065,.005,.012),t)+vec3(.034,.038,.085)*l*l;c*=.7+.7*vS;if(vK>.5)c=c*1.6+vec3(.007,.006,.014);float rim=pow(1.-max(0.,dot(n,e)),3.5);float away=smoothstep(45.,135.,distance(cameraPosition,vP)),soft=pow(1.-max(0.,dot(n,e)),2.3);c+=vec3(.020,.019,.050)*rim*(.2+side)*(1.-away)+(vK<.5?vec3(.062,.055,.135):vec3(.022,.020,.050))*soft*(.3+side)*away;
           float q=max(0.,1.-distance(vP,uLast)/12.);c+=vec3(.05,.19,.30)*q*q*uLastA*max(0.,dot(n,normalize(uLast-vP))+.25);gl_FragColor=vec4(c,1.);}` })); m.frustumCulled = false; this.scene.add(m);
   }
-  /** low smoke that lies over everything the Dark has reached: three shells of it, one above the other */
   private veil() {
     for (const [k, h] of [[0, 1.6], [1, 4.2], [2, 10]]) { const g = new THREE.SphereGeometry(R + h, 170, 100), p = g.getAttribute('position'), t = new Float32Array(p.count); for (let i = 0; i < p.count; i++) t[i] = this.when.get(p.getX(i), p.getY(i), p.getZ(i)) + 0.35 + k * 0.45; g.setAttribute('aT', new THREE.BufferAttribute(t, 1));
       const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: 'attribute float aT;varying vec3 vP;varying float vT;void main(){vP=position;vT=aT;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `uniform float uT,uTime,uLastA;uniform vec3 uMoon,uLast;varying vec3 vP;varying float vT;${NOISE}
@@ -175,21 +156,18 @@ export class Planet {
           float s=smoothstep(-.35,.7,dot(normalize(vP),uMoon));vec3 c=mix(vec3(.002,.0016,.004),vec3(.034,.033,.070),smoothstep(.48,.78,n))*(.4+s);gl_FragColor=vec4(c,1.);}` })); m.frustumCulled = false; this.scene.add(m); }
   }
 
-  /* =============================== the film =============================== */
   size(w: number, h: number) {
     if (this.rt && this.rt.width === w && this.rt.height === h) return; this.rt?.dispose(); this.blurs.forEach(b => b.dispose()); const depth = new THREE.DepthTexture(w, h, THREE.UnsignedIntType), near = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, type: THREE.HalfFloatType } as const; this.rt = new THREE.WebGLRenderTarget(w, h, { ...near, depthTexture: depth }); this.blurs = [2, 2, 5, 5].map(k => new THREE.WebGLRenderTarget(Math.ceil(w / k), Math.ceil(h / k), { type: THREE.HalfFloatType, depthBuffer: false })); this.u.uRes.value.set(w, h); const u = this.post.uniforms; u.tC.value = this.rt.texture; u.tD.value = depth; u.tB.value = this.blurs[1].texture; u.tB2.value = this.blurs[3].texture;
   }
-  /** t = seconds into the film. born = when the first fire goes out. */
   draw(gl: THREE.WebGLRenderer, t: number, born: number, cam: { pos: V3; look: V3; up: V3; fov: number }, cover: number, fade: number, clock = t) {
     const s = t - born, U = this.u, low = gl.getSize(new THREE.Vector2()); this.size(low.x, low.y); U.uT.value = s; U.uTime.value = clock; U.uDead.value = ss(2, 11.5, s);
     this.fires.forEach((f, i) => { const q = s - f.t; U.uOn.value[i] = q < 0 ? 1 - (i ? 0.35 * ss(-0.5, 0, q) * (Math.sin(t * 31 + i) * 0.5 + 0.5) : 0.75 * ss(-0.9, -0.1, q) * (Math.sin(t * 16) > 0.1 ? 1 : 0.3)) : Math.max(0, 1 - q / (i ? 0.45 : 0.16)) * (Math.sin(t * 43 + i * 2) > -0.2 ? 1 : 0.35); });
-    // the one thing that gets away: a spark out of the first tower, over the edge of the night
     const u = cl((s - 0.25) / 3.3), a = FIRST, b = LAST, om = Math.acos(a.dot(b)), P = (v: number) => a.clone().multiplyScalar(Math.sin((1 - v) * om) / Math.sin(om)).addScaledVector(b, Math.sin(v * om) / Math.sin(om)).multiplyScalar(mix(this.fires[0].h + 13, R + 4.6, v) + Math.sin(v * Math.PI) * 24), e = u < 1 ? u * u * (3 - 2 * u) : 1, M = new THREE.Matrix4(), q = new THREE.Quaternion(), here = P(e); U.uSpark.value.copy(here); U.uSparkA.value = s > 0.25 && u < 1 ? 1 : 0; const land = ss(0.96, 1, u), calm = 0.9 + 0.1 * Math.sin(t * 2.6); U.uLastA.value = land * calm * mix(0.55, 1, ss(9, 12, s)); U.uLast.value.copy(LAST).multiplyScalar(R + 4.4 + Math.sin(t * 1.7) * 0.18);
     for (let i = 0; i < 40; i++) { const v = cl(e - i * 0.0085 * (1 - land)), sz = s < 0.25 ? 0 : i === 0 ? 0.62 : u >= 1 ? 0 : 0.42 * (1 - i / 40) * (hash(i, 1, 90) > 0.2 ? 1 : 0.4), p = i === 0 && u >= 1 ? U.uLast.value : P(v); if (i && u < 1) p.add(V(hash(i, 2, 90) - 0.5, hash(i, 3, 90) - 0.5, hash(i, 4, 90) - 0.5).multiplyScalar(0.05 * i)); q.setFromAxisAngle(V(0.3, 0.9, 0.2).normalize(), t * 1.5 + i); M.compose(p, q, V(sz, sz, sz)); this.sparks.setMatrixAt(i, M); } this.sparks.instanceMatrix.needsUpdate = true;
     if (this.clouds) this.clouds.rotation.y = t * 0.012;
     const c = this.camera; c.fov = cam.fov; c.aspect = low.x / low.y; c.updateProjectionMatrix(); c.position.copy(cam.pos); c.up.copy(cam.up); c.lookAt(cam.look); c.updateMatrixWorld(); const pu = this.post.uniforms, tan = Math.tan(cam.fov * Math.PI / 360); pu.uCam.value.copy(cam.pos); c.matrixWorld.extractBasis(pu.uRt.value, pu.uUp.value, pu.uFw.value); pu.uFw.value.negate(); pu.uTan.value.set(tan * c.aspect, tan); pu.uCover.value = cover; pu.uFade.value = fade;
     const was = gl.shadowMap.autoUpdate, back = gl.getClearColor(new THREE.Color()), alpha = gl.getClearAlpha(); gl.shadowMap.autoUpdate = false; gl.setClearColor('#000', 1); gl.setRenderTarget(this.rt!); gl.clear(); gl.render(this.scene, c); const bu = this.blur.uniforms; this.quad.material = this.blur; let from = this.rt!.texture; this.blurs.forEach((b, i) => { bu.t.value = from; bu.uPick.value = i ? 0 : 1; const k = i > 1 ? 1.6 : 1; bu.uD.value.set(i % 2 ? 0 : k / b.width, i % 2 ? k / b.height : 0); gl.setRenderTarget(b); gl.render(this.qs, this.qc); from = b.texture; }); this.quad.material = this.post; gl.setRenderTarget(null); gl.render(this.qs, this.qc); gl.setClearColor(back, alpha); gl.shadowMap.autoUpdate = was;
   }
-  /** how high the ground is there, from the middle of the world */ floor(d: V3) { return this.high.get(d.x, d.y, d.z); }
+  floor(d: V3) { return this.high.get(d.x, d.y, d.z); }
   dispose() { for (const s of [this.scene, this.smoke, this.qs]) s.traverse(o => { const m = o as THREE.Mesh; (o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).dispose(); m.geometry?.dispose(); (m.material as THREE.Material | undefined)?.dispose?.(); }); this.rt?.dispose(); this.blurs.forEach(b => b.dispose()); this.post.dispose(); this.blur.dispose(); }
 }

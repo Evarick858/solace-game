@@ -1,10 +1,8 @@
-// Test page for sound, ambience, wildlife and beacon light. ?audio skips the picture.
 import { Sound } from '../src/sound';
 import type { Sfx } from '../src/api';
 
 const state = { night: 0, dark: 0, biome: 'meadow' as any, danger: 0, boss: false, underground: 0, rain: 0, title: false };
 const SR = 32000;
-/** loudness facts of a rendered buffer */
 function facts(b: AudioBuffer) {
   let peak = 0, sum = 0, n = 0, bad = 0, end = 0, jump = 0, prev = 0; const win: number[] = [];
   for (let c = 0; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); let ws = 0; prev = 0; for (let i = 0; i < d.length; i++) { const v = d[i], a = Math.abs(v); if (!Number.isFinite(v)) bad++; if (a > peak) peak = a; if (a > 0.003) end = Math.max(end, i); jump = Math.max(jump, Math.abs(v - prev)); prev = v; sum += v * v; n++; if (!c) { ws += v * v; if (i % 1600 === 1599) { win.push(Math.sqrt(ws / 1600)); ws = 0; } } } }

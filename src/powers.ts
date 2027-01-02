@@ -1,4 +1,3 @@
-// What Lumi can do when she has gathered enough light. Flare is hers from the first beacon on; the other three are stars in the sky.
 import * as THREE from 'three';
 import type { Enemies } from './enemies';
 import type { HeroCombat } from './weapons';
@@ -14,7 +13,7 @@ const c = (h: string) => new THREE.Color(h), GOLD = c('#ffce5c'), PALE = c('#fff
 interface Bolt { x: number; y: number; z: number; t: number; dmg: number }
 
 export class Powers {
-  /** 0..1 */ light = 0.5; /** places that stay bright for a while: game.ts turns them into lamps */ glows: { x: number; y: number; z: number; r: number; t: number }[] = [];
+  light = 0.5; glows: { x: number; y: number; z: number; r: number; t: number }[] = [];
   private add: Cloud; private halo: Cloud; private beam: { x: number; y: number; z: number; yaw: number; t: number; len: number; hit: boolean; dmg: number } | null = null; private bolts: Bolt[] = []; private ring: { x: number; y: number; z: number; t: number; tick: number; dmg: number } | null = null; private flare: { t: number; x: number; y: number; z: number; dmg: number; done: boolean } | null = null; private t = 0; private told = false; private own = false;
   constructor(private g: Game, private E: Enemies, private combat: HeroCombat, private stars: Stars) {
     this.add = new Cloud(g.scene, 'add', 260); this.halo = new Cloud(g.scene, 'halo', 60);
@@ -37,7 +36,6 @@ export class Powers {
     return true;
   }
   private boom(x: number, y: number, z: number, r: number, dmg: number, kb: number, stun: number) { return this.blow({ x, y, z, dirX: 0, dirZ: 1, reach: r, arc: -1, dmg, kb, stun, shot: true }); }
-  /** hits by the powers themselves do not fill the meter again */
   private blow(h: object) { this.own = true; try { return this.E.strike(h as never); } finally { this.own = false; } }
 
   update(dt: number) {
@@ -45,7 +43,7 @@ export class Powers {
     if (g.save.lit.length) this.fill(dt * (g.dark(h.pos.x, h.pos.z) < 0.3 ? 0.006 : 0.003));
     for (const q of this.glows) q.t -= dt; if (this.glows.some(q => q.t <= 0)) this.glows = this.glows.filter(q => q.t > 0);
     const f = this.flare;
-    if (f) { // she climbs, holds her breath, and is briefly the sun
+    if (f) {
       f.t += dt; const up = Math.min(1, f.t / 0.28); L.set(h.pos.x, h.visY + 1.6 + up * 0.9, h.pos.z); if (!f.done) { const k = 1 - up; for (let i = 0; i < 8; i++) { const a = i * 0.785 + this.t * 9; this.add.add(L.x + Math.cos(a) * k * 2.4, L.y + k, L.z + Math.sin(a) * k * 2.4, 0.12, 0.12, 0.12, PALE, 1.4); } }
       if (up >= 1 && !f.done) { f.done = true; const x = h.pos.x, y = h.pos.y, z = h.pos.z; this.boom(x, y, z, 6.2, f.dmg, 15, 1.4); for (const s of this.E.fx.shots) if (!s.good && s.kind !== 'blade') s.life = 0; fx.ring(x, y + 0.2, z, 0.4, 8.5, 2.2, 0.55, ['#ffffff', '#ffe9a8', '#ffb04a']); fx.ring(x, y + 1, z, 0.2, 6, 1.4, 0.4, ['#ffffff', '#c4f2ff', '#5cb4ee']); g.bits.sparkle(x, y + 1, z, ['#ffffff', '#ffce5c', '#8fe3ff'], 46, 9); g.shake(0.45); g.hitStop(0.06); g.flash(0.55); this.glows.push({ x, y: y + 1, z, r: 13, t: 9 }); }
       if (f.done) { const u = (f.t - 0.28) / 0.5, k = Math.max(0, 1 - u); this.halo.add(f.x, f.y + 1, f.z, 13 * (0.5 + u), 7, 13 * (0.5 + u), GOLD, k * 0.7); for (let i = 0; i < 12; i++) { const a = i * 0.5236 + 0.2; this.add.add(f.x + Math.sin(a) * (1 + u * 4), f.y + 0.6, f.z + Math.cos(a) * (1 + u * 4), 0.16 * k + 0.02, 0.16, 3.2 * k, i % 2 ? PALE : GOLD, k * 1.3, a); } if (u >= 1) this.flare = null; }

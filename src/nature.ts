@@ -1,12 +1,10 @@
-// The living air: wind, rain, water, insects, birds and far animals of each land, hour, season and weather.
-// Beds are long loops cut from field recordings, two different lengths of each side by side. Singers are single animals: one chooses a place, sings its few songs with its own pauses, and falls silent.
 import type { Pack } from './pack'; import type { SoundState } from './sound'; import type { Biome } from './world'; import type { SeasonId } from './seasons';
 const clamp = (v: number, a = 0, b = 1) => v < a ? a : v > b ? b : v, rnd = (a: number, b: number) => a + Math.random() * (b - a), db = (v: number) => 10 ** (v / 20);
 interface Bed { gain: GainNode; lp: BiquadFilterNode; src: AudioBufferSourceNode | null; want: number; hz: number; rate: number; idle: number; busy: boolean; pan: StereoPannerNode }
 type Air = { night: number; day: number; edge: number; warm: number; wet: number; gale: number };
 interface Kind {
-  clip: string; /** how common in each land */ in: Partial<Record<Biome, number>>; /** new singers per minute when everything suits */ per: number; /** seconds from song to song */ pace: [number, number]; /** how many songs */ songs: [number, number];
-  vol: number; /** 0 near .. 1 edge of hearing */ far: [number, number]; when: (a: Air) => number; year?: Partial<Record<SeasonId, number>>; /** semitones */ pitch?: number; vary?: number; /** several throats: every call from another place */ pack?: boolean; /** hushed by rain and fear */ shy?: boolean;
+  clip: string; in: Partial<Record<Biome, number>>; per: number; pace: [number, number]; songs: [number, number];
+  vol: number; far: [number, number]; when: (a: Air) => number; year?: Partial<Record<SeasonId, number>>; pitch?: number; vary?: number; pack?: boolean; shy?: boolean;
 }
 interface Singer { k: Kind; pan: number; far: number; rate: number; left: number; next: number }
 const DAY = (a: Air) => a.day * (1 + a.edge * 1.6), NIGHT = (a: Air) => a.night, SONG: Partial<Record<SeasonId, number>> = { spring: 1.5, summer: 0.8, autumn: 0.28, winter: 0.03, starveil: 0.1 };
@@ -39,26 +37,23 @@ const KINDS: Kind[] = [
   { clip: 'ice/call', in: { crystal: 1, glowwood: 0.5, snow: 0.12 }, per: 2.4, pace: [6, 15], songs: [1, 2], vol: 0.34, far: [0.3, 0.9], when: () => 1, vary: 2.5, pack: true }
 ];
 const NOW = (over: Partial<Kind>): Kind => ({ clip: '', in: {}, per: 0, pace: [1, 1], songs: [1, 1], vol: 0.3, far: [0, 0.5], when: () => 1, ...over }), DRIP = NOW({ clip: 'drip', vol: 0.36, vary: 4 }), ROLL = NOW({ clip: 'thunder/far', vol: 0.55, far: [0.3, 0.8], vary: 2 });
-/** how much wind a land has on a quiet day, and how much of its top is left */
 const WIND: Record<Biome, [number, number]> = { meadow: [0.42, 4200], forest: [0.5, 3000], desert: [0.7, 7000], snow: [0.5, 900], blossom: [0.38, 3600], jungle: [0.2, 1600], marsh: [0.34, 2600], savanna: [0.55, 5200], glowwood: [0.2, 800], crystal: [0.62, 8000], ash: [0.4, 1500], grave: [0.44, 900] };
 const CRICKETS: Partial<Record<Biome, number>> = { meadow: 1, forest: 0.7, blossom: 0.9, savanna: 1.1, jungle: 1.2, marsh: 0.5 }, LEAVES = new Set<Biome>(['forest', 'jungle', 'glowwood', 'blossom']);
 const WARM: Record<SeasonId, number> = { spring: 0.65, summer: 1, autumn: 0.45, winter: 0, starveil: 0.25 }, MOSTBEDS = 7, MOSTSONGS = 4;
 
 export class Nature {
-  private beds = new Map<string, Bed>(); private singers: Singer[] = []; /** when a kind of singer may come again */ private rest = new Map<string, number>(); private tick = 0; private ending: number[] = []; /** steps and wings are unpacked ahead: the first one must not be missing */ private feet = false;
-  /** 0 when the Dark has silenced everything, 1 when the land is well */ private life = 1; /** voices back since the last healing; 4 = all */ private back = 4; private fear = 0; private soaked = 0; private out_ = 1; private breeze = 0.5; private breezeTo = 0.5; private breezeT = 0;
+  private beds = new Map<string, Bed>(); private singers: Singer[] = []; private rest = new Map<string, number>(); private tick = 0; private ending: number[] = []; private feet = false;
+  private life = 1; private back = 4; private fear = 0; private soaked = 0; private out_ = 1; private breeze = 0.5; private breezeTo = 0.5; private breezeT = 0;
   constructor(private c: BaseAudioContext, private out: AudioNode, private wet: AudioNode, private pack: Pack, private now: () => number) {}
 
   update(dt: number, s: SoundState) {
     if ((this.tick += dt) < 0.2 || !this.pack.ready) return; const d = Math.min(1, this.tick); this.tick = 0; if (!this.feet) { this.feet = true; this.pack.want('step_grass', 'step_stone', 'step_sand', 'step_snow', 'step_wood', 'splash', 'wings', 'alarm'); } const t = this.now(), W = s.weather ?? 'clear', gale = s.gale ?? 0, b = s.biome, yr = s.season ?? 'spring', quiet = s.title ? 0.6 : s.dream ? 0 : 1;
-    // the Dark takes a land in a breath; it comes back over a quarter of a minute, one voice after the other
     const well = clamp(1.25 - s.dark * 2); this.life += clamp(well - this.life, -d * 0.7, d / 15); if (this.life < 0.2) this.back = 0; this.fear = s.danger > 0.3 ? 7 : Math.max(0, this.fear - d); this.soaked = Math.max(s.rain, this.soaked - d / 70); this.out_ += clamp(1 - s.underground - this.out_, -d * 1.5, d * 1.5);
     const open = clamp(this.out_), in_ = 1 - open, rain = clamp(s.rain), L = this.life, heat = W === 'heat' ? 1.35 : 1, warm = Math.min(1.3, WARM[yr] * heat) * (b === 'snow' || b === 'crystal' ? 0 : b === 'jungle' || b === 'savanna' ? Math.max(1, heat) : 1);
     const a: Air = { night: s.night, day: 1 - clamp(s.night * 1.4), edge: clamp(1 - Math.abs(s.night - 0.38) * 3.2), warm: b === 'jungle' || b === 'savanna' ? Math.max(0.6, warm) : warm, wet: rain, gale }, hush = (1 - rain * 0.95) * (1 - gale * 0.7) * (this.fear > 0 ? 0 : 1);
 
-    // ---- beds: [level, top in Hz, speed]
     const want: Record<string, [number, number, number?]> = {}, put = (n: string, v: number, hz = 20000, rate = 1) => { if (v > 0.015) want[n] = [v, hz, rate]; };
-    if ((this.breezeT -= d) < 0) { this.breezeT = rnd(3, 9); this.breezeTo = Math.random() ** 1.5; } this.breeze += (this.breezeTo - this.breeze) * Math.min(1, d * 0.35); // wind comes and goes
+    if ((this.breezeT -= d) < 0) { this.breezeT = rnd(3, 9); this.breezeTo = Math.random() ** 1.5; } this.breeze += (this.breezeTo - this.breeze) * Math.min(1, d * 0.35);
     const rough = W === 'storm' || W === 'blizzard' || W === 'sandstorm' || W === 'wind' ? Math.max(0.45, gale) : gale * 0.8, blow = 0.17 + this.breeze * 0.55, [base, top] = WIND[b], inside = (hz: number) => hz * (0.12 ** in_), q = (1 - in_ * 0.72) * quiet;
     const calm = base * blow * (1 - rough * 0.8) * (W === 'fog' ? 0.45 : W === 'snowfall' ? 0.6 : 1) * q, thin = b === 'crystal' ? 1.3 : b === 'desert' ? 1.1 : 1; put('wind_a', calm * (s.dark > 0.5 ? 0.5 : 1), inside(top), thin); put('wind_b', calm * 0.85 * (s.dark > 0.5 ? 0.4 : 1), inside(top * 0.85), thin * 0.97);
     if (rough > 0.15) { const cold = W === 'blizzard', k = rough * (W === 'storm' || cold || W === 'sandstorm' ? 1.5 : 1.1) * (0.7 + this.breeze * 0.6) * q; put('gust_a', k, inside(cold ? 9000 : 6000), cold ? 1.25 : 1); put('gust_b', k * 0.9, inside(cold ? 7000 : 5000), cold ? 1.12 : 1); }
@@ -72,31 +67,27 @@ export class Nature {
     const deep = Math.max(s.dark * 0.4 * open, in_ * 0.34) * (s.dream ? 0.3 : quiet); put('low_a', deep, 600); put('low_b', deep * 0.9, 600);
     this.blend(want, d, t);
 
-    // ---- singers
     this.ending = this.ending.filter(e => e > t); if (s.title || !s.dream) this.sing(d, t, b, yr, a, L * L * open * quiet, hush);
-    // ---- drops, and thunder behind the hills
     const drops = in_ > 0.5 ? 0.42 : b === 'glowwood' ? 0.16 : LEAVES.has(b) && rain < 0.25 ? this.soaked * 0.9 : 0; if (drops && quiet && Math.random() < drops * d) { const far = rnd(0.05, 0.7), pan = rnd(-0.9, 0.9); this.call(DRIP, pan, far, 1, 1, in_ > 0.5 ? 1 : 0.5); if (Math.random() < 0.25) this.call(DRIP, pan, far, 1.05, 0.5, 0.5, rnd(0.13, 0.4)); }
     if (W === 'storm' && quiet && Math.random() < d / 19) this.call(ROLL, rnd(-0.8, 0.8), rnd(0.3, 0.8) + in_ * 0.2, 1, 1 - in_ * 0.5);
   }
 
-  /** who starts to sing now, and whose next song is due */
   private sing(d: number, t: number, b: Biome, yr: SeasonId, a: Air, well: number, hush: number) {
     if (this.singers.length < MOSTSONGS && well > 0.02) for (const k of KINDS) {
       const r = (k.in[b] ?? 0) * (k.year?.[yr] ?? 1) * k.when(a) * well * (k.shy ? hush : hush > 0 ? 0.4 + hush * 0.6 : 0.2) * k.per / 60; if (!r || t < (this.rest.get(k.clip) ?? 0) || Math.random() > r * d * 1.6) continue;
       this.singers.push({ k, pan: rnd(-1, 1), far: rnd(...k.far), rate: 2 ** (((k.pitch ?? 0) + rnd(-1, 1) * (k.vary ?? 0.7)) / 12), left: Math.round(rnd(...k.songs)), next: t + rnd(0, 1.5) }); if (this.singers.length >= MOSTSONGS) break;
     }
-    if (this.back < 4 && hush > 0.5 && well > (0.36 + this.back * 0.17) ** 2) { // healed: the first voice answers after some seconds, then the next
+    if (this.back < 4 && hush > 0.5 && well > (0.36 + this.back * 0.17) ** 2) {
       this.back++; const fit = KINDS.map(k => (k.in[b] ?? 0) * (k.year?.[yr] ?? 1) * k.when(a) * k.per), sum = fit.reduce((x, y) => x + y, 0); let n = Math.random() * sum; const k = sum > 0.15 ? KINDS[fit.findIndex(f => (n -= f) < 0)] : undefined;
       if (k) this.singers.push({ k, pan: rnd(-0.9, 0.9), far: k.far[0] + (k.far[1] - k.far[0]) * clamp(0.8 - this.back * 0.2), rate: 2 ** (rnd(-1, 1) * (k.vary ?? 0.7) / 12), left: Math.max(2, Math.round(rnd(...k.songs))), next: t });
     }
     for (let i = this.singers.length - 1; i >= 0; i--) {
-      const s = this.singers[i], k = s.k; if (well < 0.15 || (k.shy && hush < 0.12)) { this.singers.splice(i, 1); continue; } if (t < s.next) continue; // frightened, or the land fell dark
+      const s = this.singers[i], k = s.k; if (well < 0.15 || (k.shy && hush < 0.12)) { this.singers.splice(i, 1); continue; } if (t < s.next) continue;
       if (!this.call(k, k.pack ? rnd(-1, 1) : s.pan, k.pack ? clamp(s.far + rnd(-0.12, 0.12)) : s.far, s.rate * rnd(0.992, 1.008), 0.6 + 0.4 * well)) { s.next = t + 0.3; continue; }
       if (--s.left <= 0) { this.singers.splice(i, 1); if (k.clip.startsWith('bird/')) this.rest.set(k.clip, t + rnd(20, 50)); } else s.next = t + rnd(...k.pace) * (Math.random() < 0.15 ? 2.2 : 1);
     }
   }
 
-  /** one animal, one drop: a place in the width, a distance that takes the top and hands the rest to the valley. false when it is not unpacked yet */
   private call(k: Kind, pan: number, far: number, rate: number, vol = 1, room = 1, at = 0): boolean {
     if (this.ending.length >= 6) return true; const b = this.pack.next(k.clip), c = this.c; if (!b) return !this.pack.has(k.clip);
     const t = this.now() + 0.005 + at, x = c.createBufferSource(), g = c.createGain(), lp = c.createBiquadFilter(), p = c.createStereoPanner(), w = c.createGain(); x.buffer = b; x.playbackRate.value = rate * 2 ** (rnd(-1, 1) * (k === DRIP || k === ROLL ? k.vary! : 0) / 12);
@@ -104,7 +95,6 @@ export class Nature {
     x.connect(lp).connect(g).connect(p).connect(this.out); p.connect(w).connect(this.wet); x.start(t); this.ending.push(t + b.duration / x.playbackRate.value); x.onended = () => { g.disconnect(); lp.disconnect(); p.disconnect(); w.disconnect(); }; return true;
   }
 
-  /** move every bed towards its level; the quietest wait when there are too many */
   private blend(want: Record<string, [number, number, number?]>, d: number, t: number) {
     const on = Object.keys(want).sort((x, y) => want[y][0] - want[x][0]).slice(0, MOSTBEDS);
     for (const n of on) {
@@ -116,6 +106,6 @@ export class Nature {
       k.idle = 0; if (!k.src) { k.hz = hz; continue; }
       if (Math.abs(v - k.want) > 0.012 * (1 + v)) { const up = v > k.want; k.gain.gain.setTargetAtTime(v, t, k.want < 0 ? 1.2 : up ? 1.1 : 0.7); k.want = v; } if (Math.abs(hz - k.hz) > k.hz * 0.04) { k.hz = hz; k.lp.frequency.setTargetAtTime(Math.min(20000, hz), t, 0.5); } if (rate && Math.abs(rate - k.rate) > 0.01) { k.rate = rate; k.src.playbackRate.setTargetAtTime(rate, t, 1.5); }
     }
-    for (const [n, k] of this.beds) if (!on.includes(n)) { if (k.want !== 0) { k.want = 0; k.gain.gain.setTargetAtTime(0, t, 0.8); } if ((k.idle += d) > 6) { try { k.src?.stop(); } catch { /* never began */ } k.src?.disconnect(); k.lp.disconnect(); k.gain.disconnect(); k.pan.disconnect(); this.beds.delete(n); } } // and its memory goes with it
+    for (const [n, k] of this.beds) if (!on.includes(n)) { if (k.want !== 0) { k.want = 0; k.gain.gain.setTargetAtTime(0, t, 0.8); } if ((k.idle += d) > 6) { try { k.src?.stop(); } catch { } k.src?.disconnect(); k.lp.disconnect(); k.gain.disconnect(); k.pan.disconnect(); this.beds.delete(n); } }
   }
 }

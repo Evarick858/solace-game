@@ -1,4 +1,3 @@
-// Plays a little script through the real engine, faster than life, and hands back the samples. Driven by listen.mjs.
 import { Sound, type SoundState } from '../src/sound'; import type { Sfx } from '../src/api';
 interface Step { t: number; state?: Partial<SoundState>; sfx?: [string, number?, number?, number?]; every?: number; until?: number }
 const CALM: SoundState = { night: 0, dark: 0, biome: 'meadow', danger: 0, boss: false, underground: 0, rain: 0, title: false, dream: false, siege: false, season: 'spring', weather: 'clear', gale: 0 }, W = (ms: number) => new Promise(r => setTimeout(r, ms));

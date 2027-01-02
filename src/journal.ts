@@ -1,4 +1,3 @@
-// What the hero remembers: creatures met, fish caught, deeds done. Counts live in g.save.log.
 import { CROP_IDS } from './crops';
 import { SLOTS4, pieceId, pieceOf } from './armor';
 import * as THREE from 'three';
@@ -40,28 +39,23 @@ export class Journal {
   private shots = new Map<string, HTMLCanvasElement>(); private wait = 2;
   constructor(private g: Game, private E: Enemies, private wishes: Wishes) {}
   count: Count = k => this.g.save.log[k] ?? 0;
-  /** Now and then: has a deed just been done? */
   update(dt: number) {
     if ((this.wait -= dt) > 0 || this.g.ui.open || this.g.dreaming || this.g.creative) return; this.wait = 1.5; const g = this.g, f = g.save.flags;
     for (const d of DEEDS) if (!f['deed:' + d.id] && d.at(this.count, g) >= d.goal) { f['deed:' + d.id] = 1; g.sfx('quest', 0.8); g.ui.deed(d.name, d.icon, d.pay); g.give(d.pay[0], d.pay[1], true); { const a = pieceOf(d.pay[0]); if (a) for (const s of SLOTS4) if (s !== a.slot) g.give(pieceId(a.set, s), 1, true); } g.xp(30); this.wait = 4.5; break; }
   }
-  /** The hero's own face, for cards and the bag. */
   face(look: Look | null): HTMLCanvasElement {
     const key = 'face' + JSON.stringify(look ?? 0); if (!this.shots.has(key)) { const u = new Hero(fixLook(look), false); u.animate(0.001, 0); u.root.position.set(0, 0, 0); u.body.rotation.y = 0.45; this.snap(key, u.root, () => u.dispose(), [0, 1.12, 0, 0.52]); }
     const c = this.shots.get(key)!, q = document.createElement('canvas'); q.width = q.height = c.width; q.className = 'pxi shot'; q.style.cssText = 'width:72px;height:72px;image-rendering:pixelated'; q.getContext('2d')!.drawImage(c, 0, 0); return q;
   }
   private worn = '';
-  /** Head to toe, in the armour worn right now, for the bag. */
   dressed(): HTMLCanvasElement {
     const g = this.g, key = 'dressed' + JSON.stringify([g.save.look, g.save.inv.worn, !!g.save.inv.bare]); if (key !== this.worn) { this.shots.delete(this.worn); this.worn = key; const u = new Hero(fixLook(g.save.look), false); u.setArmor(g.save.inv.worn, g.save.inv.bare); u.animate(0.001, 0); u.root.position.set(0, 0, 0); u.body.rotation.y = 0.5; this.snap(key, u.root, () => u.dispose(), [0, 0.86, 0, 1.12], 80); }
     const c = this.shots.get(key)!, q = document.createElement('canvas'); q.width = q.height = c.width; q.className = 'pxi shot full'; q.getContext('2d')!.drawImage(c, 0, 0); return q;
   }
-  /** A real picture: the model itself, drawn very small by the game's own renderer. */
   picture(id: string, boss: boolean): HTMLCanvasElement {
     const cv = this.shots.get(id); if (cv) return cv; const u = boss ? makeBoss(id as BossId, this.E, 0, 0, 0) : new Foe(id as EnemyId, 'meadow'); u.mat.u.uFade.value = 1; u.root.visible = true; u.root.position.set(0, 0, 0); u.root.rotation.set(0, 0.55, 0);
     return this.snap(id, u.root, () => { if (boss) (u as { cleanup?: () => void }).cleanup?.(); else u.mat.dispose(); });
   }
-  /** an animal, from its own model */
   animal(id: string): HTMLCanvasElement { const cv = this.shots.get('a:' + id); if (cv) return cv; const m = new THREE.Mesh(faunaPicture(id as never), actorMat), r = new THREE.Group(); r.add(m); r.rotation.y = 0.75; return this.snap('a:' + id, r, () => {}); }
   private snap(id: string, root: THREE.Object3D, done: () => void, crop?: number[], N = 48): HTMLCanvasElement {
     let cv: HTMLCanvasElement; const r = this.g.view.renderer; cv = document.createElement('canvas'); cv.width = cv.height = N; cv.className = 'pxi shot';

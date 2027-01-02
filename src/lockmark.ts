@@ -1,4 +1,3 @@
-// Shows who the next blow is meant for: four pale corners round the nearest foe, and Lumi's own light, with an arrow over it, round one that is locked.
 import * as THREE from 'three';
 import { boxGeo, itemMat, type Box, type Unit } from './actors';
 import type { World } from './world';

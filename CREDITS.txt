@@ -1,0 +1,19 @@
+Solace by Evarick
+
+Instruments
+  VCSL, Versilian Community Sample Library (CC0)
+  VSCO 2 Community Edition, Versilian Studios (CC0)
+  FluidR3 GM SoundFont, (c) Frank Wen (MIT)
+  Sonic Pi samples (CC0)
+
+Nature and animals
+  US National Park Service (public domain)
+
+Sound effects, opengameart.org (CC0)
+  rubberduck, artisticdude, TinyWorlds, Ylmir
+
+Fonts
+  Pirata One, Barlow Condensed (SIL Open Font License)
+
+Libraries
+  three.js (MIT), PeerJS (MIT)

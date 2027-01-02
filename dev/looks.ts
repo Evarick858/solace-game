@@ -1,4 +1,3 @@
-// Contact sheets of people, and the character editor on its own. Console: dev.sheet([look...], cols, yaw), dev.folk('cast' | 'folk'), dev.edit()
 import * as THREE from 'three';
 import { Hero } from '../src/actors';
 import { DEFAULT_LOOK } from '../src/figure';
@@ -17,7 +16,6 @@ function run(secs: number) { for (let i = 0; i < secs * 30; i++) { t += 1 / 30; 
 const dev = {
   scene, view, looks, DEFAULT_LOOK, run, get heroes() { return heroes; },
   zoom(z: number) { view.zoom = z; view.resize(); },
-  /** yaw = facing relative to the camera (0 = towards it) */
   sheet(list: Partial<Look>[], cols = 6, yaw: number | number[] = 0.35, each?: (h: Hero, i: number) => void, gap = 1.35) { clear(); list.forEach((l, i) => { const h = new Hero({ ...DEFAULT_LOOK, ...l }, false), [x, z] = spot(i, list.length, cols, gap); h.pos.set(x, 0, z); h.yaw = view.yawTo + (Array.isArray(yaw) ? yaw[i % yaw.length] : yaw); h.body.rotation.y = h.yaw; heroes.push(h); scene.add(h.root); each?.(h, i); }); run(0.4); },
   folk(kind: 'cast' | 'folk' | 'poses', from = 0, cols = 6, yaw = 0.35) { clear(); const P = ['idle', 'walk', 'talk', 'wave', 'sit', 'hammer', 'stir', 'read', 'fish', 'sweep', 'sleep', 'stand'], list = kind === 'folk' ? Array.from({ length: 18 }, (_, i) => folkLook(from + i)) : kind === 'cast' ? CAST.map(p => p.look) : P.map((_, i) => CAST[i % 9].look); list.forEach((l, i) => { const f = new Folk(l), [x, z] = spot(i, list.length, cols, 1.35); f.root.position.set(x, 0, z); f.root.rotation.y = view.yawTo + yaw; if (kind === 'poses') Object.assign(f, { m: { pose: P[i], speed: P[i] === 'walk' ? 1.6 : 0, phase: 1.2, wave: P[i] === 'wave' ? 9 : 0 } }); folk.push(f); scene.add(f.root); }); run(1.5); },
   async edit(look: Look = DEFAULT_LOOK) { const r = await looks.openEditor(look); (window as unknown as { result: unknown }).result = r; return r; },

@@ -1,17 +1,15 @@
-// What is left behind after a fall: a body that keeps everything for twenty minutes of play, and opens like a chest.
 import { Hero } from './actors';
 import type { Game, ItemId, Look, SaveState, Stack, Worn } from './api';
 import { fixLook } from './looks';
 
-export interface Grave { k: string; x: number; y: number; z: number; /** seconds of play left */ left: number; worn: Worn; /** 7.0, with others: whose body it is */ who?: string; look?: Look }
+export interface Grave { k: string; x: number; y: number; z: number; left: number; worn: Worn; who?: string; look?: Look }
 export const KEEP_SECONDS = 20 * 60; const STAYS = new Set<ItemId>(['whistle'] as ItemId[]);
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export class Remains {
   private shown = new Map<string, Hero>(); private look = 0;
   constructor(private g: Game) {}
-  /** playing with others: this player's name */ me = '';
+  me = '';
   private get list(): Grave[] { return ((this.g.save as SaveState).graves ??= []); }
-  /** Everything carried and worn goes into the body. False if there was nothing. */
   leave(x: number, y: number, z: number): boolean {
     const inv = this.g.save.inv, box: (Stack | null)[] = [];
     inv.slots.forEach((s, i) => { if (s && !STAYS.has(s.id)) { box.push(s); inv.slots[i] = null; } }); const worn = { ...inv.worn };

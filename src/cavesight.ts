@@ -1,20 +1,17 @@
-// What can be seen underground. Only rooms that are joined to where the hero stands, and near, are shown; rock hides the rest. Where you have been stays faintly visible.
 import * as THREE from 'three';
 import { H, type World } from './world';
 
 const N = 128, FAR = 46, HALF = 63, CELLS = 60000, UP = 8, DOWN = 8, W = FAR * 2 + 1, T = UP + DOWN + 1;
 export class CaveSight {
-  /** one byte per column of the 128 x 128 around the hero, by world position modulo 128 */ readonly tex: THREE.DataTexture; private out = new Uint8Array(N * N * 4); /** lowest and highest air joined to the hero, per column, now and as remembered */ private lo = new Uint8Array(N * N); private hi = new Uint8Array(N * N); private stamp = new Int32Array(N * N); private beat = 0; private mlo = new Uint8Array(N * N); private mhi = new Uint8Array(N * N);
-  /** the open ground of each column, for hiding caves under it when a cut lays them open */ private gx = new Int32Array(N * N).fill(1e9); private gz = new Int32Array(N * N).fill(1e9); private land = new Uint8Array(N * N); private low = new Uint8Array(N * N); private row = 0; private was = 0; private ready = false;
+  readonly tex: THREE.DataTexture; private out = new Uint8Array(N * N * 4); private lo = new Uint8Array(N * N); private hi = new Uint8Array(N * N); private stamp = new Int32Array(N * N); private beat = 0; private mlo = new Uint8Array(N * N); private mhi = new Uint8Array(N * N);
+  private gx = new Int32Array(N * N).fill(1e9); private gz = new Int32Array(N * N).fill(1e9); private land = new Uint8Array(N * N); private low = new Uint8Array(N * N); private row = 0; private was = 0; private ready = false;
   private now = new Float32Array(N * N); private aim = new Float32Array(N * N); private been = new Uint8Array(N * N); private kx = new Int32Array(N * N).fill(1e9); private kz = new Int32Array(N * N).fill(1e9);
-  private mark = new Uint16Array(W * W * T); private run = 0; private list = new Int32Array(W * W * T); private dist = new Uint8Array(W * W * T); private job: { x: number; y: number; z: number; under: boolean; n: number; q: number } | null = null; private pst = new Int32Array(N * N); private plo = new Uint8Array(N * N); private phi = new Uint8Array(N * N); private pv = new Float32Array(N * N); private wait = 0; /** 0..1 how much of it applies */ on = 0; /** the last place under the open sky */ exit: { x: number; z: number } | null = null;
+  private mark = new Uint16Array(W * W * T); private run = 0; private list = new Int32Array(W * W * T); private dist = new Uint8Array(W * W * T); private job: { x: number; y: number; z: number; under: boolean; n: number; q: number } | null = null; private pst = new Int32Array(N * N); private plo = new Uint8Array(N * N); private phi = new Uint8Array(N * N); private pv = new Float32Array(N * N); private wait = 0; on = 0; exit: { x: number; z: number } | null = null;
   constructor(private w: World) { this.tex = new THREE.DataTexture(this.out, N, N, THREE.RGBAFormat); this.tex.wrapS = this.tex.wrapT = THREE.RepeatWrapping; this.tex.magFilter = this.tex.minFilter = THREE.NearestFilter; this.tex.needsUpdate = true; }
   private cell(x: number, z: number) { const i = (z & 127) * N + (x & 127); if (this.kx[i] !== x || this.kz[i] !== z) { this.kx[i] = x; this.kz[i] = z; this.now[i] = this.aim[i] = this.been[i] = 0; } return i; }
-  /** 0 hidden, about 0.3 remembered, 1 in plain sight. Always 1 above ground. */
   at(x: number, z: number): number { if (this.on < 0.5) return 1; const X = Math.floor(x), Z = Math.floor(z), i = (Z & 127) * N + (X & 127); return this.kx[i] === X && this.kz[i] === Z ? this.now[i] : 0; }
   knows(x: number, z: number): number { const i = (z & 127) * N + (x & 127); return this.kx[i] === x && this.kz[i] === z ? Math.max(this.now[i], this.been[i] ? 0.3 : 0) : 0; }
 
-  /** under = in a cave; cut = something above ground is cut open (a roof, the rim of a pit). Returns 0 nothing to hide by height, 1 yes. */
   update(p: THREE.Vector3, under: boolean, k: number, dt: number, cut: boolean): number {
     this.on = k; if (!under && !cut && k < 0.02) { this.was = 0; return 0; } const mode = under ? 2 : 1; if (mode !== this.was) { this.was = mode; this.wait = 0; this.ready = false; this.job = null; }
     if ((under || cut) && ((this.wait -= dt) <= 0 || this.job)) { if (this.job && this.job.under !== under) this.job = null; if (!this.job) { this.wait = 0.18; this.start(Math.floor(p.x), Math.floor(p.y + 0.3), Math.floor(p.z), under); } this.flood(this.was === mode && this.ready ? 6000 : 1e9); } if (!under && cut) this.ground(Math.floor(p.x), Math.floor(p.z));
@@ -24,7 +21,6 @@ export class CaveSight {
       o[i * 4 + 1] = a; o[i * 4 + 2] = b; o[i * 4 + 3] = 255;
     } this.tex.needsUpdate = true; return under || cut ? 1 : 0;
   }
-  /** a few rows at a time: how deep each column is open from above */
   private ground(hx: number, hz: number) {
     for (let n = 0; n < 5; n++) { const j = (this.row = (this.row + 1) % 127) - HALF; for (let i = -HALF; i <= HALF; i++) {
       const x = hx + i, z = hz + j, c = (z & 127) * N + (x & 127); if (this.gx[c] !== x || this.gz[c] !== z) { this.gx[c] = x; this.gz[c] = z; this.land[c] = Math.max(0, this.w.landHeight(x, z)); }
@@ -32,7 +28,6 @@ export class CaveSight {
     } }
   }
   private seen = new Int32Array(23 * 23 * 12); private tick = 0; private q = new Int32Array(23 * 23 * 12); private qd = new Uint8Array(23 * 23 * 12);
-  /** How many columns of open sky can be walked to from here within a few steps, up to `most`. A ledge, a tree house or a cave mouth has many, a real cave none. */
   sky(p: THREE.Vector3, steps: number, most: number): number {
     const w = this.w, hx = Math.floor(p.x), hy = Math.floor(p.y + 0.3), hz = Math.floor(p.z), run = ++this.tick, S = 23, M = 11; let n = 0, found = 0; const cols = new Set<number>();
     const add = (i: number, h: number, j: number, d: number) => { if (i < 0 || j < 0 || h < 0 || i >= S || j >= S || h >= 12) return; const c = (h * S + j) * S + i; if (this.seen[c] === run) return; this.seen[c] = run; if (n && w.get(hx + i - M, hy + h - 5, hz + j - M)) return; this.q[n] = c; this.qd[n++] = d; };
@@ -50,7 +45,6 @@ export class CaveSight {
     const J = this.job!, i = x - J.x + FAR, j = z - J.z + FAR, h = y - J.y + DOWN; if (i < 0 || j < 0 || h < 0 || i >= W || j >= W || h >= T || d > 120 || J.n >= CELLS) return; const c = (h * W + j) * W + i; if (this.mark[c] === this.run) return; this.mark[c] = this.run;
     if (this.w.get(x, y, z) && (x !== J.x || z !== J.z)) return; this.list[J.n] = c; this.dist[J.n++] = d;
   }
-  /** Works through `most` more cells of air; when none are left, the result replaces the last one. */
   private flood(most: number) {
     const J = this.job; if (!J) return; const beat = this.beatNext, far = J.under ? FAR : 17;
     for (let k = 0; k < most && J.q < J.n; k++, J.q++) {

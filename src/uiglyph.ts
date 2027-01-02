@@ -1,8 +1,6 @@
-// Small pixel glyphs that only the interface needs. Same rules as icons.ts: 16x16, painted by code, outlined by itself.
 import { icon, iconBitmap } from './icons';
 
 const INK = '#0b1216', C = '#fbf0d9', D = '#cdb285', G = '#ffcf70', O = '#e0913a', K = '#c79a4b', B = '#8fe3ff', b = '#3f86c4', S = '#dfe6ee', s = '#8b98a5', M = '#8fbf6a', m = '#527f43', R = '#ef6f5e', r = '#a93c3c', W = '#ffffff';
-/** "x y w h colour" boxes, painted in order. */
 const box = (...q: [number, number, number, number, string][]) => q;
 const run = (pts: string, c: string) => pts.split(' ').map(p => { const [x, y] = p.split(',').map(Number); return [x, y, 1, 1, c] as [number, number, number, number, string]; });
 const cube = (x: number, y: number, a: string, e: string) => box([x, y, 5, 5, a], [x, y + 4, 5, 1, e], [x + 4, y, 1, 5, e]);
@@ -48,7 +46,6 @@ export function glyphBitmap(id: string): HTMLCanvasElement {
   for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) if (!on(i, j) && (on(i - 1, j) || on(i + 1, j) || on(i, j - 1) || on(i, j + 1))) add.push([i, j]);
   x.fillStyle = INK; for (const [i, j] of add) x.fillRect(i, j, 1, 1); cache.set(id, cv); return cv;
 }
-/** Any icon: the interface's own glyphs first, then the game's. */
 export function pic(id: string, scale = 2): HTMLCanvasElement {
   if (!GLYPH[id]) return icon(id, scale);
   const src = glyphBitmap(id), cv = document.createElement('canvas'); cv.width = cv.height = 16; cv.className = 'pxi'; cv.style.width = cv.style.height = 16 * scale + 'px'; cv.getContext('2d')!.drawImage(src, 0, 0); cv.setAttribute('aria-hidden', 'true'); return cv;

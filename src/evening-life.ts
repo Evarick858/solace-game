@@ -1,4 +1,3 @@
-// What still moves in Yesterday: the light over the beacons, a swing nobody sits on, kettles, moths, and the letters people left. The land itself is in evening.ts.
 import * as THREE from 'three';
 import type { Game, Line, Structure } from './api';
 import { itemMat, part, type Box } from './actors';
@@ -9,8 +8,6 @@ import type { EveSpot } from './evening';
 const TAU = Math.PI * 2, NEAR = 45, FAR = 450, BEAMS = 32, col = (h: string) => new THREE.Color(h);
 const GOLD = col('#ffc24d'), PALE = col('#fff0c4'), ORANGE = col('#ff8a3a'), ROSE = col('#ff6a3a'), STEAM = col('#f2ece2'), SMOKE = col('#c9c2cc'), MOTH = [col('#e9dcc0'), col('#c9b08a'), col('#f4efe2')], FLY = [col('#ffd76a'), col('#ffb84a'), col('#ffeaa0')];
 
-/* ---------- letters ---------- */
-/** at: the scenes it belongs to. Nobody here knows what is coming. */
 interface Letter { who: string; text: string[]; at?: string[] }
 const LETTERS: Letter[] = [
   { who: 'A letter from the mayor', text: ['Brother, I sounded the horn at supper so that you would look up. Did you look up? I have bought one good candle and put it in the cupboard, for emergencies.', 'The cook asked what emergencies. I said, well, exactly. Come down on Sunday. There is pie. Osric.'] },
@@ -35,20 +32,18 @@ const LETTERS: Letter[] = [
   { who: 'A note by the door', text: ['I am only going down the road to see what everybody is looking at. Soup is on the stove. Leave the lamp in the window on for me.', 'I will be late. Only a little.'] },
 ];
 
-/** When the lights go out. Later lines wait until it is close. */
 const WORRY = [
   'That one blinked. ...Beacons do not blink. Do they?', 'There goes another. Maybe somebody is changing the wood. People change the wood.', 'I counted them when we got here. I am counting again. I do not like the new number.',
   'It is only the far ones. Far is good. I am a great friend of far.', 'They are not burning down. Look. They just stop.', 'That was three in a row. Tell me that was not in a row.', 'It is quiet over there now. Not sleeping quiet. The other one.',
   'I would like to go home. I know we only just sat down.', 'Stay close. Closer. I am only brave up to about here.', 'It is coming straight up the road, like somebody who knows the address.', 'That was the last hill before ours. Hold on to me. Please.',
 ];
 
-/* ---------- the things themselves. Each faces +z at turn 0 ---------- */
 const W1 = '#a5784e', W2 = '#8a6040', W3 = '#c59a68', DARK = '#5d4032', IRON = '#4a4656', CREAM = '#fff6e0', ROPE = '#d9c9a8';
 const ball = (x: number, y: number, z: number, r: number, c: string, c2: string): Box[] => [[x - r, y - r * 0.68, z - r * 0.68, r * 2, r * 1.36, r * 1.36, c], [x - r * 0.68, y - r, z - r * 0.68, r * 1.36, r * 2, r * 1.36, c2], [x - r * 0.68, y - r * 0.68, z - r, r * 1.36, r * 1.36, r * 2, c]];
 const bowl = (x: number, z: number, food: string): Box[] => [[x - 0.09, 0, z - 0.09, 0.18, 0.05, 0.18, '#8a6a9a'], [x - 0.12, 0.05, z - 0.12, 0.24, 0.07, 0.24, '#a98ab8'], [x - 0.09, 0.1, z - 0.09, 0.18, 0.035, 0.18, food]];
 const plate = (x: number, z: number, k: number): Box[] => [[x - 0.1, 0, z - 0.1, 0.2, 0.025, 0.2, '#f4ead4'], [x - 0.065, 0.02, z - 0.065, 0.13, 0.03, 0.13, ['#d98a4a', '#b0584e', '#7fa35a'][k % 3]], [x + 0.12, 0, z - 0.08, 0.07, 0.11, 0.07, ['#3f9c94', '#d9654f', '#7d63b4'][k % 3]]];
 const loaf = (x: number, z: number, y = 0): Box[] => [[x - 0.2, y, z - 0.11, 0.4, 0.13, 0.22, '#c98a46'], [x - 0.16, y + 0.12, z - 0.08, 0.32, 0.06, 0.16, '#e0a85e'], [x - 0.1, y + 0.17, z - 0.07, 0.04, 0.025, 0.14, '#f4d49a'], [x + 0.05, y + 0.17, z - 0.07, 0.04, 0.025, 0.14, '#f4d49a']];
-type Kind = { /** one list of boxes per moving piece */ b: Box[][]; /** where pieces after the first turn */ at?: [number, number, number][]; shade?: boolean };
+type Kind = { b: Box[][]; at?: [number, number, number][]; shade?: boolean };
 const KINDS: Record<string, Kind> = {
   letter: { b: [[[-0.17, 0, -0.12, 0.34, 0.02, 0.24, CREAM], [-0.17, 0.018, -0.12, 0.34, 0.008, 0.07, '#e6d6b4'], [-0.1, 0.02, 0, 0.2, 0.008, 0.02, '#8a7a8e'], [-0.1, 0.02, 0.05, 0.14, 0.008, 0.02, '#8a7a8e'], [-0.035, 0.018, -0.07, 0.07, 0.03, 0.07, '#c4453e']]] },
   keepsake: { b: [[[-0.27, 0, -0.19, 0.54, 0.26, 0.38, W2], [-0.29, 0, -0.21, 0.09, 0.27, 0.42, '#d9a84e'], [0.2, 0, -0.21, 0.09, 0.27, 0.42, '#d9a84e'], [-0.2, 0.255, -0.13, 0.4, 0.012, 0.26, '*#ffb648']], [[-0.28, 0, 0, 0.56, 0.1, 0.4, W1], [-0.22, 0.1, 0.05, 0.44, 0.05, 0.3, W3], [-0.29, 0, -0.01, 0.09, 0.13, 0.42, '#e8c06a'], [0.2, 0, -0.01, 0.09, 0.13, 0.42, '#e8c06a'], [-0.05, -0.08, 0.38, 0.1, 0.14, 0.04, '#ffe08a']]], at: [[0, 0.26, -0.2]], shade: true },
@@ -72,11 +67,10 @@ const KINDS: Record<string, Kind> = {
   mask: { b: [[[-0.24, 0, -0.2, 0.48, 0.34, 0.4, '#5f9a5a'], [-0.18, 0.02, 0.18, 0.36, 0.2, 0.28, '#7fb873'], [-0.2, 0.3, 0.0, 0.13, 0.13, 0.14, '#ffe08a'], [0.07, 0.3, 0.0, 0.13, 0.13, 0.14, '#ffe08a'], [-0.15, 0.33, 0.13, 0.05, 0.07, 0.03, '#2c2a3a'], [0.11, 0.33, 0.13, 0.05, 0.07, 0.03, '#2c2a3a'], [-0.24, 0.32, -0.2, 0.1, 0.24, 0.1, CREAM], [0.14, 0.32, -0.2, 0.1, 0.24, 0.1, CREAM], [-0.14, -0.02, 0.42, 0.06, 0.07, 0.04, CREAM], [0.08, -0.02, 0.42, 0.06, 0.07, 0.04, CREAM]]], shade: true },
 };
 
-interface Thing { key: string; type: string; s: Structure; x: number; y: number; z: number; yaw: number; o: THREE.Group | null; /** its own clock; stands still once the dark has passed over it */ t: number; run: number; d: number; a: number; v: number; seed: number }
-interface Fire { s: Structure; y: number; d: number; /** seconds since it went out; 0 = burning */ out: number; seed: number }
+interface Thing { key: string; type: string; s: Structure; x: number; y: number; z: number; yaw: number; o: THREE.Group | null; t: number; run: number; d: number; a: number; v: number; seed: number }
+interface Fire { s: Structure; y: number; d: number; out: number; seed: number }
 interface Fly { x: number; y: number; z: number; t: number; life: number; a: number; c: number }
 
-/** a shaft without top or bottom, bright at the foot, in hard steps */
 function shaft(): THREE.BufferGeometry {
   const N = 14, p: number[] = [], c: number[] = [], F = [[-0.5, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, -0.5], [0.5, -0.5, -0.5, -0.5], [-0.5, -0.5, -0.5, 0.5]];
   for (let i = 0; i < N; i++) { const a = i / N, b = (i + 1) / N, k = (1 - a) ** 1.6; for (const [x0, z0, x1, z1] of F) for (const [x, y, z] of [[x0, a, z0], [x1, a, z1], [x1, b, z1], [x0, a, z0], [x1, b, z1], [x0, b, z0]]) { p.push(x, y, z); c.push(k, k, k); } }
@@ -87,28 +81,24 @@ export class EveningLife {
   private t = 0; private scan = 0; private things = new Map<string, Thing>(); private list: Thing[] = []; private pools: Record<string, THREE.Group[]> = {}; private geos: Record<string, THREE.Mesh[]> = {};
   private fires = new Map<string, Fire>(); private burning: Fire[] = []; private ring = 0; private seat = ''; private worry = 0; private talkT = 0; private hush = 0;
   private beam: THREE.InstancedMesh; private core: THREE.InstancedMesh; private glow: Cloud; private halo: Cloud; private mist: Cloud; private wings: Cloud; private clouds: Cloud[]; private flies: Fly[] = []; private open = new Map<string, number>(); private on = false;
-  constructor(private g: Game, private h: { /** a keepsake box was opened */ keepsake(id: string, x: number, y: number, z: number): void }) {
+  constructor(private g: Game, private h: { keepsake(id: string, x: number, y: number, z: number): void }) {
     const geo = shaft(), make = (r: number, gr: number, b: number) => { const m = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: new THREE.Color(r, gr, b) }), BEAMS); m.frustumCulled = false; m.renderOrder = 4; m.count = 0; m.visible = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.scene.add(m); return m; };
     this.beam = make(0.36, 0.17, 0.05); this.core = make(0.72, 0.5, 0.26); this.glow = new Cloud(g.scene, 'glow', 260); this.halo = new Cloud(g.scene, 'halo', 130); this.mist = new Cloud(g.scene, 'mist', 90); this.wings = new Cloud(g.scene, 'flat', 90); this.clouds = [this.glow, this.halo, this.mist, this.wings];
   }
 
-  /** Every frame while the hero is in Yesterday. front = how far from the hero lamps still burn. */
   update(dt: number, front: number): void {
     if (!(dt >= 0)) return; const g = this.g, p = g.hero.pos; this.on = true; this.t += dt; this.talkT -= dt; this.hush -= dt; if (Number.isNaN(front)) front = Infinity;
     this.search(p.x, p.z, front); if ((this.scan -= dt) <= 0) { this.scan = 0.4; this.gather(p.x, p.z); }
     for (const c of this.clouds) c.begin(); this.pillars(dt, front); this.move(dt, front); this.fly(dt, front); for (const c of this.clouds) c.end();
   }
-  /** The hero left: nothing of it stays on screen, and every beacon burns again next time. */
   clear(): void {
     if (!this.on) return; this.on = false; for (const q of this.things.values()) this.put(q); this.things.clear(); this.list.length = 0; this.fires.clear(); this.burning.length = 0; this.flies.length = 0; this.open.clear(); this.ring = 0; this.seat = ''; this.scan = 0; this.worry = 0; this.talkT = 0;
     for (const c of this.clouds) { c.begin(); c.end(); } for (const m of [this.beam, this.core]) { m.count = 0; m.visible = false; }
   }
 
-  /* ---------- the beacons on the horizon ---------- */
-  /** Asks for a few cells each frame, in rings around the hero, so a walk never costs more than a moment. */
   private search(x: number, z: number, front: number) {
     const e = this.g.world.eve, [a, b] = e.cellOf(x, z), key = a + ',' + b; if (key !== this.seat) { this.seat = key; this.ring = 0; }
-    for (let n = 0; n < 2 && this.ring < 9; n++, this.ring++) { const r = this.ring; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i += Math.abs(j) === r ? 1 : Math.max(1, r * 2)) { const q = e.cell(a + i, b + j); if (q && q.scene === 'beacon' && !this.fires.has(q.s.id)) this.fires.set(q.s.id, { s: q.s, y: q.s.y + q.flame, d: 0, /* out of sight, out already */ out: Math.hypot(q.s.x - x, q.s.z - z) > front ? 99 : 0, seed: (q.k % 97) * 0.37 }); } }
+    for (let n = 0; n < 2 && this.ring < 9; n++, this.ring++) { const r = this.ring; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i += Math.abs(j) === r ? 1 : Math.max(1, r * 2)) { const q = e.cell(a + i, b + j); if (q && q.scene === 'beacon' && !this.fires.has(q.s.id)) this.fires.set(q.s.id, { s: q.s, y: q.s.y + q.flame, d: 0, out: Math.hypot(q.s.x - x, q.s.z - z) > front ? 99 : 0, seed: (q.k % 97) * 0.37 }); } }
   }
   private pillars(dt: number, front: number) {
     const p = this.g.hero.pos, l = this.burning; l.length = 0; let low = false;
@@ -120,7 +110,7 @@ export class EveningLife {
     if (low && this.hush <= 0) { this.hush = 0.9; this.g.sfx('soul', 0.28 + 0.5 * smooth(FAR, 40, front)); if (front < 150) this.g.sfx('fx:dark_step', 0.5); }
     l.sort((a, b) => a.d - b.d); const n = Math.min(BEAMS, l.length), A = this.beam.instanceMatrix.array as Float32Array, C = this.core.instanceMatrix.array as Float32Array;
     for (let i = 0; i < n; i++) {
-      const f = l[i], t = this.t + f.seed, u = f.out / 1.9, live = f.out === 0, fl = 1 + Math.sin(t * 7) * 0.05 + Math.sin(t * 12.7) * 0.03, edge = smooth(FAR, FAR - 50, f.d); // a far one grows out of the haze
+      const f = l[i], t = this.t + f.seed, u = f.out / 1.9, live = f.out === 0, fl = 1 + Math.sin(t * 7) * 0.05 + Math.sin(t * 12.7) * 0.03, edge = smooth(FAR, FAR - 50, f.d);
       const w = live ? fl * edge : u < 0.16 ? 1 + u * 7 : Math.max(0, 1 - (u - 0.16) / 0.84) ** 2 * 2, h = (62 + f.d * 0.16) * (live ? 1 : u < 0.16 ? 1 : Math.max(0, 1 - (u - 0.16) / 0.84) ** 3), wide = Math.max(1.5, f.d * 0.013) * w;
       this.set(A, i, f.s.x, f.y, f.s.z, wide, h); this.set(C, i, f.s.x, f.y, f.s.z, Math.max(0.5, f.d * 0.0052) * w, h * 0.86);
       const r = Math.max(4.5, f.d * 0.07) * (live ? fl : w), y = f.y + Math.min(3, f.d * 0.012); if (r > 0.05) { this.halo.add(f.s.x, y, f.s.z, r, r, r, ORANGE, 0.34 * edge); this.halo.add(f.s.x, y, f.s.z, r * 0.45, r * 0.45, r * 0.45, GOLD, 0.6 * edge); }
@@ -130,19 +120,16 @@ export class EveningLife {
     for (const m of [this.beam, this.core]) { m.count = n; m.visible = n > 0; const a = m.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, n * 16); a.needsUpdate = true; }
   }
   private set(a: Float32Array, i: number, x: number, y: number, z: number, w: number, h: number) { const j = i * 16; a.fill(0, j, j + 16); a[j] = w; a[j + 5] = h; a[j + 10] = w; a[j + 12] = x; a[j + 13] = y; a[j + 14] = z; a[j + 15] = 1; }
-  /** blocky fire, leaning with the wind towards the tip */
   private flame(f: Fire, t: number) {
     const { x, z } = f.s, fl = (n: number) => 1 + Math.sin(t * 9 + n * 2.1) * 0.13 + Math.sin(t * 15.3 + n) * 0.08, tier = (h: number, w: number, d: number, c: THREE.Color, n: number) => this.glow.add(x + Math.sin(t * 6 + n) * 0.06 * h, f.y + h, z - Math.sin(t * 5 + n) * 0.05 * h, w * fl(n), d, w * fl(n + 3), c, 1.1, t * 0.5 + n * 0.35);
     tier(0.12, 1.05, 0.4, ROSE, 1); tier(0.5, 0.9, 0.5, ORANGE, 2); tier(0.62, 0.62, 0.6, GOLD, 3); tier(1.05, 0.52, 0.5, GOLD, 4); tier(0.72, 0.36, 0.9, PALE, 5); tier(1.5, 0.3, 0.44, ORANGE, 6); tier(1.9, 0.16, 0.3, ROSE, 7);
     for (let i = 0; i < 6; i++) { const u = (t * 0.4 + i * 0.37) % 1, a = i * 2.4 + t * 0.6, s = 0.15 * (1 - u); this.glow.add(x + Math.sin(a) * (0.3 + u * 0.6), f.y + 1 + u * 4, z + Math.cos(a) * (0.3 + u * 0.6), s, s, s, i % 3 ? GOLD : PALE, 1.1, a); }
   }
-  /** One of them has just gone out. */
   private fall(front: number) {
-    if (this.talkT > 0 || this.worry >= WORRY.length || this.g.ui.open) return; const n = WORRY.length, near = Math.floor(smooth(FAR, 50, front) * (n - 1)); if (this.worry > near + 3) return; // the worst lines wait until it is close
+    if (this.talkT > 0 || this.worry >= WORRY.length || this.g.ui.open) return; const n = WORRY.length, near = Math.floor(smooth(FAR, 50, front) * (n - 1)); if (this.worry > near + 3) return;
     this.worry = Math.max(this.worry, near - 1); this.talkT = 25; this.g.say('Lumi: ' + WORRY[this.worry++], 5); this.g.sfx('lumi', 0.4);
   }
 
-  /* ---------- things near the hero ---------- */
   private gather(x: number, z: number) {
     const w = this.g.world, near = w.eve.around(x, z, NEAR);
     for (const s of near) { const l = s.spots; for (let i = 0; i < l.length; i++) { const q = l[i] as EveSpot, key = s.id + '#' + i; if (this.things.has(key) || Math.hypot(q.x - x, q.z - z) > NEAR) continue; const seed = ((q.x * 7.3 + q.z * 3.1) % 50 + 50) % 50; this.things.set(key, { key, type: q.type, s, x: q.x, y: q.y, z: q.z, yaw: (q.rot ?? 0) * Math.PI / 2, o: null, t: seed, run: 1, d: 0, a: 0, v: 0, seed }); } }
@@ -157,28 +144,27 @@ export class EveningLife {
   private opened(s: Structure) { return !!this.g.save.flags['keep:' + s.id]; }
   private read(s: Structure) { return !!this.g.save.flags['page:' + s.id]; }
 
-  /** rising puffs. n of them, r wide, going up h */
   private steam(x: number, y: number, z: number, t: number, n: number, r: number, h: number, c = STEAM) { for (let i = 0; i < n; i++) { const u = (t * 0.34 + i / n) % 1, s = r * (0.35 + u * 1.1) * Math.min(1, u * 5, (1 - u) * 2.4); if (s > 0.02) this.mist.add(x + Math.sin(t * 0.9 + i * 2.3 + u * 3) * 0.12 * (0.3 + u) + u * u * h * 0.22, y + u * h, z + Math.cos(t * 0.7 + i) * 0.08, s, s, s, c); } }
   private move(dt: number, front: number) {
     const p = this.g.hero.pos; let lamps = 0;
     for (const q of this.list) {
       q.d = Math.hypot(q.x - p.x, q.z - p.z); const on = q.d < front; q.run += ((on ? 1 : 0) - q.run) * Math.min(1, dt * 1.4); const run = q.run; q.t += dt * run; const t = q.t, o = q.o;
       switch (q.type) {
-        case 'swing': { // a real pendulum with somebody's push in it. Stand beside it and it runs out, as if they had just hopped off
+        case 'swing': {
           const want = on ? (q.d < 2.6 ? 0.04 : 0.42 + Math.sin(t * 0.21) * 0.1) : 0; q.a += (want - q.a) * Math.min(1, dt * (want < q.a ? 0.5 : 0.35)); q.v += dt * 1.72; if (o) { o.rotation.x = Math.sin(q.v) * q.a; o.rotation.z = Math.sin(q.v * 0.5 + 1) * q.a * 0.05; } break; }
         case 'chair': if (o) { const a = Math.sin(t * 1.9) * 0.13 * (0.75 + 0.25 * Math.sin(t * 0.3)) * run; o.rotation.x = a; o.position.y = q.y + Math.abs(a) * 0.12; } break;
-        case 'book': if (o) { const u = (t * 0.19) % 1, k = u < 0.2 ? smooth(0, 0.2, u) : 0, m = o.children[1]; m.rotation.z = k * Math.PI; m.visible = k > 0.01 && k < 0.99; } break; // one page, now and then
+        case 'book': if (o) { const u = (t * 0.19) % 1, k = u < 0.2 ? smooth(0, 0.2, u) : 0, m = o.children[1]; m.rotation.z = k * Math.PI; m.visible = k > 0.01 && k < 0.99; } break;
         case 'kettle': if (o) { const b = o.children[1]; b.rotation.z = Math.sin(t * 23) * 0.018 * run; b.rotation.y = 0.6 + Math.sin(t * 0.5) * 0.1; } if (run > 0.3) this.steam(q.x, q.y + 1.05, q.z, t, 5, 0.42, 1.9); break;
         case 'pot': if (run > 0.3) this.steam(q.x, q.y + 0.3, q.z, t, 3, 0.3, 1); break;
         case 'bowls': if (run > 0.3) this.steam(q.x, q.y + 0.12, q.z, t, 3, 0.22, 0.7); break;
         case 'bread': if (run > 0.3) this.steam(q.x, q.y + 0.25, q.z, t * 0.8, 2, 0.26, 0.9); break;
         case 'oven': if (run > 0.3) { this.steam(q.x + Math.sin(q.yaw) * 0.5, q.y + 0.1, q.z + Math.cos(q.yaw) * 0.5, t, 3, 0.34, 1.5); this.halo.add(q.x + Math.sin(q.yaw) * 0.55, q.y - 0.3, q.z + Math.cos(q.yaw) * 0.55, 1.5, 1.5, 1.5, ORANGE, 0.3 + Math.sin(t * 8) * 0.03); } break;
         case 'smoke': if (run > 0.3) this.steam(q.x, q.y + 0.1, q.z, t * 0.55, 6, 0.85, 4.6, SMOKE); break;
-        case 'telescope': if (o) { const b = o.children[1]; b.rotation.order = 'YXZ'; b.rotation.y = Math.sin(t * 0.13) * 0.9; b.rotation.x = -0.62 - Math.sin(t * 0.09 + 1) * 0.22; } break; // still looking for something
+        case 'telescope': if (o) { const b = o.children[1]; b.rotation.order = 'YXZ'; b.rotation.y = Math.sin(t * 0.13) * 0.9; b.rotation.x = -0.62 - Math.sin(t * 0.09 + 1) * 0.22; } break;
         case 'boat': if (o) { o.position.y = q.y + Math.sin(t * 1.1) * 0.05 * run; o.rotation.z = Math.sin(t * 0.9 + 1) * 0.06 * run; o.rotation.x = Math.sin(t * 0.7) * 0.03 * run; if (run > 0.2) this.halo.add(q.x + Math.sin(q.yaw) * 1.16, q.y + 1, q.z + Math.cos(q.yaw) * 1.16, 2.2, 2.2, 2.2, GOLD, 0.34 * run); } break;
         case 'float': if (o) { o.position.set(q.x + Math.sin(t * 0.23) * 0.7, q.y + Math.sin(t * 1.3) * 0.04, q.z + Math.cos(t * 0.19) * 0.7); o.rotation.y = t * 0.2; if (run > 0.2) this.halo.add(o.position.x, q.y + 0.25, o.position.z, 1.8, 1.8, 1.8, ORANGE, 0.42 * run * (1 + Math.sin(t * 9) * 0.08)); } break;
         case 'rod': if (o) { const k = (t * 0.11) % 1, dip = k > 0.86 ? Math.abs(Math.sin((k - 0.86) * 90)) * 0.1 : 0; o.children[1].position.y = -0.24 + Math.sin(t * 1.6) * 0.025 - dip; } break;
-        case 'kite': if (o) { const x = Math.sin(t * 0.43) * 1.6 + 1.5, y = 5.6 + Math.sin(t * 0.7) * 0.5, z = Math.cos(t * 0.31) * 1.2 - 1.6, k = o.children[2], l = o.children[1], r = 0.35 + 0.65 * run, d = Math.hypot(x, y * r - 0.4, z); k.position.set(x, y * r, z); k.rotation.set(0.35, Math.sin(t * 0.5) * 0.3, Math.sin(t * 1.3) * 0.16); l.rotation.order = 'YXZ'; l.rotation.set(-Math.asin((y * r - 0.4) / d), Math.atan2(x, z), 0); l.scale.z = d; } break; // the string is tied to nothing much
+        case 'kite': if (o) { const x = Math.sin(t * 0.43) * 1.6 + 1.5, y = 5.6 + Math.sin(t * 0.7) * 0.5, z = Math.cos(t * 0.31) * 1.2 - 1.6, k = o.children[2], l = o.children[1], r = 0.35 + 0.65 * run, d = Math.hypot(x, y * r - 0.4, z); k.position.set(x, y * r, z); k.rotation.set(0.35, Math.sin(t * 0.5) * 0.3, Math.sin(t * 1.3) * 0.16); l.rotation.order = 'YXZ'; l.rotation.set(-Math.asin((y * r - 0.4) / d), Math.atan2(x, z), 0); l.scale.z = d; } break;
         case 'letter': if (q.d < 24 && !this.read(q.s)) { const k = 0.5 + 0.5 * Math.sin(t * 2.2); this.halo.add(q.x, q.y + 0.1, q.z, 0.9, 0.9, 0.9, PALE, 0.16 + k * 0.14); const u = (t * 0.45) % 1, s = 0.07 * Math.sin(u * Math.PI); this.glow.add(q.x + Math.sin(t * 2) * 0.16, q.y + 0.12 + u * 0.7, q.z + Math.cos(t * 2) * 0.16, s, s, s, PALE, 1, t); } break;
         case 'keepsake': { const m = this.opened(q.s), a = m ? Math.min(1, (this.open.get(q.key) ?? 1) + dt * 2.2) : 0; if (m) this.open.set(q.key, a); if (o) o.children[1].rotation.x = -1.9 * (a < 1 ? 1 - Math.cos(a * 4.7) * (1 - a) : 1) * (m ? 1 : 0); if (!m && q.d < 30) { const k = 0.5 + 0.5 * Math.sin(t * 1.7); this.halo.add(q.x, q.y + 0.28, q.z, 1.25, 1.25, 1.25, GOLD, 0.2 + k * 0.14); } break; }
         case 'lamp': if (on && q.d < 24 && lamps < 9) { lamps++; this.moths(q, t); } break;
@@ -191,7 +177,6 @@ export class EveningLife {
       this.wings.add(x + Math.cos(a) * 0.05, y, z - Math.sin(a) * 0.05, 0.11, 0.025, 0.1, c, 1.25, a, 0, f); this.wings.add(x - Math.cos(a) * 0.05, y, z + Math.sin(a) * 0.05, 0.11, 0.025, 0.1, c, 1.25, a, 0, -f);
     }
   }
-  /** Warm fireflies over the grass, a few more than there should be. */
   private fly(dt: number, front: number) {
     const g = this.g, p = g.hero.pos, w = g.world, most = front < 8 ? 0 : 30;
     if (this.flies.length < most && Math.random() < dt * 14) { const a = Math.random() * TAU, r = 3 + Math.random() * 17, x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r, y = w.floorAt(x, p.y + 5, z); if (r < front && Math.abs(y - p.y) < 6) this.flies.push({ x, y: y + 0.4 + Math.random() * 1.8, z, t: 0, life: 5 + Math.random() * 6, a: Math.random() * TAU, c: Math.floor(Math.random() * 3) }); }
@@ -202,13 +187,11 @@ export class EveningLife {
     }
   }
 
-  /* ---------- things to press F at ---------- */
   find(): { label: string; go: () => void } | null {
     if (!this.on) return null; const p = this.g.hero.pos; let best: Thing | null = null, bd = 9;
-    for (const q of this.list) { const box = q.type === 'keepsake'; if (!box && q.type !== 'letter' || Math.abs(q.y - p.y) > 2.2 || box && this.opened(q.s)) continue; const d = Math.hypot(q.x - p.x, q.z - p.z); if (d > (box ? 1.9 : this.read(q.s) ? 1.15 : 2)) continue; if (d < bd) { bd = d; best = q; } } // a letter that was read lets you sit down beside it
+    for (const q of this.list) { const box = q.type === 'keepsake'; if (!box && q.type !== 'letter' || Math.abs(q.y - p.y) > 2.2 || box && this.opened(q.s)) continue; const d = Math.hypot(q.x - p.x, q.z - p.z); if (d > (box ? 1.9 : this.read(q.s) ? 1.15 : 2)) continue; if (d < bd) { bd = d; best = q; } }
     if (!best) return null; const q = best; return q.type === 'letter' ? { label: 'Read the letter', go: () => this.page(q) } : { label: 'Open the keepsake', go: () => this.unlock(q) };
   }
-  /** Which letter lies here: the one it was the first time, else one that fits the place, and best one not read yet. */
   private pick(s: Structure): number {
     const f = this.g.save.flags, was = f['page:' + s.id]; if (was && LETTERS[was - 1]) return was - 1; const e = this.g.world.eve, scene = e.sceneOf(s), n = LETTERS.length, from = Math.abs(Math.round(s.x * 3 + s.z * 7)) % n; let best = from, bc = -1;
     for (let i = 0; i < n; i++) { const k = (from + i) % n, L = LETTERS[k], fits = L.at?.includes(scene) ? 2 : L.at ? 0 : 1, c = (f['letter:' + k] ? 0 : 4) + fits; if (c > bc) { bc = c; best = k; } } return best;

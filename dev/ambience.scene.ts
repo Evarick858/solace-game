@@ -1,4 +1,3 @@
-// A small stand-in game: real world, camera and light, no enemies or UI.
 import * as THREE from 'three';
 import { CS, H, World, lerp, smooth, type Chunk } from '../src/world';
 import { meshChunk, meshProps, meshWater } from '../src/mesh';

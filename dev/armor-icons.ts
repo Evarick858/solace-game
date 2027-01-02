@@ -1,5 +1,3 @@
-// Contact sheet of the armour icons: every set in a row, at 2x and 5x of the usual icon scale, on the dark slot and on cream, then the empty slots.
-// ?only=iron,fur  some sets, ?slot=head,feet  some pieces, ?one=1  only large on dark (add &cream=1 for cream), ?z=8  how large, ?cols=2  sets side by side, ?ui=1  small interface icons.
 import { icon } from '../src/icons';
 import { SET_IDS, SLOTS4, pieceId } from '../src/armor';
 

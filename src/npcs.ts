@@ -1,4 +1,3 @@
-// The people (and pets) of the healed land: how they look, how they spend a day, and what they say.
 import * as THREE from 'three';
 import { Builder } from './mesh';
 import { actorMat } from './actors';
@@ -8,7 +7,6 @@ import { duty, dutyLabel, rank as titleOf } from './royal';
 import { CITY, COURT, ROYALS } from './court';
 import type { BossId, Game, ItemId, Line, NpcInfo, NpcsApi, Offer, Structure } from './api';
 
-/* =============================== looks =============================== */
 type Box = [number, number, number, number, number, number, string];
 const colors = new Map<string, THREE.Color>();
 const c = (h: string) => { let q = colors.get(h); if (!q) colors.set(h, q = new THREE.Color(h)); return q; };
@@ -28,7 +26,6 @@ export interface Look {
 
 const ghostly = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.72, emissive: '#3c7fc4', emissiveIntensity: 0.75 });
 const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
-// bubbles are drawn over roofs, so you can always see who wants something (and who is snoring)
 const bubbleMat = new THREE.MeshBasicMaterial({ vertexColors: true, depthTest: false });
 
 function holdBoxes(h: Hold, glow: boolean): Box[] {
@@ -49,7 +46,6 @@ function holdBoxes(h: Hold, glow: boolean): Box[] {
 export type Pose = 'idle' | 'walk' | 'talk' | 'wave' | 'sit' | 'sleep' | Work;
 export interface Mover { pose: Pose; speed: number; phase: number; t: number; headYaw: number; wave: number }
 
-/** A two-legged villager made of the same parts as the hero. */
 export class Folk {
   root = new THREE.Group(); body = new THREE.Group(); height: number;
   private torso = new THREE.Group(); private head = new THREE.Group(); private armL = new THREE.Group(); private armR = new THREE.Group(); private legL = new THREE.Group(); private legR = new THREE.Group(); private tail: THREE.Group | null = null;
@@ -59,7 +55,6 @@ export class Folk {
     this.look = k;
     const dw = k.race === 'dwarf', lg = this.leg = dw ? 0.34 : 0.49, tw = dw ? 0.6 : k.race === 'elf' ? 0.43 : 0.48, td = dw ? 0.42 : 0.33, topD = dark(k.top, 0.18), topL = pale(k.top, 0.18);
     this.hy = lg + 0.435; const rx = tw * 0.66, rz = td * 0.74, T = new Clay();
-    // the torso stands on the hips; a flared hem or a skirt hides where the legs begin
     T.p(0, -0.03, 0, tw, 0.45, td, k.top, 0.34, 0.8).p(0, 0.34, 0, 0.2, 0.13, 0.19, dark(k.skin, 0.12)).c(0, 0.0, 0, tw * 0.525, 0.075, td * 0.56, '#6b4631', 0.97).p(0, -0.01, td * 0.55, 0.1, 0.095, 0.05, k.accent, 0.25).p(0, 0.31, 0, tw * 0.72, 0.08, td * 0.86, topL, 0.35).p(0, 0.09, td * 0.47, 0.055, 0.24, 0.045, topD, 0.25);
     if (k.skirt) T.c(0, -lg * 0.74, 0, rx * 1.08, lg * 0.8, rz * 1.12, k.pants, 0.68).c(0, -lg * 0.78, 0, rx * 1.12, 0.07, rz * 1.16, dark(k.pants), 0.98).c(0, -lg * 0.42, 0, rx * 0.95, 0.045, rz * 0.99, k.accent, 0.97); else T.c(0, -lg * 0.34, 0, rx, lg * 0.42, rz, k.top, 0.78).c(0, -lg * 0.36, 0, rx * 1.03, 0.05, rz * 1.03, topD, 0.98);
     const front = (k.skirt ? rz * 1.02 : rz * 0.94) + 0.01;
@@ -91,7 +86,7 @@ export class Folk {
     this.legL.position.set(tw / 4, lg, 0); this.legR.position.set(-tw / 4, lg, 0);
     if (cat) { this.tail = new THREE.Group(); this.tail.add(this.soft(new Clay().p(0, -0.05, -0.16, 0.11, 0.11, 0.34, h, 0.35).p(0, -0.02, -0.34, 0.11, 0.32, 0.12, h, 0.35, 1, 1, -0.15).p(0, 0.24, -0.37, 0.13, 0.15, 0.14, pale(h, 0.6), 0.4))); this.tail.position.set(0, lg + 0.06, -td / 2); this.body.add(this.tail); }
     this.body.add(this.torso, this.head, this.armL, this.armR, this.legL, this.legR); this.root.add(this.body);
-    const z = k.size ?? 1, kid = z < 0.9, LS = k.ghost ? 1 : dw ? 1.12 : kid ? 1.08 : 1.224, TS = kid ? 1 : 1.08, up = lg * (LS - 1), hs = kid ? 0.92 : dw ? 0.86 : k.race === 'cat' ? 0.8 : 0.75; // children keep a child's head
+    const z = k.size ?? 1, kid = z < 0.9, LS = k.ghost ? 1 : dw ? 1.12 : kid ? 1.08 : 1.224, TS = kid ? 1 : 1.08, up = lg * (LS - 1), hs = kid ? 0.92 : dw ? 0.86 : k.race === 'cat' ? 0.8 : 0.75;
     this.legL.scale.y = this.legR.scale.y = LS; this.legL.position.y = this.legR.position.y = this.torso.position.y = lg + up; this.torso.scale.y = TS; for (const g of [this.armL, this.armR]) { g.position.y = lg + up + 0.35 * TS; g.children[0].scale.y = kid ? 1 : 1.12; if (g.children[1]) g.children[1].position.y *= kid ? 1 : 1.12; }
     if (this.tail) this.tail.position.y += up; this.leg = lg + up; this.hy += up + 0.435 * (TS - 1); this.head.position.y = this.hy; this.head.scale.set(hs * 0.97, hs, hs); this.root.scale.setScalar(z); this.height = (this.hy + 0.78 * hs) * z;
   }
@@ -124,7 +119,6 @@ export class Folk {
   dispose() { for (const g of this.geos) g.dispose(); }
 }
 
-/** Cats and the dog. */
 export class Pet {
   root = new THREE.Group(); body = new THREE.Group(); height: number; private geos: THREE.BufferGeometry[] = [];
   private trunk = new THREE.Group(); private head = new THREE.Group(); private tail = new THREE.Group(); private a = new THREE.Group(); private b = new THREE.Group(); private dog: boolean;
@@ -151,7 +145,6 @@ export class Pet {
   dispose() { for (const g of this.geos) g.dispose(); }
 }
 
-/* ---------- little pictures over heads ---------- */
 export type Emote = 'dots' | 'heart' | 'bang' | 'quest' | 'note' | 'zzz' | 'drop' | 'fish' | 'bread' | 'sun' | 'gem' | 'laugh' | 'flame';
 export const ART: Record<Emote, string[]> = {
   dots: ['.....', '.....', 'n.n.n', '.....', '.....'], heart: ['.r.r.', 'rRrrr', 'rrrrr', '.rrr.', '..r..'], bang: ['..o..', '..o..', '..o..', '.....', '..o..'], quest: ['nyYyn', 'nyYyn', 'nyyyn', '.nnn.', 'nyYyn'],
@@ -168,8 +161,7 @@ export function emoteShape(k: Emote) {
   emoteGeo.set(k, g = geo(bx)); return g;
 }
 
-/* =============================== the cast =============================== */
-type Talk = string[]; // boxes shown one after another
+type Talk = string[];
 export interface Quest { need?: ItemId; n?: number; ready?: (g: Game) => boolean; label: string; ask: Talk; yes: string; wait: string; done: Talk; pay: Partial<Record<ItemId, number>>; toast: string }
 export interface Person {
   id: string; name: string; look: Look; work: Work; likes: ItemId[]; icon: Emote;
@@ -342,12 +334,9 @@ export const CAST: Person[] = [
   ...COURT,
 ];
 const PEOPLE = new Map(CAST.map(p => [p.id, p]));
-/** Who comes home to the first village, then to the second and third healed one. */
 const GROUPS = [['nessa', 'brannoc', 'dov', 'idris'], ['bruna', 'torvald'], ['hargrim', 'thrain']];
-/** Everybody who has a bond, for the map, the diary and the credits. */
 export const FRIENDS: { id: string; name: string }[] = CAST.map(p => ({ id: p.id, name: p.name }));
 
-/* ---------- villagers without a file of their own ---------- */
 const NAMES: Record<Race, string[]> = { human: ['Hilda', 'Perrin', 'Osk', 'Wendel', 'Mabry', 'Tolly', 'Edda', 'Corin'], elf: ['Saelis', 'Ithiel', 'Lorwen', 'Thalo', 'Miriel', 'Fenn'], dwarf: ['Dagna', 'Hobb', 'Ilsa', 'Gorrik', 'Bodin', 'Durgan'], cat: ['Mrow', 'Tansy', 'Pim', 'Saffron', 'Nip', 'Sir Paws'] };
 export const FOLK = {
   any: ['I found my own front door by feel. I kissed it. Got a splinter. Worth it.', 'We walked home holding a rope, so nobody would get lost. I still have some of the rope.', 'My turnips survived! They are furious, but alive.', 'Is it true you talk to trees before you chop them? Do they answer?', 'I had forgotten that grass has a smell. I lay down in it. People stepped over me.', 'The well is singing again. Only one note. We are proud of it.', 'I am re-learning colours. That is blue. That is green. That goat is a sort of brown.', 'I owe my neighbour a ladder from before the Dark. I was hoping he forgot. He did not.', 'You are the one with the light! Can she do my kitchen?', 'I practised a thank-you speech. It is gone. Thank you.'],
@@ -373,21 +362,18 @@ export function folkLook(seed: number): Look {
   };
 }
 
-/* =============================== walking =============================== */
 const SPAN = 44, SIDE = SPAN * 2 + 1, cost = new Float32Array(SIDE * SIDE), from = new Int32Array(SIDE * SIDE), level = new Int16Array(SIDE * SIDE), mark = new Int32Array(SIDE * SIDE); let stamp = 0;
 const heap: number[] = [], rank: number[] = [], DX = [1, -1, 0, 0, 1, 1, -1, -1], DZ = [0, 0, 1, -1, 1, -1, 1, -1];
 function swap(a: number, b: number) { const h = heap[a]; heap[a] = heap[b]; heap[b] = h; const r = rank[a]; rank[a] = rank[b]; rank[b] = r; }
 function push(i: number, f: number) { let k = heap.length; heap.push(i); rank.push(f); while (k) { const p = (k - 1) >> 1; if (rank[p] <= rank[k]) break; swap(p, k); k = p; } }
 function pop() { const top = heap[0], h = heap.pop()!, r = rank.pop()!; if (heap.length) { heap[0] = h; rank[0] = r; let k = 0; for (;;) { let m = k * 2 + 1; if (m >= heap.length) break; if (m + 1 < heap.length && rank[m + 1] < rank[m]) m++; if (rank[k] <= rank[m]) break; swap(k, m); k = m; } } return top; }
 
-/** Height a person can stand at in this cell when coming from height y, or -1. */
 function standable(w: World, x: number, z: number, y: number, drop = 2): number {
   const f = w.floorAt(x + 0.5, y + 1.01, z + 0.5);
   if (f > y + 1.01 || f < y - drop || f < 1 || w.get(x, f, z) || w.get(x, f + 1, z) || (f < SEA && w.isWater(x, z))) return -1;
   const p = w.propAt(x, z, f); return p && SOLID_PROP[p.type] && Math.abs(p.y - f) < 1.2 ? -1 : f;
 }
 type P3 = [number, number, number];
-/** A* over cells; returns the way to the goal, or to the reachable cell closest to it (miss = how far off). */
 function route(w: World, x0: number, y0: number, z0: number, x1: number, z1: number, limit = 1500): { way: P3[]; miss: number } {
   const ox = Math.floor(x0), oz = Math.floor(z0), gx = Math.floor(x1), gz = Math.floor(z1), at = (x: number, z: number) => (z - oz + SPAN) * SIDE + (x - ox + SPAN), est = (x: number, z: number) => { const a = Math.abs(x - gx), b = Math.abs(z - gz); return Math.max(a, b) + Math.min(a, b) * 0.41; };
   stamp++; heap.length = rank.length = 0; const s = at(ox, oz); mark[s] = stamp; cost[s] = 0; from[s] = -1; level[s] = Math.round(y0); push(s, est(ox, oz)); let best = s, bd = est(ox, oz), n = 0;
@@ -397,7 +383,7 @@ function route(w: World, x0: number, y0: number, z0: number, x1: number, z1: num
     for (let k = 0; k < 8; k++) {
       const X = x + DX[k], Z = z + DZ[k]; if (Math.abs(X - ox) >= SPAN || Math.abs(Z - oz) >= SPAN) continue;
       const f = standable(w, X, Z, y); if (f < 0) continue;
-      if (k > 3 && (f !== y || standable(w, X, z, y) !== y || standable(w, x, Z, y) !== y)) continue; // no cutting corners
+      if (k > 3 && (f !== y || standable(w, X, z, y) !== y || standable(w, x, Z, y) !== y)) continue;
       const j = at(X, Z), q = cost[i] + (k > 3 ? 1.41 : 1) + Math.abs(f - y) * 0.6; if (mark[j] === stamp && cost[j] <= q) continue;
       mark[j] = stamp; cost[j] = q; from[j] = i; level[j] = f; push(j, q + est(X, Z));
     }
@@ -411,19 +397,17 @@ function solidAt(w: World, x: number, y: number, z: number) {
   for (let k = a; k <= b; k++) for (let i = 0; i < 4; i++) if (w.get(Math.floor(x + (i & 1 ? RAD : -RAD)), k, Math.floor(z + (i & 2 ? RAD : -RAD)))) return true;
   return false;
 }
-/** Nearest cell where somebody fits, spiralling out from a wish. */
 export function roomNear(w: World, x: number, y: number, z: number, reach = 7): P3 | null {
   const cx = Math.floor(x), cz = Math.floor(z), h = Math.round(y);
   for (let r = 0; r <= reach; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (Math.max(Math.abs(i), Math.abs(j)) === r) { const f = standable(w, cx + i, cz + j, h, 3); if (f >= 0) return [cx + i + 0.5, f, cz + j + 0.5]; }
   return null;
 }
 
-/* =============================== one villager =============================== */
 type Doing = 'work' | 'wander' | 'gather' | 'bed' | 'visit' | 'follow';
 class Agent implements Mover {
   pos = new THREE.Vector3(); yaw = 0; visY = 0; vy = 0; speed = 0; phase = Math.random() * 6; t = Math.random() * 20; headYaw = 0; wave = 0; pose: Pose = 'idle';
   way: P3[] = []; step = 0; doing: Doing = 'wander'; wait = 0; stuck = 0; tries = 0; plan: { x: number; y: number; z: number; doing: Doing; face?: P3 } | null = null; face: P3 | null = null;
-  asleep = false; delay = 0; size = 0; emote: THREE.Mesh; emoteT = 0; chatT = 3 + Math.random() * 6; greetT = 0; pauseT = 5; talking = false; home: P3 | null = null; spot: P3 | null = null; /** a guard's round, or the one place they stand */ beat: P3[] | null = null; /** clothes that are not drawn by lot */ own: Look | null = null; seat = 0; pace = 1.5; gone = false;
+  asleep = false; delay = 0; size = 0; emote: THREE.Mesh; emoteT = 0; chatT = 3 + Math.random() * 6; greetT = 0; pauseT = 5; talking = false; home: P3 | null = null; spot: P3 | null = null; beat: P3[] | null = null; own: Look | null = null; seat = 0; pace = 1.5; gone = false;
   constructor(public id: string, public name: string, public rig: Folk | Pet, public kind: 'named' | 'folk' | 'cat' | 'dog' | 'ghost', public race: Race | null, public work: Work, public seed: number, public icon: Emote) {
     this.emote = new THREE.Mesh(emoteShape('dots'), bubbleMat); this.emote.renderOrder = 8; this.emote.visible = false; this.emote.rotation.order = 'YXZ'; rig.root.visible = false;
   }
@@ -431,16 +415,14 @@ class Agent implements Mover {
   show(k: Emote, secs = 2.2) { this.emote.geometry = emoteShape(k); this.emoteT = secs; }
   get pet() { return this.kind === 'cat' || this.kind === 'dog'; }
 }
-interface Village { /** how far people stroll */ r: number; s: Structure; group: number; people: Agent[]; hearth: P3; statue: THREE.Mesh | null }
+interface Village { r: number; s: Structure; group: number; people: Agent[]; hearth: P3; statue: THREE.Mesh | null }
 const pick = <T,>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
 const HOME_VILLAGE = 'village:0,0';
 
-/* =============================== the module =============================== */
 export class Npcs implements NpcsApi {
   private village: Village | null = null; private orrin: { a: Agent; s: Structure } | null = null; private scan = 0; private planned = false; private last = 0; private bag = new Map<string, number[]>(); private bell = 8; private busy = false;
   constructor(private g: Game) {}
 
-  /* ---------- finding places ---------- */
   private places(x: number, z: number, r: number): Structure[] { try { return this.g.world.structures?.(x, z, r) ?? []; } catch { return []; } }
   private flag(k: string) { return this.g.save.flags[k] ?? 0; }
   private setFlag(k: string, v = 1) { this.g.save.flags[k] = v; }
@@ -465,15 +447,14 @@ export class Npcs implements NpcsApi {
     if (first) { if (s.id === HOME_VILLAGE) this.setFlag(key, 1); else { const n = Math.max(1, this.flag('villages')) + 1; this.setFlag('villages', n); this.setFlag(key, n); } }
     const group = this.flag(key), named = GROUPS[group - 1] ?? [], spots = s.spots ?? [], of = (re: RegExp) => spots.filter(q => re.test(q.type)), posts = of(/^npc/), doors = of(/^door/), homes = of(/^home/);
     const fit = (q: { x: number; y: number; z: number }): P3 => roomNear(w, q.x, q.y, q.z) ?? [q.x, q.y, q.z];
-    const hearth: P3 = [s.x, s.y, s.z], v: Village = this.village = { s, r: s.r, group, people: [], hearth, statue: null }; // the well stands in the middle
+    const hearth: P3 = [s.x, s.y, s.z], v: Village = this.village = { s, r: s.r, group, people: [], hearth, statue: null };
     const seed = Math.floor(hash(Math.round(s.x), Math.round(s.z), 5) * 1e6), folk = group === 1 ? 4 : 6, ring = (i: number, r: number): P3 => { const a = i * 2.4 + seed; return fit({ x: s.x + Math.sin(a) * r, y: s.y, z: s.z + Math.cos(a) * r }); };
-    // posts come as: one by each house, then the stall, then the fields; Dov takes the stall, the others keep a house
     const stall = posts.length > doors.length ? doors.length : -1, order = posts.map((_, k) => k).filter(k => k !== stall); let used = 0;
     const add = (a: Agent, i: number) => {
       const k = (a.id === 'dov' || a.id === 'bruna') && stall >= 0 ? stall : a.pet ? -1 : order[used++] ?? -1; a.spot = k >= 0 ? fit(k === stall ? spots.find(q => q.type === 'stall') ?? posts[k] : posts[k]) : ring(i, 4.5 + (i % 3) * 1.6);
       const bed = homes.length ? homes[i % homes.length] : doors[i % Math.max(1, doors.length)]; a.home = bed ? fit(i >= homes.length ? { x: bed.x + 0.9, y: bed.y, z: bed.z } : bed) : ring(i + 5, s.r * 0.7); a.seat = i;
       g.scene.add(a.rig.root, a.emote); v.people.push(a);
-      if (first) { // they come in from the edge, one after another
+      if (first) {
         const an = seed + Math.floor(i / 3) * 2.1 + (i % 3) * 0.12; let p: P3 | null = null;
         for (let k2 = 0; k2 < 6 && !p; k2++) { const q = roomNear(w, s.x + Math.sin(an + k2) * (s.r + 4), s.y, s.z + Math.cos(an + k2) * (s.r + 4), 3); if (q && route(w, q[0], q[1], q[2], a.spot[0], a.spot[2], 1500).miss < 3) p = q; }
         a.put(p ?? a.spot); a.delay = 0.6 + i * 0.75; a.plan = { x: a.spot[0], y: a.spot[1], z: a.spot[2], doing: 'work' }; a.greetT = 0;
@@ -487,7 +468,6 @@ export class Npcs implements NpcsApi {
     if (!g.save.seen.includes(s.id)) g.save.seen.push(s.id); if (first) { g.ui.toast('The villagers are coming home'); g.sfx('quest', 0.7); }
     if (this.flag('statue:' + s.id)) this.statue();
   }
-  /** Highmere: three with a story, a dozen with opinions, and the guard. */
   private crown(s: Structure) {
     const g = this.g, w = g.world, spots = s.spots ?? [], of = (t: string) => spots.filter(q => q.type === t), fit = (q: { x: number; y: number; z: number }): P3 => roomNear(w, q.x, q.y, q.z) ?? [q.x, q.y, q.z], seed = Math.floor(hash(Math.round(s.x), Math.round(s.z), 6) * 1e6);
     const plaza = of('stall'), mid = plaza.length ? plaza.reduce((a, q) => [a[0] + q.x / plaza.length, a[1] + q.z / plaza.length], [0, 0]) : [s.x, s.z], v: Village = this.village = { s, r: 24, group: 9, people: [], hearth: [mid[0], s.y, mid[1]], statue: null }, homes = of('home'), posts = of('npc'); let i = 0;
@@ -508,17 +488,16 @@ export class Npcs implements NpcsApi {
     if (!g.save.seen.includes(s.id)) g.save.seen.push(s.id);
   }
   private dogRig() { return new Pet(true, '#c98f5a', '#7a4a2f', this.flag('q:dog') > 1 ? '#e2483d' : null); }
-  /** Gifts the whole village wears once a side quest is done. */
   private dress(q: Look) { if (q.ghost) return; if (this.flag('q:bruna') > 1) q.scarf = '#d8473a'; if (this.flag('q:nessa') > 1 && !q.hat && q.race !== 'cat') q.hat = 'flowers'; }
   private makeNamed(id: string): Agent {
     const p = PEOPLE.get(id)!, q: Look = { ...p.look }, done = this.flag('q:' + id) > 1; this.dress(q);
     if (done && (id === 'brannoc' || id === 'hargrim' || id === 'orrin')) q.glow = true;
     if (done && id === 'torvald') q.extra = [[-0.08, 0.2, 0.18, 0.16, 0.16, 0.05, '#6fe8f0'], [-0.04, 0.26, 0.21, 0.07, 0.07, 0.04, '#ffffff']];
     if (done && id === 'dov') q.extra = [...(q.extra ?? []), [-0.14, 0.02, -0.24, 0.1, 0.3, 0.08, '#7fc4d6'], [0.02, -0.04, -0.24, 0.1, 0.34, 0.08, '#a8dcff'], [-0.12, -0.04, -0.23, 0.06, 0.07, 0.06, '#5a90b0'], [0.04, -0.1, -0.23, 0.06, 0.07, 0.06, '#7fa8c8'], [-0.2, 0.32, -0.23, 0.4, 0.04, 0.04, '#6b4631']];
-    if (done && id === 'idris') q.headExtra = [...(q.headExtra ?? []), [0.24, 0.42, -0.1, 0.06, 0.34, 0.12, '#ffce5c'], [0.25, 0.7, -0.08, 0.05, 0.1, 0.08, '#fff1a8']]; // a feather, for the finished map
+    if (done && id === 'idris') q.headExtra = [...(q.headExtra ?? []), [0.24, 0.42, -0.1, 0.06, 0.34, 0.12, '#ffce5c'], [0.25, 0.7, -0.08, 0.05, 0.1, 0.08, '#fff1a8']];
     return new Agent(id, p.name, new Folk(q), q.ghost ? 'ghost' : 'named', q.race, p.work, id.length * 31, p.icon);
   }
-  private redress() { // after a quest the clothes change in place, with a puff
+  private redress() {
     const v = this.village; if (!v) return;
     v.people.forEach((a, k) => {
       if (a.kind === 'cat') return; const old = a.rig, scene = this.g.scene;
@@ -534,7 +513,6 @@ export class Npcs implements NpcsApi {
     const w = this.g.world, q = s.spots?.find(e => e.type === 'npc') ?? { x: s.x + 5, y: s.y, z: s.z }, p = roomNear(w, q.x, q.y, q.z, 5); if (!p) return;
     const a = this.makeNamed('orrin'); a.put(p); a.spot = p; a.pace = 0.7; this.g.scene.add(a.rig.root, a.emote); this.orrin = { a, s };
   }
-  /** Thrain's surprise: the hero and Lumi in stone, on a real block so nobody walks through it. */
   private statue() {
     const v = this.village; if (!v || v.statue) return; const g = this.g, w = g.world, k = 'statue:' + v.s.id;
     if (!this.flag(k)) {
@@ -547,14 +525,12 @@ export class Npcs implements NpcsApi {
     const m = new THREE.Mesh(geo(q), actorMat); m.position.set(x + 0.5, y + 1, z + 0.5); m.rotation.y = Math.PI / 4; m.castShadow = m.receiveShadow = true; g.scene.add(m); v.statue = m;
   }
 
-  /* ---------- daily life ---------- */
   private hour(a: Agent): 'work' | 'gather' | 'bed' {
     if (a.beat || (a.id === 'king' && this.g.time > 0.24 && this.g.time < 0.95)) return 'work';
     const t = this.g.time, late = a.kind === 'named' ? 0.95 : 0.87;
-    if ((t > late || t < 0.235) && !(a.kind === 'named' && this.g.save.quest <= 5) && !a.pet) return 'bed'; // someone always waits up for the first meeting
+    if ((t > late || t < 0.235) && !(a.kind === 'named' && this.g.save.quest <= 5) && !a.pet) return 'bed';
     return t > 0.7 || t < 0.235 ? 'gather' : 'work';
   }
-  /** Choose what to do next. `now` places the villager there at once (used when the hero walks into view). */
   private next(a: Agent, now = false) {
     const v = this.village, w = this.g.world; if (!v) return; let to: P3 | null = null, doing: Doing = 'wander', face: P3 | undefined; const h = this.hour(a), r = v.r;
     if (a.beat) { to = pick(a.beat); doing = 'work'; }
@@ -585,7 +561,7 @@ export class Npcs implements NpcsApi {
     if (a.gone && a.size <= 0) { this.drop(a); this.orrin = null; return; }
     this.drift(a, o.s, dt); if (this.flag('q:orrin') > 1 && (this.bell -= dt) <= 0) { this.bell = 26; g.sfx('soul', 0.4, a.pos.x, a.pos.z); a.show('note', 2.5); } this.draw(a, dt);
   }
-  private drift(a: Agent, s: Structure, dt: number) { // ghosts ignore walls, and are smug about it
+  private drift(a: Agent, s: Structure, dt: number) {
     const h = this.g.hero.pos, near = Math.hypot(h.x - a.pos.x, h.z - a.pos.z) < 3.4; a.t += dt; a.wave = Math.max(0, a.wave - dt); a.greetT -= dt;
     if (!near && !a.talking) { const an = a.t * 0.09 + a.seed, r = Math.min(2.5, s.r * 0.3), dx = a.spot![0] + Math.sin(an) * r - a.pos.x, dz = a.spot![2] + Math.cos(an * 1.3) * r - a.pos.z, l = Math.hypot(dx, dz) || 1, v = Math.min(a.pace, l); a.pos.x += dx / l * v * dt; a.pos.z += dz / l * v * dt; if (l > 0.3) a.yaw = Math.atan2(dx, dz); }
     else { a.yaw = Math.atan2(h.x - a.pos.x, h.z - a.pos.z); if (a.greetT <= 0) { a.greetT = 60; a.wave = 1.6; a.show(this.g.save.bonds.orrin ? 'heart' : 'bang'); } }
@@ -602,10 +578,9 @@ export class Npcs implements NpcsApi {
     a.size = Math.min(1, a.size + dt * 3);
     const dx = h.x - p.x, dz = h.z - p.z, d = Math.hypot(dx, dz), seeing = d < 5.5 && Math.abs(h.y - p.y) < 3;
     if (seeing && a.greetT <= 0 && !a.talking) { a.greetT = 45 + Math.random() * 40; a.wave = 1.7; a.show(a.pet || (g.save.bonds[a.id] ?? 0) >= 2 ? 'heart' : a.kind === 'named' && !this.flag('met:' + a.id) ? 'bang' : a.icon); }
-    // stop for a moment when the hero comes close, so talking is easy
     const held = a.talking || (d < 2.3 && a.pauseT > 0); a.pauseT = d < 2.3 ? a.pauseT - dt : Math.min(5, a.pauseT + dt * 0.3);
     if (a.kind === 'dog' && this.flag('q:dog') > 1) this.heel(a, d, dt);
-    if (!held && a.plan && !this.planned) { // at most one search per frame
+    if (!held && a.plan && !this.planned) {
       this.planned = true; const q = a.plan, r = route(g.world, p.x, p.y, p.z, q.x, q.z); a.way = r.way; a.step = 0; a.plan = null;
       a.doing = r.miss > 2.5 && q.doing !== 'follow' ? 'wander' : q.doing; a.face = q.face ?? null; if (!r.way.length) this.arrive(a, a.doing, a.face);
     }
@@ -616,28 +591,26 @@ export class Npcs implements NpcsApi {
       else { const v = Math.min(l / Math.max(dt, 0.001), a.pace * (a.doing === 'follow' && d > 6 ? 1.6 : 1) * (g.rain > 0.4 && !a.pet ? 1.35 : 1)); vx = ex / l * v; vz = ez / l * v; a.yaw = Math.atan2(vx, vz); }
     } else if (!a.plan && !held && (a.wait -= dt) <= 0) this.next(a);
     const going = !!to && !held;
-    if (!going) for (const o of all) if (o !== a && !o.asleep && !o.delay) { const ox = p.x - o.pos.x, oz = p.z - o.pos.z, l = Math.hypot(ox, oz); if (l > 0.01 && l < 0.55) { vx += ox / l * 0.5; vz += oz / l * 0.5; } } // make room
+    if (!going) for (const o of all) if (o !== a && !o.asleep && !o.delay) { const ox = p.x - o.pos.x, oz = p.z - o.pos.z, l = Math.hypot(ox, oz); if (l > 0.01 && l < 0.55) { vx += ox / l * 0.5; vz += oz / l * 0.5; } }
     if (d < 0.6 && d > 0.01 && Math.abs(h.y - p.y) < 1) { vx -= dx / d * 1.6; vz -= dz / d * 1.6; }
     this.walk(a, vx, vz, dt, going);
     const moving = a.speed > 0.25 && going; a.pose = moving ? 'walk' : this.restPose(a); a.phase += a.speed * dt * (a.pet ? 7 : a.race === 'dwarf' ? 5.4 : 4.4);
-    // eyes on the hero
     const look = Math.atan2(dx, dz) - a.rig.body.rotation.y, rel = Math.atan2(Math.sin(look), Math.cos(look)); a.headYaw = seeing && Math.abs(rel) < 2.2 ? clamp(rel, -1.05, 1.05) : 0;
     if (held || (seeing && !moving && d < 3 && a.doing !== 'work')) a.yaw = Math.atan2(dx, dz);
     else if (!moving && a.face) a.yaw = Math.atan2(a.face[0] - p.x, a.face[2] - p.z);
-    // small talk
     if (!moving && !a.talking && (a.chatT -= dt) <= 0) {
       a.chatT = 6 + Math.random() * 9; if (a.work === 'hammer' && a.doing === 'work' && d < 14) g.sfx('mine', 0.12, p.x, p.z);
       if (a.emoteT <= 0 && (a.doing === 'gather' || a.doing === 'visit' || Math.random() < 0.35)) a.show(a.pet ? pick(['heart', a.kind === 'cat' ? 'fish' : 'bang', 'zzz'] as Emote[]) : g.rain > 0.4 ? 'drop' : a.doing === 'gather' ? pick(['laugh', 'note', 'flame', 'bread', 'dots'] as Emote[]) : pick([a.icon, 'dots'] as Emote[]));
     }
     this.draw(a, dt);
   }
-  private heel(a: Agent, d: number, dt: number) { // a dog with a job
+  private heel(a: Agent, d: number, dt: number) {
     const v = this.village!, h = this.g.hero.pos; if (Math.hypot(h.x - v.s.x, h.z - v.s.z) > v.s.r + 30) { if (a.doing === 'follow') this.next(a); return; }
     if (d > 3.2) { a.stuck += dt; if (a.doing !== 'follow' || !a.way.length || a.stuck > 1.2) { a.stuck = 0; const an = this.g.hero.yaw + 2.6; a.plan = { x: h.x + Math.sin(an) * 1.4, y: h.y, z: h.z + Math.cos(an) * 1.4, doing: 'follow' }; } } else if (d < 1.9 && a.doing === 'follow') { a.way = []; a.wait = 3; }
   }
   private walk(a: Agent, vx: number, vz: number, dt: number, wants: boolean) {
     const w = this.g.world, p = a.pos, x0 = p.x, z0 = p.z, feet = Math.floor(p.y + 0.05); a.speed = 0;
-    if (solidAt(w, p.x, p.y, p.z)) { const q = roomNear(w, p.x, p.y, p.z, 4) ?? a.spot; if (q) { p.set(q[0], q[1], q[2]); a.way = []; a.wait = 0.5; } return; } // somebody built a wall on them
+    if (solidAt(w, p.x, p.y, p.z)) { const q = roomNear(w, p.x, p.y, p.z, 4) ?? a.spot; if (q) { p.set(q[0], q[1], q[2]); a.way = []; a.wait = 0.5; } return; }
     for (let k = 0; k < 2; k++) {
       const mx = k ? 0 : vx * dt, mz = k ? vz * dt : 0; if (!mx && !mz) continue; const X = p.x + mx, Z = p.z + mz;
       if (!solidAt(w, X, p.y, Z)) { if (wants || (w.floorAt(X, p.y + 0.05, Z) >= p.y - 1.1 && !(p.y < SEA + 0.1 && w.isWater(Math.floor(X), Math.floor(Z))))) { p.x = X; p.z = Z; } }
@@ -647,14 +620,13 @@ export class Npcs implements NpcsApi {
     a.vy = Math.max(-18, a.vy - 20 * dt); p.y += a.vy * dt; if (p.y <= f) { p.y = f; a.vy = 0; }
     a.speed = dt > 0 ? Math.hypot(p.x - x0, p.z - z0) / dt : 0; if (!wants || a.doing === 'follow') return;
     if (a.speed >= a.pace * 0.25) { a.stuck = Math.max(0, a.stuck - dt); return; }
-    if ((a.stuck += dt) < 1.1) return; a.stuck = 0; // try another way twice, then simply step over the trouble
+    if ((a.stuck += dt) < 1.1) return; a.stuck = 0;
     if (++a.tries > 2) { const q = a.way[a.step]; if (q) { p.set(q[0], q[1], q[2]); a.vy = 0; } a.tries = 0; } else { const e = a.way[a.way.length - 1]; if (e) a.plan = { x: e[0], y: e[1], z: e[2], doing: a.doing, face: a.face ?? undefined }; a.way = []; }
   }
   private draw(a: Agent, dt: number) {
     const r = a.rig.root, p = a.pos; a.visY += (p.y - a.visY) * Math.min(1, dt * 14); if (Math.abs(a.visY - p.y) > 1.6) a.visY = p.y;
     r.visible = a.size > 0.02; r.position.set(p.x, a.visY, p.z); a.rig.body.scale.setScalar(a.size < 1 && a.kind !== 'ghost' ? 0.3 + a.size * 0.7 : 1);
     const turn = a.yaw - a.rig.body.rotation.y; a.rig.body.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 9); a.rig.pose(dt, a);
-    // speech bubble, or a gold mark when there is something to ask
     a.emoteT -= dt; const ask = a.emoteT <= 0 && !a.talking && !a.asleep && this.wants(a), m = a.emote; m.visible = (a.emoteT > 0 || ask) && r.visible; if (!m.visible) return;
     if (ask) m.geometry = emoteShape('quest'); const yaw = this.g.view?.yaw ?? Math.PI / 4, low = (a.pose === 'sit' || a.pose === 'sleep') && !a.pet ? 0.35 : a.kind === 'ghost' ? -0.42 : 0;
     m.position.set(p.x, a.visY + a.rig.height + 0.24 - low + Math.sin(a.t * 3) * 0.05, p.z); m.rotation.set(-this.g.view.pitch, yaw, 0); m.scale.setScalar((ask ? 1.3 : Math.min(1, a.emoteT * 6 + 0.01)) * (a.pet ? 0.75 : 1));
@@ -666,7 +638,6 @@ export class Npcs implements NpcsApi {
   private can(id: ItemId, n: number) { return (this.g.count(id) ?? 0) >= n; }
   private ready(q: Quest) { return q.need ? this.can(q.need, q.n ?? 1) : !!q.ready?.(this.g); }
 
-  /* ---------- for main and the map ---------- */
   private awake(): Agent[] { const o = this.village ? this.village.people.filter(a => !a.asleep && !a.delay) : []; if (this.orrin && !this.orrin.a.gone) o.push(this.orrin.a); return o; }
   nearest(x: number, z: number, r: number): NpcInfo | null {
     let b: Agent | null = null, bd = r; const y = this.g.hero.pos.y;
@@ -676,13 +647,11 @@ export class Npcs implements NpcsApi {
   }
   list(): NpcInfo[] { return this.awake().filter(a => a.kind !== 'folk' && a.kind !== 'cat').map(a => ({ id: a.id, name: a.name, x: a.pos.x, y: a.pos.y, z: a.pos.z })); }
 
-  /* =============================== talking =============================== */
-  /** Lines come back in a shuffled order, so nothing repeats until all of it was heard. */
   private deal<T>(key: string, a: readonly T[]): T {
     let q = this.bag.get(key); if (!q || !q.length) { q = a.map((_, i) => i); for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; } this.bag.set(key, q); } return a[Math.min(a.length - 1, q.pop()!)];
   }
   private once(k: string) { if (this.flag(k)) return false; this.setFlag(k); return true; }
-  private today(k: string) { if (this.flag(k) === this.g.day + 1) return false; this.setFlag(k, this.g.day + 1); return true; } // +1 so day 0 counts too
+  private today(k: string) { if (this.flag(k) === this.g.day + 1) return false; this.setFlag(k, this.g.day + 1); return true; }
   private bond(id: string) { return Math.floor((this.g.save.bonds[id] ?? 0) + 1e-6); }
   private grow(id: string, by: number) {
     const b = this.g.save.bonds, was = this.bond(id); b[id] = Math.min(5, Math.round(((b[id] ?? 0) + by) * 100) / 100); const now = this.bond(id), a = this.find(id); a?.show('heart', 2.6);
@@ -696,7 +665,6 @@ export class Npcs implements NpcsApi {
     if (id.startsWith('door:')) { const p = PEOPLE.get(id.slice(5)), a = this.village?.people.find(q => q.id === id.slice(5)); await g.ui.talk([{ who: a?.name ?? p?.name ?? '', text: p?.door ?? '(Fast asleep. Smiling about something.)', portrait: p?.id ?? (a?.pet ? '' : 'villager:' + a?.name) }]); return; }
     const a = this.find(id); if (!a) return; this.busy = true; a.talking = true; a.wave = 0; a.emoteT = 0;
     const dx = a.pos.x - g.hero.pos.x, dz = a.pos.z - g.hero.pos.z; if (Math.hypot(dx, dz) > 0.2) { g.hero.yaw = Math.atan2(dx, dz); a.yaw = Math.atan2(-dx, -dz); }
-    // the world is paused during a talk: keep this one person moving anyway
     let t0 = performance.now(); const live = (t: number) => { if (!a.talking) return; const dt = clamp((t - t0) / 1000, 0, 0.05); t0 = t; if (performance.now() - this.last > 120) { a.t += dt; a.pose = a.pet ? 'sit' : 'talk'; a.speed = 0; this.draw(a, dt); } requestAnimationFrame(live); }; requestAnimationFrame(live);
     try { if (a.pet) await this.petting(a); else if (a.kind === 'folk') await this.folkTalk(a); else await this.namedTalk(PEOPLE.get(id)!, a); } finally { a.talking = false; this.busy = false; a.wait = Math.max(a.wait, 1.5); }
     g.emit({ k: 'talk', npc: id });
@@ -764,12 +732,10 @@ export class Npcs implements NpcsApi {
       const c0 = await say(open, opts.map(o => o[0])), o = opts[c0] ?? opts[opts.length - 1]; if (!(await o[1]())) return; open = [this.deal('menu' + id, p.menu)];
     }
   }
-  /** Up to four things in the bag worth giving; what they like comes first (a quiet hint). */
   private presents(p: Person): ItemId[] {
     const have = new Set<ItemId>(); for (const s of this.g.save.inv?.slots ?? []) if (s && s.n > 0 && !['coin', 'soil', 'sand', 'snow'].includes(s.id) && !/^(sword|dagger|axe|spear|bow|pick|armor|core)_|^(shadowbane|widow_cutlass|heatstrike|skyreach|ashura|dawnpiercer|warden_link|drowned_pearl|dragon_heart|first_light|glider|arrow|chest|table|forge)$/.test(s.id)) have.add(s.id);
     return [...have].sort((a, b) => Number(p.likes.includes(b)) - Number(p.likes.includes(a))).slice(0, 4);
   }
-  /** Idris marks the nearest place you have not seen. Returns what he says, or null when nothing is left. */
   private reveal(quiet = false): string | null {
     const g = this.g, h = g.hero.pos, seen = g.save.seen; let s: Structure | null = null, bd = 1e9;
     for (const r of [150, 320, 640]) { for (const q of this.places(h.x, h.z, r)) { const d = Math.hypot(q.x - h.x, q.z - h.z); if (d < bd && d > 24 && !seen.includes(q.id) && !['keep', 'galleon', 'nest'].includes(q.kind)) { bd = d; s = q; } } if (s) break; }

@@ -1,7 +1,3 @@
-// Playing together. One laptop runs the server window and keeps the world; everybody else is a guest. The devices find each other through
-// the public PeerJS server and then talk directly (WebRTC). Every guest builds the same land from the same seed, plays in it as if alone,
-// and passes on what it changed: blocks and things at once (World.onOp), chests, gardens and beacons twice a second (share.ts), its own
-// bag and progress every few seconds. 7.0: no monsters and animals yet, those come with 7.1.
 import Peer, { type DataConnection } from 'peerjs';
 import { Hero, type Act } from './actors';
 import { ITEMS } from './items';
@@ -14,18 +10,14 @@ import type { PixelView } from './pixel';
 import type * as THREE from 'three';
 
 export const PROTO = 3, NEWEST = 13;
-/** Tells each side how it looks from outside, so that two homes can find a direct way. There is no relay: PeerJS' own ones are gone (2027). A network that forbids direct ways needs one, and it is enough if the server has it. */
 const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
-export interface Land { name: string; seed: number; gen: number; time: number; day: number; /** which of the server's worlds */ id: string; flat: boolean }
+export interface Land { name: string; seed: number; gen: number; time: number; day: number; id: string; flat: boolean }
 export interface Ticket { code: string; name: string; look: Look; land: Land; at: [number, number, number, number] | null }
 type Msg = { k: string } & Record<string, any>;
-/** The world as the server hands it over at the door. */
 export interface Welcome { id: number; land: Land; mode: Mode; op: boolean; me: Record<string, any> | null; at: Ticket['at']; edits: [number, number, number, number][]; props: [string, number, number, number, number][]; gone: [number, number][]; doc: Entry[]; weather: WeatherId; rules?: { keep?: boolean } }
 
-/** "lumi 4827", "LUMI4827" and "Lumi-4827" are the same code. */
 export function cleanCode(s: string) { const m = /^([A-Z]{3,8})(\d{4})$/.exec(s.toUpperCase().replace(/[^A-Z0-9]/g, '')); return m ? `${m[1]}-${m[2]}` : ''; }
 const addressOf = (code: string) => 'k7vq-' + code.toLowerCase(), hex = (n: number) => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, '0')).join('');
-/** What this device shows a server to be known again: a different one for every code. */
 function token(code: string) { const k = 'solace-guest-' + code; try { let t = localStorage.getItem(k); if (!t) localStorage.setItem(k, (t = hex(16))); return t; } catch { return hex(16); } }
 export const lastGuest = () => { try { return JSON.parse(localStorage.getItem('solace-guest') || 'null') as { code: string; name: string; look: Look } | null; } catch { return null; } };
 const fine = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
@@ -36,10 +28,9 @@ const WHY: Record<string, string> = {
   deny: 'The owner of the world said no.', kick: 'The owner of the world sent you out.', ban: 'The owner of the world does not want you back.', full: 'The world is full. Ask the owner for a chair.', old: 'This game and the server are not the same version. Update both.', twice: 'You came in from another window.', bye: 'The server was switched off.',
 };
 
-/** One wire to the server. Calls back with messages, and with an end that says why. */
 class Wire {
-  private peer: Peer; private c: DataConnection | null = null; private over = false; private late = 0; private buf = ''; private beat = 0; /** last sign of life */ heard = performance.now();
-  constructor(private t: { code: string; name: string; look: Look }, public got: (m: Msg) => void, public end: (why: string) => void, /** only asks to be let in, does not walk in yet */ peek = false) {
+  private peer: Peer; private c: DataConnection | null = null; private over = false; private late = 0; private buf = ''; private beat = 0; heard = performance.now();
+  constructor(private t: { code: string; name: string; look: Look }, public got: (m: Msg) => void, public end: (why: string) => void, peek = false) {
     this.peer = new Peer(hex(12), { config: ICE, debug: 0 }); this.late = window.setTimeout(() => this.stop('net'), 15000);
     this.peer.on('open', () => {
       if (this.c || this.over) return; const c = (this.c = this.peer.connect(addressOf(t.code), { reliable: true, serialization: 'json' })); clearTimeout(this.late); this.late = window.setTimeout(() => this.stop('blocked'), 25000);
@@ -53,29 +44,26 @@ class Wire {
     if (m.k === '+') { this.buf += m.s; if (!m.e) return; const all = this.buf; this.buf = ''; try { m = JSON.parse(all); } catch { this.stop('lost'); return; } }
     if (m.k === 'no') this.stop(m.why in WHY ? m.why : 'deny'); else this.got(m);
   }
-  /** One message carries 16 KB at most: longer ones go in pieces. */
-  send(m: Msg) { if (this.c?.open) try { const t = JSON.stringify(m); if (t.length < 4000) this.c.send(m); else for (let i = 0; i < t.length; i += 4000) this.c.send({ k: '+', s: t.slice(i, i + 4000), e: i + 4000 >= t.length ? 1 : 0 }); } catch { /* the end will be told */ } }
-  /** bytes waiting: a slow line gets fewer messages, not older ones */ get behind() { return this.c?.dataChannel?.bufferedAmount ?? 0; }
+  send(m: Msg) { if (this.c?.open) try { const t = JSON.stringify(m); if (t.length < 4000) this.c.send(m); else for (let i = 0; i < t.length; i += 4000) this.c.send({ k: '+', s: t.slice(i, i + 4000), e: i + 4000 >= t.length ? 1 : 0 }); } catch { } }
+  get behind() { return this.c?.dataChannel?.bufferedAmount ?? 0; }
   stop(why = '') { if (this.over) return; this.over = true; clearTimeout(this.late); clearInterval(this.beat); setTimeout(() => this.peer.destroy(), 250); if (why) this.end(why); }
 }
 
-/** From the title screen: knock, wait to be let in, and learn which land to grow. */
 export function knock(t: { code: string; name: string; look: Look }, say: (s: string) => void): { done: Promise<Ticket | null>; cancel: () => void } {
   let cancel = () => {}; say('Looking for the server...');
   const done = new Promise<Ticket | null>(res => {
-    const w = new Wire(t, m => { if (m.k === 'wait') say('Knocked. Now the owner has to let you in on the laptop.'); else if (m.k === 'ok') { const land = fixLand(m.land); w.stop(); if (!land || land.gen > NEWEST) { say(WHY.old); res(null); return; } try { localStorage.setItem('solace-guest', JSON.stringify(t)); } catch { /* asked again next time */ } const a = m.at; res({ ...t, land, at: Array.isArray(a) && a.length === 4 && a.every(fine) ? a as Ticket['at'] : null }); } }, why => { say(WHY[why] ?? 'The line broke. Try again.'); res(null); }, true);
+    const w = new Wire(t, m => { if (m.k === 'wait') say('Knocked. Now the owner has to let you in on the laptop.'); else if (m.k === 'ok') { const land = fixLand(m.land); w.stop(); if (!land || land.gen > NEWEST) { say(WHY.old); res(null); return; } try { localStorage.setItem('solace-guest', JSON.stringify(t)); } catch { } const a = m.at; res({ ...t, land, at: Array.isArray(a) && a.length === 4 && a.every(fine) ? a as Ticket['at'] : null }); } }, why => { say(WHY[why] ?? 'The line broke. Try again.'); res(null); }, true);
     cancel = () => { w.stop(); res(null); };
   });
   return { done, cancel: () => cancel() };
 }
 
-/** Through the door: the whole world comes over. What arrives after it waits until the game is ready. */
 export interface Inside { wire: Wire; first: Welcome; late: Msg[] }
 export function walkIn(t: Ticket): Promise<Inside | string> {
   return new Promise(res => { const late: Msg[] = []; let first: Welcome | null = null; const wire: Wire = new Wire(t, m => { if (first) late.push(m); else if (m.k === 'ok') { first = m as unknown as Welcome; if (!fixLand(first.land) || first.land.gen > NEWEST) { wire.stop(); res(WHY.old); } else res({ wire, first, late }); } }, why => res(WHY[why] ?? 'The line broke. Try again.')); });
 }
 
-const PAST = 160; // the others are drawn this many ms ago, so that there is always a next step to walk to
+const PAST = 160;
 interface Shot { t: number; x: number; y: number; z: number; yaw: number; sp: number; fl: number }
 class Friend {
   hero: Hero; tag: HTMLElement; private shots: Shot[] = []; private held = ''; private act = -1;
@@ -103,11 +91,10 @@ class Friend {
 
 export interface PartyHost {
   hero: Hero; view: PixelView; scene: THREE.Scene; world: World; save: SaveState; held: () => string; worn: () => Worn; toast: (s: string) => void; hidden: () => boolean; playing: () => boolean;
-  sky: (time: number, day: number, rate?: number) => void; weather: (w: WeatherId) => void; /** put hero, clock and bag into the save */ store: () => void;
-  /** the line came back: take over the world as it is now */ restore: (w: Welcome) => void; /** things changed that somebody has to draw anew */ changed: (keys: string[]) => void; /** a beacon somebody else lit */ lit: (id: string, who: string) => void;
-  /** an order of the owner */ act: (m: Msg) => string | void; /** come in again, as another kind of player or into a new world */ again: () => void; morning: () => void; keeper: (on: boolean) => void; sfx: (n: 'click' | 'deny' | 'lumi') => void;
+  sky: (time: number, day: number, rate?: number) => void; weather: (w: WeatherId) => void; store: () => void;
+  restore: (w: Welcome) => void; changed: (keys: string[]) => void; lit: (id: string, who: string) => void;
+  act: (m: Msg) => string | void; again: () => void; morning: () => void; keeper: (on: boolean) => void; sfx: (n: 'click' | 'deny' | 'lumi') => void;
 }
-/** Inside the world. Comes back by itself when the line breaks; until then the game stands still. */
 export class Party {
   private wire: Wire | null; private friends = new Map<number, Friend>(); private box = document.createElement('div'); private note = document.createElement('div'); private lines = document.createElement('div'); private field = document.createElement('input'); private bubble = document.createElement('button');
   private next = 0; private tries = 0; private again = 0; private acts = 0; private act = ''; private secs = 0.3; on = true; private since = performance.now(); private shut = false;
@@ -120,9 +107,8 @@ export class Party {
     addEventListener('pagehide', () => this.leave()); document.addEventListener('visibilitychange', () => { if (document.hidden) this.flush(); else if (!this.on && !this.shut) { this.tries = 0; this.open(); } });
     this.keepBag = !!inside.first.rules?.keep; this.wire = inside.wire; this.tie(inside.wire); for (const m of inside.late) this.got(m);
   }
-  /** rule of the owner: nothing is lost by falling */ keepBag = false;
+  keepBag = false;
   get size() { return this.friends.size + 1; }
-  /* ---------- the line ---------- */
   private tie(w: Wire) { w.got = m => { if (this.wire === w) this.got(m); }; w.end = why => { if (this.wire === w) this.broken(why); }; }
   private open() { clearTimeout(this.again); this.wire?.stop(); this.say(this.tries ? 'Line lost. Coming back...' : 'Joining...'); const w = new Wire(this.t, () => {}, () => {}); this.wire = w; this.tie(w); }
   private broken(why: string) {
@@ -148,21 +134,16 @@ export class Party {
     else if (m.k === 'chat') this.line(String(m.who ?? ''), String(m.t ?? '')); else if (m.k === 'morning') { if (this.inBed) { this.inBed = false; this.h.morning(); } }
     else if (m.k === 'do') { const no = this.h.act(m); if (no) this.wire?.send({ k: 'oops', t: no }); } else if (m.k === 'again') { this.flush(); this.shut = true; this.on = false; setTimeout(() => { this.wire?.stop(); this.h.again(); }, 350); }
   }
-  /* ---------- what is passed on ---------- */
-  /** Everything that changed here goes out now, in an order nobody can trip over: world, shared things, own bag. */
   flush() {
     if (!this.on || !this.wire) return; if (this.ops.length) { for (let i = 0; i < this.ops.length; i += 3000) this.wire.send({ k: 'ops', l: this.ops.slice(i, i + 3000) }); this.ops = []; } const l = this.share.changes(); if (l.length) this.wire.send({ k: 'set', l });
     if (!this.h.playing()) return; this.h.store(); const me = mine(this.h.save), t = JSON.stringify(me); if (t !== this.told) { this.told = t; this.wire.send({ k: 'me', me }); }
   }
-  /** Only one pair of hands in a chest. Calls back once it is ours, with everything in it as it is now. */
   hold(key: string, go: () => void) { if (!this.on) return; if (this.holding === key) { go(); return; } this.flush(); this.ask = { key, go }; this.wire!.send({ k: 'hold', key }); }
-  /** somebody else has this chest open */ locked(key: string) { return this.locks.has(key) && this.holding !== key; }
+  locked(key: string) { return this.locks.has(key) && this.holding !== key; }
   bed(on: boolean) { if (this.inBed === on) return; this.inBed = on; this.wire?.send({ k: 'bed', on: on ? 1 : 0 }); }
-  /* ---------- talking ---------- */
   talk(first = '') { if (!this.on) return; this.field.hidden = false; this.field.value = first; this.box.classList.add('talking'); this.field.focus({ preventScroll: true }); }
   private hush() { if (this.field.hidden) return; this.field.hidden = true; this.field.value = ''; this.box.classList.remove('talking'); this.field.blur(); }
   line(who: string, text: string) { const p = document.createElement('p'); if (who) { const b = document.createElement('b'); b.textContent = who; p.append(b, ' '); } p.append(text.slice(0, 400)); this.lines.append(p); while (this.lines.children.length > 8) this.lines.firstChild!.remove(); setTimeout(() => p.classList.add('old'), 9000); }
-  /* ---------- every frame, also while a window is open ---------- */
   update(dt: number, time: number) {
     const n = performance.now(), h = this.h.hero; for (const f of this.friends.values()) f.update(dt, time); this.tags();
     if (this.on && this.wire && n - this.wire.heard > 15000) { const w = this.wire; this.wire = null; w.stop(); this.broken('lost'); return; } if (!this.on || !this.wire) return;
@@ -172,7 +153,6 @@ export class Party {
     if (n < this.next || !this.h.playing()) return; this.next = n + 80; if (this.ops.length) { this.wire.send({ k: 'ops', l: this.ops }); this.ops = []; } if (this.wire.behind > 20000) return; const r = (v: number) => Math.round(v * 100) / 100, w = this.h.worn();
     this.wire.send({ k: 'at', a: [r(h.pos.x), r(h.pos.y), r(h.pos.z), r(Math.atan2(Math.sin(h.yaw), Math.cos(h.yaw))), r(h.speed), (h.grounded ? 1 : 0) | (h.swimming ? 2 : 0) | (h.gliding ? 4 : 0) | (h.sprinting ? 8 : 0), this.h.held(), SLOTS4.map(s => w[s] ?? ''), this.acts, this.act, r(this.secs)] });
   }
-  /** Names over the heads; whoever is out of sight is named at the edge of the screen, with the distance. */
   private tags() {
     this.box.classList.toggle('off', this.h.hidden()); const me = this.h.hero.pos;
     for (const f of this.friends.values()) {

@@ -1,4 +1,3 @@
-// The people of Highmere: three with a whole story, and what the others say in passing. Same sheet as the cast in npcs.ts.
 import type { ItemId, Offer } from './api';
 import type { Person } from './npcs';
 
@@ -64,7 +63,6 @@ export const COURT: Person[] = [
     },
   },
 ];
-/** The townspeople, their children, and the ones in blue who stand very straight. */
 export const CITY = {
   folk: ['Welcome to Highmere! Mind the street, it has just been swept. By me. Twice.', 'We never went dark. Nearly! One candle. You would not believe how many people fit around one candle.', 'You came in through the GATE? From OUTSIDE? What is it like? Is it still big?', 'My cousin lives in Little Oxley. He writes that you lit a hill for them. He underlined it.', 'Throw a coin in the fountain. Pell fishes them out on Sundays.', 'I sell hats. Business is good. A town is mostly heads.', 'If you go into the town hall, wipe your feet. If you meet the mayor, pretend that you did.', 'My window looks at the wall. I painted a view on it. I put you in it, very small, coming home.', 'There is a race around the wall every spring. The captain wins. She is not even in it.'],
   kid: ['Are you a knight? You smell like a knight.', 'I am a guard! Halt! ...Now you have to halt.', 'I can see my house from the wall! It looks exactly like my house!', 'The mayor let me ring the bell. Once. I am not allowed any more.'],

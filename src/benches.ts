@@ -1,6 +1,3 @@
-// Making things by hand: the camera leans over the table, the bag lies open beside it, and everything is dragged to where it belongs and worked there by Lumi's light.
-// Handcraft and Workbench: lay the pieces out. Forge: melt, shape on the anvil, over the form or in sand, quench, fit the soft parts. Campfire: stir the pot or flip the pan.
-// Nothing is taken from the bag before the thing is finished, so leaving halfway costs nothing. What lies over the picture is bench-ui.ts.
 import * as THREE from 'three';
 import { Bits, bodyMat, boxGeo, type BodyMat, type Box } from './actors';
 import { Cloud } from './ambience';
@@ -14,23 +11,22 @@ import type { Floor } from './bench-floor';
 
 export interface Label { k: string; x: N; y: N; text: string; cls?: string; icon?: string }
 export interface Host {
-  /** creative: everything is there and nothing runs out */ free: boolean;
-  /** how many of it there are */ have(id: ItemId): N; /** what is in the bag, in its order */ bag(): ItemId[]; /** pay and receive */ pay(r: Recipe): 'ok' | 'poor' | 'full'; sfx(n: Sfx, v?: N): void;
-  /** the line of help */ hint(text: string | null): void; labels(l: Label[]): void; /** several things could come of this: which? */ choose(list: Recipe[]): void; made(r: Recipe): void; /** the name under the finger */ name(text: string | null, x: N, y: N): void; /** the book on the table was touched */ book(): void; /** somebody did the thing that was asked for */ did(k: string): void;
+  free: boolean;
+  have(id: ItemId): N; bag(): ItemId[]; pay(r: Recipe): 'ok' | 'poor' | 'full'; sfx(n: Sfx, v?: N): void;
+  hint(text: string | null): void; labels(l: Label[]): void; choose(list: Recipe[]): void; made(r: Recipe): void; name(text: string | null, x: N, y: N): void; book(): void; did(k: string): void;
 }
 interface Pile { id: ItemId; i: N; g: THREE.Group; x: N; z: N }
 interface Held { id: ItemId | 'bar' | 'spoon'; o: THREE.Object3D; cell: Pile | null; spot: Key | null; moved: boolean; sx: N; sy: N; vx: N; y: N }
-/** where the finger should go: from a pile, or a place to tap, or both */ export interface Aim { take?: ItemId; from?: [N, N, N]; to?: [N, N, N] }
+export interface Aim { take?: ItemId; from?: [N, N, N]; to?: [N, N, N] }
 
-/** how big a raw thing is in the air and on the table */ const RAW = 4.4;
+const RAW = 4.4;
 const CANDLE = new THREE.Color('#ffc45a'), EMBER = new THREE.Color('#ff6a2a'), LUMI = new THREE.Color('#7fdcff'), WHITE = new THREE.Color('#ffffff'), FLAME = ['#ffd878', '#ff9a30', '#e2481c'].map((c, i) => new THREE.Color(c).multiplyScalar(1.5 - i * 0.2));
 
-/* ================================================================================================= */
 export abstract class Bench {
   readonly scene = new THREE.Scene(); protected reel = new Reel(); protected bits = new Bits(260, 420); private spark = new THREE.Group(); protected mist: Cloud; protected halo: Cloud; protected flames: Cloud; private puffs: { x: N; y: N; z: N; vx: N; vy: N; vz: N; t: N; d: N; s: N; c: THREE.Color }[] = []; private flashes: { x: N; y: N; z: N; s: N; t: N; c: THREE.Color }[] = [];
   protected sun = new THREE.DirectionalLight('#ffe9c8', 2.5); protected sky = new THREE.HemisphereLight('#c9d8f2', '#8a6a52', 1.35); private lamp = new THREE.PointLight('#8fe3ff', 0, 9, 1.5); private orb: THREE.Mesh; private orbTo = new V3(); private ray = { o: new V3(), d: new V3() };
-  protected ptr = { x: innerWidth / 2, y: innerHeight / 2 }; protected piles: Pile[] = []; page = 0; pages = 1; protected held: Held | null = null; protected t = 0; /** nobody may touch anything just now */ busy = false; guide: Recipe | null = null; protected tool: Record<string, THREE.Object3D> = {}; protected rest: Record<string, [N, N, N, N]> = {}; protected using: THREE.Object3D | null = null;
-  protected ghostMat: BodyMat; protected book: ReturnType<typeof bookProp> | null = null; bookOpen = false; protected kick = 0; private look = { x: 0, z: 0 }; private aimT = 0; private arrow: THREE.Mesh; private glide: { o: THREE.Mesh; id: string } | null = null; /** show the way all the time (a first lesson) */ teach = false; protected nightly = 0; /** where Lumi waits */ protected home: [N, N] = [6.7, -0.9];
+  protected ptr = { x: innerWidth / 2, y: innerHeight / 2 }; protected piles: Pile[] = []; page = 0; pages = 1; protected held: Held | null = null; protected t = 0; busy = false; guide: Recipe | null = null; protected tool: Record<string, THREE.Object3D> = {}; protected rest: Record<string, [N, N, N, N]> = {}; protected using: THREE.Object3D | null = null;
+  protected ghostMat: BodyMat; protected book: ReturnType<typeof bookProp> | null = null; bookOpen = false; protected kick = 0; private look = { x: 0, z: 0 }; private aimT = 0; private arrow: THREE.Mesh; private glide: { o: THREE.Mesh; id: string } | null = null; teach = false; protected nightly = 0; protected home: [N, N] = [6.7, -0.9];
   constructor(protected view: PixelView, protected h: Host, readonly at: Station) {
     const s = this.scene; s.background = new THREE.Color('#0d0b12'); this.sun.castShadow = true; { const n = matchMedia('(pointer:coarse)').matches ? 1024 : 2048; this.sun.shadow.mapSize.set(n, n); } Object.assign(this.sun.shadow.camera, { left: -24, right: 24, top: 18, bottom: -18, near: 1, far: 80 }); this.sun.shadow.bias = -0.001; this.sun.shadow.normalBias = 0.05; this.sun.position.set(-9, 26, -9); s.add(this.sun, this.sun.target, this.sky, this.lamp);
     this.spark.scale.setScalar(2.4); this.spark.add(this.bits.mesh); s.add(this.spark); this.mist = new Cloud(s, 'mist', 90); this.halo = new Cloud(s, 'halo', 70); this.flames = new Cloud(s, 'glow', 70); this.ghostMat = bodyMat(); this.ghostMat.u.uTint.value.set(1.15, 1.05, 0.8, 0.35);
@@ -41,32 +37,26 @@ export abstract class Bench {
   protected tools(k: string, b: Box[] | THREE.Object3D, at: [N, N, N, N]) { this.tool[k] = b instanceof THREE.Object3D ? b : mesh(b); this.rest[k] = at; this.put(this.tool[k], at[0], at[1], at[2], at[3]); }
   protected bookAt(x: N, z: N, y = 0, ry = -0.12) { this.book = bookProp(); this.put(this.book.root, x, y, z, ry); }
 
-  /** the ground changes with the place; everything standing on it stays */
   private earth: THREE.Mesh | null = null; private earthKey = ''; protected low = 0; protected bare(_x: N, _z: N): boolean { return false; } protected gloom = 0;
   lieOn(f: Floor, gloom: N) { this.gloom = gloom; if (f.key === this.earthKey) return; this.earthKey = f.key; if (this.earth) { this.scene.remove(this.earth); this.earth.geometry.dispose(); } this.earth = mesh(f.build((x, z) => this.bare(x, z), this.low)); this.earth.castShadow = false; this.scene.add(this.earth); this.sky.groundColor.set(f.bounce); if (this.caps) this.caps.visible = f.wild; }
-  /** toadstools, where anything grows at all */ protected caps: THREE.Mesh | null = null;
-  /** Lumi points at the book */ beckon = false;
+  protected caps: THREE.Mesh | null = null;
+  beckon = false;
 
-  /* ---------- coming and going ---------- */
   open() { const a = innerWidth / innerHeight; this.view.yaw = this.view.yawTo = 0; this.view.pitch = this.view.pitchTo = 1.13; this.view.setZoom(Math.max(1, 32.5 / (15.5 * a)) / (a >= 1 ? 1 : Math.min(1.6, Math.max(0.92, 10.5 / (15.5 * a))))); this.view.dist = 15.5 * this.view.zoom * (a >= 1 ? 1 : Math.min(1.6, Math.max(0.92, 10.5 / (15.5 * a)))) / 2 / 0.414 * 1.12; this.page = 0; this.sort(); this.help(); }
-  /** Everything goes back into the bag, where it still is. */
   close() { this.reel.cut(); this.held && this.scene.remove(this.held.o); this.held = null; this.busy = false; this.using = null; this.puffs = []; this.flashes = []; for (const [k, o] of Object.entries(this.tool)) { const [x, y, z, r] = this.rest[k]; o.position.set(x, y, z); o.rotation.set(0, r, 0); } this.reset(); this.guide = null; this.teach = false; }
-  /** forget what lies there */ abstract reset(): void;
-  /** what to do next, and where */ protected abstract next(): { text: string | null; aim: Aim | null };
+  abstract reset(): void;
+  protected abstract next(): { text: string | null; aim: Aim | null };
   protected way: Aim | null = null; help() { const n = this.busy ? { text: null, aim: null } : this.next(); this.h.hint(n.text); if (JSON.stringify(n.aim) !== JSON.stringify(this.way)) this.aimT = 0; this.way = n.aim; }
   choose(r: Recipe | null) { if (this.busy) return; this.guide = r; this.page = 0; this.sort(); this.help(); }
 
-  /* ---------- the bag ---------- */
-  /** what is asked for first, then everything this place has a use for */
   sort() {
     const want = this.guide ? costOf(this.guide.cost).map(c => c[0]) : [], use = useful(this.at), all = [...new Set([...want, ...this.h.bag().filter(id => use.has(id))])]; this.pages = Math.max(1, Math.ceil(all.length / CELLS)); this.page = clamp(this.page, 0, this.pages - 1); const now = all.slice(this.page * CELLS, (this.page + 1) * CELLS);
     now.forEach((id, i) => { const old = this.piles[i], full = this.h.have(id) > 0; if (old && old.id === id && old.g.userData.full === full) return; if (old) this.scene.remove(old.g); const [x, z] = cellAt(i), g = new THREE.Group(); g.userData.full = full; this.put(g, x, 0.66, z); const n = this.h.have(id), m = thing(id, full ? undefined : this.ghostMat); m.scale.setScalar(3.4); m.rotation.y = -0.35 + (i % 3) * 0.3; g.add(m); if (n > 9) { const q = thing(id); q.scale.setScalar(2.9); q.position.set(0.35, 0.05, 0.5); q.rotation.y = 0.9; g.add(q); m.position.set(-0.25, 0, -0.3); } this.piles[i] = { id, i, g, x, z }; });
     while (this.piles.length > now.length) this.scene.remove(this.piles.pop()!.g);
   }
   turn(d: N) { this.page = (this.page + d + this.pages) % this.pages; this.sort(); this.h.sfx('click', 0.5); }
-  /** enough of it for a recipe? */ protected short(r: Recipe): string | null { const q = costOf(r.cost).find(([id, n]) => this.h.have(id) < n); return q ? `It takes ${q[1]} ${ITEMS[q[0]].name.toLowerCase()}. You have ${this.h.have(q[0])}.` : null; }
+  protected short(r: Recipe): string | null { const q = costOf(r.cost).find(([id, n]) => this.h.have(id) < n); return q ? `It takes ${q[1]} ${ITEMS[q[0]].name.toLowerCase()}. You have ${this.h.have(q[0])}.` : null; }
 
-  /* ---------- fingers ---------- */
   protected where(px: N, py: N, y: N): [N, N] { const { o, d } = this.ray; this.view.ray(px, py, o, d); const t = (y - o.y) / d.y; return [o.x + d.x * t, o.z + d.z * t]; }
   private cellUnder(x: N, z: N) { return this.piles.find(p => Math.abs(p.x - x) < TRAY.w / 2 && Math.abs(p.z - z) < TRAY.d / 2); }
   down(px: N, py: N) {
@@ -77,9 +67,9 @@ export abstract class Bench {
   protected abstract touch(x: N, z: N): void;
   protected take(id: Held['id'], o: THREE.Object3D, cell: Pile | null, spot: Key | null, y = 2.1) { const { x: px, y: py } = this.ptr; if (id !== 'bar' && id !== 'spoon') { o.scale.setScalar(RAW); const [x, z] = this.where(px, py, 1.6); this.put(o, x, 1, z); } this.held = { id, o, cell, spot, moved: false, sx: px, sy: py, vx: 0, y }; this.h.sfx('pickup', 0.6); }
   move(px: N, py: N) { this.ptr.x = px; this.ptr.y = py; const q = this.held; if (q && Math.hypot(px - q.sx, py - q.sy) > 9) q.moved = true; if (q) { this.h.name(null, 0, 0); this.carry(); return; } const [x, z] = this.where(px, py, 0.9), p = this.cellUnder(x, z); this.h.name(p ? ITEMS[p.id].name : null, px, py); }
-  /** something is being carried over the table */ protected carry() {}
+  protected carry() {}
   up() {
-    const q = this.held; if (!q) return; this.held = null; this.h.name(null, 0, 0); const p = q.o.position; if (q.moved || q.id === 'bar') { const [x, z] = this.where(this.ptr.x, this.ptr.y, q.y); p.x = x; p.z = z; } // where the finger is, not where the piece still swings
+    const q = this.held; if (!q) return; this.held = null; this.h.name(null, 0, 0); const p = q.o.position; if (q.moved || q.id === 'bar') { const [x, z] = this.where(this.ptr.x, this.ptr.y, q.y); p.x = x; p.z = z; }
     if (q.moved && q.cell && p.x < TRAY.x + 4.6) { this.back(q.o, q.id as ItemId); return; } this.drop(q, p.x, p.z);
   }
   protected abstract drop(q: Held, x: N, z: N): void;
@@ -87,40 +77,33 @@ export abstract class Bench {
   protected async fly(o: THREE.Object3D, x: N, y: N, z: N, d = 0.28, arc = 1.6) { const a = o.position.clone(), r = o.rotation.clone(); await this.reel.run(d, k => { const e = soft(k); o.position.set(mix(a.x, x, e), mix(a.y, y, e) + Math.sin(k * Math.PI) * arc, mix(a.z, z, e)); o.rotation.set(r.x * (1 - e), r.y * (1 - e), r.z * (1 - e)); }); }
   protected back(o: THREE.Object3D, id: ItemId) { const p = this.piles.find(q => q.id === id); loose(this.fly(o, p?.x ?? TRAY.x, 1, p?.z ?? 0, 0.24).then(() => { this.scene.remove(o); this.h.sfx('place', 0.35); })); this.help(); }
 
-  /* ---------- small effects ---------- */
   protected burst(x: N, y: N, z: N, c: string[], n: N, p: N) { this.bits.burst(x / 2.4, Math.max(0.62, y / 2.4 + 0.3), z / 2.4, c, n, p); }
   protected dust(x: N, y: N, z: N, n: N, c = '#c9b08a') { for (let i = 0; i < n; i++) { const a = rnd(0, 6.28); this.puff(x + Math.cos(a) * 0.9, y, z + Math.sin(a) * 0.9, Math.cos(a) * 2.2, rnd(0.2, 1), Math.sin(a) * 2.2, rnd(0.35, 0.6), rnd(0.8, 1.5), c); } }
   protected puff(x: N, y: N, z: N, vx: N, vy: N, vz: N, d: N, s: N, c: string) { if (this.puffs.length < 80) this.puffs.push({ x, y, z, vx, vy, vz, t: 0, d, s, c: new THREE.Color(c) }); }
   protected steam(x: N, y: N, z: N, w: N, s = 1) { this.puff(x + rnd(-w, w), y, z + rnd(-w * 0.6, w * 0.6), rnd(-0.5, 0.5), rnd(1.6, 3.8) * s, rnd(-1.2, 0.3), rnd(0.8, 1.5), rnd(1.1, 2.4) * s, '#dfe8f2'); }
   protected flash(x: N, y: N, z: N, s: N, c: string) { this.flashes.push({ x, y, z, s, t: 0, c: new THREE.Color(c) }); }
   protected bump(v: N) { this.kick = Math.max(this.kick, v); }
-  /** Lumi's light takes a tool, does something with it, and puts it back. */
   protected async use(k: string, f: (o: THREE.Object3D) => Promise<void>, rush = 1) {
     const o = this.tool[k], [x, y, z, r] = this.rest[k]; this.using = o; await this.reel.run(0.1 * rush, () => {}); await f(o); const p = o.position.clone(), q = o.rotation.clone(); this.using = null;
     loose(this.reel.run(0.22, t => { const e = soft(t); o.position.set(mix(p.x, x, e), mix(p.y, y, e) + Math.sin(t * Math.PI) * 1.4, mix(p.z, z, e)); o.rotation.set(q.x * (1 - e), mix(q.y, r, e), q.z * (1 - e)); })); await this.reel.wait(0.1 * rush);
   }
-  /** One blow: lifts, falls, and lands with its head on a spot. The head is 3.65 in front of the grip. */
   protected async blow(o: THREE.Object3D, x: N, y: N, z: N, yaw: N, d = 0.24, top = 1) { const R = 3.65, X = x + Math.sin(yaw) * R, Z = z + Math.cos(yaw) * R, a = o.position.clone(), r0 = o.rotation.x, y0 = o.rotation.y; await this.reel.run(d * 0.58, t => { const e = out(t); o.rotation.set(mix(r0, top, e), mix(y0, yaw, e), 0); o.position.set(mix(a.x, X, e), mix(a.y, y + 1.2 + top * 0.7, e), mix(a.z, Z, e)); }); await this.reel.run(d * 0.42, t => { const e = hit(t); o.rotation.x = mix(top, 0, e); o.position.y = mix(y + 1.2 + top * 0.7, y + 0.62, e); }); }
   private shine: THREE.Object3D | null = null;
-  /** Lift the finished thing towards us, turn it in the light, and into the bag with it. */
   protected async show(r: Recipe, x: N, z: N) {
     const g = new THREE.Group(), tool = !!weaponClass(r.out); g.add(whole(r.out)); this.put(g, x, 0.7, z); this.h.made(r); this.shine = g; const X = x * 0.25, tilt = tool ? 0.35 : -0.5;
     await this.reel.run(0.42, t => { const e = over(t); g.position.set(mix(x, X, e), mix(0.7, 4.2, e), mix(z, 0.5, e)); g.rotation.x = tilt * e; g.rotation.y = (tool ? 0.5 : 0.4) * e; }); const r0 = g.rotation.y; await this.reel.run(0.95, t => { g.rotation.y = r0 + soft(t) * 6.283; g.position.y = 4.2 + Math.sin(t * 6.28) * 0.18; if (Math.random() < 0.35) this.bits.spark(rnd(X - 3, X + 3) / 2.4, 1.4, rnd(-3, 3) / 2.4, 0, 1.2, 0, one(['#ffce5c', '#fff6d8']), 0.6, 0.05, -1); });
     this.shine = null; this.sort(); const c = this.piles.find(p => p.id === r.out), tx = c?.x ?? TRAY.x, tz = c?.z ?? TRAY.z + 3; await this.reel.run(0.32, t => { const e = hit(t); g.position.set(mix(X, tx, e), mix(4.2, 1.1, e) + Math.sin(t * 3.14) * 2, mix(0.5, tz, e)); g.scale.setScalar(1 - 0.72 * e); }); this.h.sfx('place', 0.7); this.scene.remove(g); this.dust(tx, 1, tz, 4);
   }
 
-  /* ---------- every frame ---------- */
   protected abstract frame(dt: N): void; protected abstract labels(): Label[];
   point(x: N, y: N, z: N): [N, N] { return this.view.project(x, y, z); }
   private tgt = new V3();
   update(dt: N, night = 0) {
     dt = Math.min(dt, 0.05); this.t += dt; this.nightly = Math.max(night, this.gloom * 0.85); this.reel.step(dt); const t = this.t; uniforms.uTime.value = t; uniforms.uPlayer.value.set(0, 0, 0);
     const q = this.held; if (q) { const [x, z] = this.where(this.ptr.x, this.ptr.y, q.y), p = q.o.position, k = 1 - Math.exp(-dt * 22), vx = (x - p.x) / Math.max(dt, 0.008), low = q.moved || q.id === 'bar' || q.id === 'spoon'; p.x += (x - p.x) * k; p.z += (z - p.z) * k; p.y += ((low ? q.y : 1.5) - p.y) * k; q.vx += (vx - q.vx) * k * 0.5; if (q.id !== 'spoon') { q.o.rotation.z = clamp(-q.vx * 0.012, -0.5, 0.5); q.o.rotation.x = Math.sin(t * 5) * 0.04; } }
-    // Lumi: beside the tool she moves, or beside what is carried, or up there, watching
     const w = this.using ?? (q ? q.o : null); if (w) this.orbTo.set(w.position.x + 0.9, w.position.y + 1.5, w.position.z + 0.5); else this.orbTo.set(this.home[0] + Math.sin(t * 0.7) * 0.4, 3 + Math.sin(t * 1.9) * 0.25, this.home[1] + Math.cos(t * 0.9) * 0.3); this.orb.position.lerp(this.orbTo, 1 - Math.exp(-dt * (w ? 15 : 5))); this.orb.scale.setScalar(0.85); this.lamp.position.copy(this.orb.position); this.lamp.intensity = w ? 16 : 9;
     if (this.book) { const c = this.book.cover, to = this.bookOpen ? 2.9 : 0; c.rotation.z += (to - c.rotation.z) * (1 - Math.exp(-dt * 8)); }
     const beat = 0.5 + 0.5 * Math.sin(t * 4); this.ghostMat.u.uFade.value = 0.58 + beat * 0.22;
-    // the way: an arrow over the place, and a ghost that shows the gesture
     this.aimT += dt; const a: Aim | null = q || this.busy || this.using || this.bookOpen ? null : this.beckon && this.book ? { to: [this.book.root.position.x, 1.4, this.book.root.position.z + 3.1] } : this.way, on = !!a && (this.teach || this.beckon || this.aimT > 7), src = a?.take ? this.piles.find(p => p.id === a.take) : null, from: [N, N, N] | null = src ? [src.x, 1.4, src.z] : a?.from ?? null, u = (this.aimT * 0.55) % 1;
     if (on && a && (from || a.to)) { const end = a.to ?? from!; this.arrow.visible = true; this.arrow.position.set(end[0], end[1] + 1.2 + Math.abs(Math.sin(t * 4.2)) * 0.5, end[2] - 0.9 - Math.abs(Math.sin(t * 4.2)) * 0.6); this.arrow.rotation.set(-1.0, 0, Math.sin(t * 2) * 0.08); if (src && a.to) { if (this.glide?.id !== src.id) { if (this.glide) this.scene.remove(this.glide.o); const o = thing(src.id, this.ghostMat); o.castShadow = false; o.scale.setScalar(RAW); this.scene.add(o); this.glide = { o, id: src.id }; } const e = soft(clamp(u * 1.35, 0, 1)); this.glide.o.visible = u < 0.86; this.glide.o.position.set(mix(from![0], a.to[0], e), 1.4 + Math.sin(e * 3.14) * 1.6, mix(from![2], a.to[2], e)); } else if (this.glide) this.glide.o.visible = false; } else { this.arrow.visible = false; if (this.glide) this.glide.o.visible = false; }
     this.mist.begin(); this.halo.begin(); this.flames.begin(); this.frame(dt);
@@ -135,10 +118,9 @@ export abstract class Bench {
   protected tag(k: string, x: N, y: N, z: N, text: string, cls = '', icon?: string): Label { const [a, b] = this.view.project(x, y, z); return { k, x: a, y: b, text, cls, icon }; }
 }
 
-/* ================= Handcraft and Workbench: laying things out ================= */
 const SPOT: Record<Key, [N, N]> = { T: [0, -3.1], L: [-3, -2.5], R: [3, -2.5], M: [0, 0.15], B: [0, 3.4] };
 interface Piece { id: ItemId; raw: THREE.Mesh; blank: THREE.Mesh | null; done: boolean; gone: boolean }
-/** a strip of soft leather with loops, for the tools */ const roll = (): Box[] => { const l: Box[] = [[7.5, 0, 0.1, 7.7, 0.1, 7, '#6b4631'], [7.75, 0.08, 0.35, 7.2, 0.06, 6.5, '#8a5a3c'], [7.5, 0, 2.15, 7.7, 0.15, 0.1, '#5b3a2c'], [7.5, 0, 4.6, 5.4, 0.15, 0.1, '#5b3a2c']]; for (let k = 0; k < 14; k++) l.push([7.9 + k * 0.51, 0.13, 0.5, 0.3, 0.03, 0.08, '#e0b98a'], [7.9 + k * 0.51, 0.13, 6.6, 0.3, 0.03, 0.08, '#e0b98a']); return l; };
+const roll = (): Box[] => { const l: Box[] = [[7.5, 0, 0.1, 7.7, 0.1, 7, '#6b4631'], [7.75, 0.08, 0.35, 7.2, 0.06, 6.5, '#8a5a3c'], [7.5, 0, 2.15, 7.7, 0.15, 0.1, '#5b3a2c'], [7.5, 0, 4.6, 5.4, 0.15, 0.1, '#5b3a2c']]; for (let k = 0; k < 14; k++) l.push([7.9 + k * 0.51, 0.13, 0.5, 0.3, 0.03, 0.08, '#e0b98a'], [7.9 + k * 0.51, 0.13, 6.6, 0.3, 0.03, 0.08, '#e0b98a']); return l; };
 export class LayBench extends Bench {
   private laid: Partial<Record<Key, Piece>> = {}; private chalk: Partial<Record<Key, THREE.Mesh>> = {}; private hopes: Partial<Record<Key, THREE.Mesh>> = {}; private work: Promise<void> = Promise.resolve(); private queue = 0; private hitter: string;
   constructor(view: PixelView, h: Host, at: 'hand' | 'table') { super(view, h, at); this.hitter = at === 'hand' ? 'rock' : 'mallet'; if (at === 'hand') this.outdoors(); else this.indoors(); const c = at === 'hand' ? '#8a5a3c' : '#f4ead6'; for (const k of KEYS) { const [x, z] = SPOT[k], w = 1.28, d = k === 'L' || k === 'R' ? 1.35 : 1.42, l: Box[] = []; for (const sx of [-1, 1]) for (const sz of [-1, 1]) l.push([sx > 0 ? w - 0.6 : -w, 0, sz * d - 0.06, 0.6, 0.03, 0.12, c], [sx * w - 0.06, 0, sz > 0 ? d - 0.6 : -d, 0.12, 0.03, 0.6, c]); const m = mesh(l, bodyMat()); m.castShadow = false; this.chalk[k] = this.put(m, x, 0.19, z); } }
@@ -159,15 +141,13 @@ export class LayBench extends Bench {
     this.tools('rock', ROCK, [12.9, 0.8, 3.35, 1.62]); this.tools('cut', KNIFE, [12.6, 0.6, 1.35, 1.6]); this.tools('shave', KNIFE, [14, 0.6, 5.5, 0.1]); this.tools('snip', this.shears(), [11.5, 0.4, 5.75, 1.5]); this.bookAt(11.6, -3.1, 0.98);
   }
   protected override bare(x: N, z: N) { return this.low ? x > -16.5 && x < 15.5 && Math.abs(z) < 8 : (Math.abs(x) < 7.3 && Math.abs(z) < 6.4) || (x < -7.5 && Math.abs(z) < 7) || (x > 7.2 && z > -6.4); }
-  /** the middle of the tool that finishes things */ private grip(): [N, N] { const [x, , z, r] = this.rest[this.hitter]; return [x - Math.sin(r) * 2.1, z - Math.cos(r) * 2.1]; }
+  private grip(): [N, N] { const [x, , z, r] = this.rest[this.hitter]; return [x - Math.sin(r) * 2.1, z - Math.cos(r) * 2.1]; }
   private candle = false; private shears() { const g = new THREE.Group(), a = mesh(BLADE), b = mesh(BLADE); b.scale.x = -1; a.rotation.y = 0.22; b.rotation.y = -0.22; b.position.y = 0.12; g.add(a, b); return g; }
   private what(): Laid { return Object.fromEntries(Object.entries(this.laid).map(([k, v]) => [k, v!.id])); }
   reset() { for (const l of Object.values(this.laid)) { l!.gone = true; this.scene.remove(l!.raw); if (l!.blank) this.scene.remove(l!.blank); } this.laid = {}; this.work = Promise.resolve(); this.queue = 0; }
-  /** clear the cloth, piece by piece */ empty() { if (this.busy) return; for (const k of Object.keys(this.laid) as Key[]) { const l = this.laid[k]!, o = thing(l.id); o.scale.setScalar(RAW); this.put(o, SPOT[k][0], 0.4, SPOT[k][1]); this.back(o, l.id); } this.reset(); this.help(); }
+  empty() { if (this.busy) return; for (const k of Object.keys(this.laid) as Key[]) { const l = this.laid[k]!, o = thing(l.id); o.scale.setScalar(RAW); this.put(o, SPOT[k][0], 0.4, SPOT[k][1]); this.back(o, l.id); } this.reset(); this.help(); }
   override choose(r: Recipe | null) { if (this.busy) return; if (r) { const p = plan(r).at, w = this.what(); if (KEYS.some(k => w[k] && w[k] !== p[k])) this.empty(); } super.choose(r); }
-  /** the recipe that is ready to be struck */
   private ready(): Recipe | null { const w = this.what(); if (this.guide) { const p = plan(this.guide).at; return KEYS.every(k => p[k] === w[k]) ? this.guide : null; } const l = outcomes(this.at, w).list; return l.length === 1 ? l[0] : null; }
-  /** Several things could come of this, and one was picked: what is still missing walks over by itself. */
   settle(r: Recipe) { this.choose(r); const p = plan(r).at; let i = 0; for (const k of KEYS) { const id = p[k]; if (!id || this.laid[k] || !this.h.have(id)) continue; const c = this.piles.find(q => q.id === id), o = thing(id); o.scale.setScalar(RAW); this.put(o, c?.x ?? TRAY.x, 1, c?.z ?? 0); loose(this.lay(k, id, o, true, 0.24 + i++ * 0.07)); } }
   protected next() {
     const w = this.what(), n = Object.keys(w).length, r = this.ready(), g = this.guide, res = outcomes(this.at, w); this.h.choose(!g && res.list.length > 1 ? res.list : []); const tool = this.at === 'hand' ? 'stone' : 'mallet', m = this.grip(), tap: Aim = { to: [m[0], 1, m[1]] };
@@ -200,7 +180,6 @@ export class LayBench extends Bench {
     else { await this.reel.run(0.14 * q, t => { const s = Math.sin(t * Math.PI) * 0.25; l.raw.scale.set(RAW * (1 + s), RAW * (1 - s), RAW * (1 + s)); }); this.burst(x, 0.6, z, c, 6, 1.6); }
     l.done = true;
   }
-  /** Every piece is hit into its part, the parts slide together, and the thing is there. */
   async make() {
     const r = this.ready(); if (this.busy || !r) { this.h.sfx('deny', 0.5); return; } const s = this.short(r); if (s) { this.h.sfx('deny', 0.6); this.h.hint(s); return; } this.busy = true; this.help(); await this.work; const keys = (['B', 'M', 'L', 'T', 'R'] as Key[]).filter(k => this.laid[k]), parts = shaped(r) ? laidOut(r.out, r) : null, all = new THREE.Group(), got: { g: THREE.Mesh; x: N; z: N }[] = []; this.put(all, 0, 0.62, 0); let paid = false;
     await this.use(this.hitter, async o => {
@@ -220,8 +199,7 @@ export class LayBench extends Bench {
   protected labels(): Label[] { const r = this.guide ?? this.ready(); if (!r || this.busy) return []; const p = plan(r); return KEYS.filter(k => p.at[k] && (p.n[k]! > 1 || this.h.have(p.at[k]!) < r.cost[p.at[k]!]!)).map(k => this.tag('s' + k, SPOT[k][0] + 1.15, 0.6, SPOT[k][1] + 1.2, 'x' + p.n[k], this.h.have(p.at[k]!) < r.cost[p.at[k]!]! ? 'no' : 'need')); }
 }
 
-/* ================= the forge ================= */
-const HX = -2.6, HZ = -2.9, BLOCK = 11.3, /** the trough, long enough for a spear */ WX = 11.8, WZ = -4.3, /** the bellows */ LX = HX, LZ = 4.15;
+const HX = -2.6, HZ = -2.9, BLOCK = 11.3, WX = 11.8, WZ = -4.3, LX = HX, LZ = 4.15;
 interface Bar { g: THREE.Group; ingot: THREE.Mesh; head: THREE.Object3D | null; mat: BodyMat; hot: N; k: N; r: Recipe | null; list: Recipe[]; where: 'fire' | 'rest' | 'hand' | 'sand' | 'block' | 'water' }
 interface Zone { r: Recipe; x: N; z: N; w: N; d: N; m: THREE.Mesh }
 export class ForgeBench extends Bench {
@@ -258,7 +236,6 @@ export class ForgeBench extends Bench {
     const P = b.g.position; if (b.where === 'sand') { if (near(BLOCK, 3.4, 3)) loose(this.crack()); return; } if (b.where === 'rest' && b.r && b.k < 1 && b.hot >= 0.34) { if (near(P.x, P.z, 3.6)) this.strike(); return; }
     if ((b.where === 'fire' || b.where === 'rest') && near(P.x, P.z, b.where === 'rest' ? 3.4 : 2.6)) { if (b.where === 'fire' && b.hot < 0.62 && b.k < 1) { this.h.sfx('deny', 0.4); this.h.hint('Not yet. Tap the bellows.'); return; } const from = b.where; b.where = 'hand'; this.take('bar', b.g, null, null, 3.1); if (!b.r) this.layZones(); void from; }
   }
-  /* ---------- where the glowing bar may go ---------- */
   private layZones() {
     this.clearZones(); const L = this.bar!.list, A = L.filter(r => craftOf(r) === 'anvil'), B = L.filter(r => craftOf(r) !== 'anvil'), add = (r: Recipe, x: N, y: N, z: N, w: N, d: N) => { const m = mesh([[-w / 2, 0, -d / 2, w, 0.04, 0.1, '*#ffce5c'], [-w / 2, 0, d / 2 - 0.1, w, 0.04, 0.1, '*#ffce5c'], [-w / 2, 0, -d / 2, 0.1, 0.04, d, '*#ffce5c'], [w / 2 - 0.1, 0, -d / 2, 0.1, 0.04, d, '*#ffce5c']], bodyMat()); m.castShadow = false; this.put(m, x, y, z); this.zones.push({ r, x, z, w, d, m }); };
     const W = 8.2 / A.length; A.forEach((r, i) => add(r, 0.45 + W * (i + 0.5), 2.34, 2.4, W - 0.1, 2.6)); const D = 6.2 / B.length; B.forEach((r, i) => add(r, BLOCK, 0.72, 0.7 + D * (i + 0.5), 4.4, D - 0.1)); if (B.length === 1) { this.mould.visible = craftOf(B[0]) === 'sand'; this.form.visible = !this.mould.visible; }
@@ -275,16 +252,14 @@ export class ForgeBench extends Bench {
     if (this.squeeze > 0.35) return; this.squeeze = 1; this.fire = Math.min(1, this.fire + 0.2); this.h.sfx('fire', 0.3); this.embers(12); const b = this.bar; if (b?.where === 'fire') { b.hot = Math.min(1, b.hot + 0.12); this.help(); this.h.did('pump'); return; }
     if (!b && this.ore.length) { const list = molten(this.got()); if (this.guide ? hot(this.guide).every(c => this.got().includes(c[0])) && !this.short(this.guide) : list.length) loose(this.melt(this.guide ? [this.guide] : list)); else this.help(); }
   }
-  /** the lumps sink into each other and become one glowing bar */
   private async melt(list: Recipe[]) {
     this.busy = true; this.help(); const mat = bodyMat(), c = new THREE.Color('#9aa6bc'); for (const q of this.ore) if (q.id !== 'coal') c.lerp(colourOf(q.id), 0.45); const C = '#' + c.getHexString(), ingot = mesh([[-1.75, 0, -0.8, 3.5, 0.8, 1.6, C], [-1.55, 0.78, -0.62, 3.1, 0.14, 1.24, tone(C, 1.3)], [-1.75, 0, 0.72, 3.5, 0.5, 0.12, tone(C, 0.7)]], mat), g = new THREE.Group(); g.add(ingot); this.put(g, HX, 1.05, HZ + 0.1); g.scale.setScalar(0.01); const P = this.ore.map(q => q.o.position.clone()), S = this.ore.map(q => q.o.scale.x);
     this.bar = { g, ingot, head: null, mat, hot: 0.3, k: 0, r: null, list, where: 'fire' }; const mid = new V3(HX, 0.9, HZ + 0.1); await this.reel.run(0.9, t => { const e = soft(t); this.ore.forEach((q, i) => { q.o.position.lerpVectors(P[i], mid, e); q.o.scale.setScalar(S[i] * (1 - 0.85 * e)); }); g.scale.setScalar(Math.max(0.01, over(t))); }); for (const q of this.ore) this.scene.remove(q.o); this.ore = []; this.busy = false; this.help();
   }
   private embers(n: N) { for (let i = 0; i < n; i++) this.bits.spark((HX + rnd(-2.4, 2.4)) / 2.4, 0.5, (HZ + rnd(-2, 2)) / 2.4, rnd(-0.5, 0.5), rnd(1.2, 3.2), rnd(-0.5, 0.5), one(['#ffb648', '#ff7a3c', '#ffe58a']), rnd(0.4, 0.9), 0.06, -0.6); }
   private sparks(p: THREE.Vector3, n: N, hot = 1) { for (let i = 0; i < n; i++) { const a = rnd(0, 6.283), v = rnd(1.5, 5) * (0.5 + hot * 0.5); this.bits.spark(p.x / 2.4, p.y / 2.4 + 0.2, p.z / 2.4, Math.cos(a) * v, rnd(0.8, 3.4), Math.sin(a) * v, one(['#fff4c4', '#ffce5c', '#ff8a3c']), rnd(0.25, 0.6), rnd(0.04, 0.08), 9); } }
-  /** the tongs hold on for as long as this takes */ private tow = false; private grip = 0; private bite = new V3(); private eye = new THREE.Raycaster();
+  private tow = false; private grip = 0; private bite = new V3(); private eye = new THREE.Raycaster();
   private carried<T>(p: Promise<T>): Promise<T> { this.tow = true; return p.finally(() => { this.tow = false; }); }
-  /** Where the jaws close: on the edge of the metal that faces the handles, whatever shape it has by now. Seen from the middle of the bar. */
   private edge(g: THREE.Object3D, D: THREE.Vector3): THREE.Vector3 {
     g.updateWorldMatrix(true, true); const l: THREE.Mesh[] = [], box = new THREE.Box3(); g.traverseVisible(o => { if (o instanceof THREE.Mesh) { l.push(o); box.expandByObject(o); } }); const p = g.position, mid = (box.min.y + box.max.y) / 2, at = new V3(), see = (from: THREE.Vector3, way: THREE.Vector3) => { this.eye.set(from, way); return this.eye.intersectObjects(l, false)[0]?.point ?? null; };
     for (const y of [mid, mix(mid, box.min.y, 0.7), mix(mid, box.max.y, 0.7)]) for (const s of [0, 0.5, -0.5, 1.1, -1.1, 1.8, -1.8, 2.6, -2.6]) { const q = see(at.set(p.x + D.z * s + D.x * 12, y, p.z - D.x * s + D.z * 12), D.clone().negate()); if (!q) continue; const top = see(new V3(q.x - D.x * 0.3, box.max.y + 2, q.z - D.z * 0.3), new V3(0, -1, 0)); return new V3(q.x - p.x, (top ? top.y : q.y) - p.y, q.z - p.z); }
@@ -293,7 +268,7 @@ export class ForgeBench extends Bench {
   private tongs(dt: N) {
     const o = this.tool.tongs, b = this.bar, A = 0.55; if (!b || !(this.tow || this.held?.id === 'bar')) { if (this.using === o) this.using = null; this.grip = 0; if (this.using !== o) { const [x, y, z, r] = this.rest.tongs; o.position.lerp(new V3(x, y, z), 1 - Math.exp(-dt * 12)); o.rotation.set(0, mix(o.rotation.y, r, 1 - Math.exp(-dt * 12)), 0); } return; }
     const D = new V3(Math.sin(A), 0, Math.cos(A)), e = this.edge(b.g, D), p = b.g.position; if (this.grip === 0) this.bite.copy(e); else this.bite.lerp(e, 1 - Math.exp(-dt * 24)); this.grip = Math.min(1, this.grip + dt / 0.1); this.using = o;
-    /* the tips of the jaws reach 0.75 over the edge; the jaws end 4.7 before the grip */ const R = 4.7 - 0.75, k = soft(this.grip), [x, y, z, r] = this.rest.tongs; o.position.set(mix(x, p.x + this.bite.x + D.x * R, k), mix(y, p.y + this.bite.y + 0.12, k), mix(z, p.z + this.bite.z + D.z * R, k)); o.rotation.set(0, mix(r, A, k), 0);
+    const R = 4.7 - 0.75, k = soft(this.grip), [x, y, z, r] = this.rest.tongs; o.position.set(mix(x, p.x + this.bite.x + D.x * R, k), mix(y, p.y + this.bite.y + 0.12, k), mix(z, p.z + this.bite.z + D.z * R, k)); o.rotation.set(0, mix(r, A, k), 0);
   }
   private toFire() { const b = this.bar!; b.where = 'fire'; loose(this.carried(this.fly(b.g, HX, 1.05, HZ + 0.1, 0.3, 1.2)).then(() => this.embers(8))); this.help(); }
   private dropBar(x: N, z: N) {
@@ -303,21 +278,18 @@ export class ForgeBench extends Bench {
     b.r = on.r; this.todo = late(on.r).map(c => c[0]); const how = craftOf(b.r), [X, Y, Z] = this.place(how); this.mould.visible = how === 'sand'; this.form.visible = how === 'form'; if (how === 'sand') { loose(this.pour()); return; }
     b.head = this.headOf(b.r, b.mat); b.head.visible = false; b.g.add(b.head); b.where = 'rest'; loose(this.carried(this.fly(b.g, X, Y, Z, 0.16, 0.3)).then(() => { this.h.sfx('mine', 0.5); this.bump(0.08); this.sparks(b.g.position, 8); })); this.h.did('shape'); this.help();
   }
-  /** What grows out of the bar: the head of a tool without its haft, or the whole piece. */
   private headOf(r: Recipe, mat: THREE.Material): THREE.Object3D {
     const g = new THREE.Group(), w = weaponClass(r.out); if (!w) { const q = whole(r.out, mat); q.scale.setScalar(0.62); g.add(q); return g; } const p = laidOut(r.out, null), long = w === 'sword' || w === 'spear' || w === 'dagger' || w === 'bow', boxes = this.todo.includes('wood') ? p.T ?? [] : Object.values(p).flat(), lo = Math.min(...boxes.map(q => q[1])), ax = (k: 0 | 2, d: 3 | 5) => (Math.min(...boxes.map(q => q[k])) + Math.max(...boxes.map(q => q[k] + q[d]))) / 2, cx = ax(0, 3), cz = ax(2, 5);
     g.add(mesh(boxes.map(([x, y, z, W, H, D, c]) => (long ? [z - cz, y - lo, x - cx, D, H, W, c] : [x - cx, y - lo, z - cz, W, H, D, c]) as Box), mat)); return g;
   }
   private strike() { if (this.striking) { this.again = true; return; } const b = this.bar!; if (b.hot < 0.34) return; this.striking = true; this.again = false; const good = b.hot > 0.6, a = b.g.position, u = a.x + rnd(-1.1, 1.1);
     loose(this.use('hammer', async o => { await this.blow(o, u, a.y + 0.75, a.z - 0.1, 0.35, 0.28, 1.3); this.h.sfx('mine', 0.7); this.sparks(a, good ? 26 : 12, b.hot); this.flash(u, a.y + 0.9, a.z, good ? 6 : 3.5, '#ffb648'); this.bump(good ? 0.2 : 0.12); const k0 = b.k; b.k = Math.min(1, b.k + (good ? 0.25 : 0.17)); b.hot = Math.max(0.2, b.hot - 0.04); await this.reel.run(0.12, t => this.forging(mix(k0, b.k, out(t)))); this.h.did('strike'); this.help(); }).then(() => { this.striking = false; if (this.again && this.bar === b && b.k < 1 && b.where === 'rest') this.strike(); })); }
-  /** the bar gives way to what is hidden in it */
   private forging(k: N) { const b = this.bar; if (!b?.head) return; b.head.visible = k > 0.05; const e = soft(clamp(k, 0, 1)), q = clamp((k - 0.05) / 0.95, 0, 1); b.head.scale.set(mix(0.5, 1, e), mix(1.9, 1, e), mix(0.55, 1, e)); b.ingot.visible = k < 0.97; b.ingot.scale.set(1 + 0.3 * e, Math.max(0.06, 1 - q * 1.02), 1 + 0.25 * e - q * 0.9); }
   private async quench() {
-    const b = this.bar!, wide = /^(pick|axe|hoe)$/.test(weaponClass(b.r!.out) ?? ''), RY = wide ? -Math.PI / 2 : 0, RZ = wide ? 0.95 : 0; /* as wide as they are long: these go in head first, lying along the trough */ b.where = 'water'; this.tow = this.busy = true; this.help(); loose(this.reel.run(0.18, t => { b.g.rotation.y = RY * soft(t); b.g.rotation.z = RZ * soft(t); })); await this.fly(b.g, WX, 1.5, WZ, 0.18, 0.5); this.h.sfx('splash', 0.6); this.burst(WX, 1.3, WZ, ['#7fd0dc', '#d8f4f8', '#2f7f96'], 22, 4); await this.reel.run(1.1, t => { b.g.position.y = 1.5 - Math.sin(Math.min(1, t * 1.6) * 1.57) * 0.95 + Math.sin(t * 40) * 0.05 * (1 - t); b.hot = Math.min(b.hot, 1 - t * 1.4); if (Math.random() < 0.75 * (1 - t * 0.7)) this.steam(WX, 1.3, WZ, 2, 1.2); }); b.hot = 0; this.mould.visible = this.form.visible = false;
+    const b = this.bar!, wide = /^(pick|axe|hoe)$/.test(weaponClass(b.r!.out) ?? ''), RY = wide ? -Math.PI / 2 : 0, RZ = wide ? 0.95 : 0; b.where = 'water'; this.tow = this.busy = true; this.help(); loose(this.reel.run(0.18, t => { b.g.rotation.y = RY * soft(t); b.g.rotation.z = RZ * soft(t); })); await this.fly(b.g, WX, 1.5, WZ, 0.18, 0.5); this.h.sfx('splash', 0.6); this.burst(WX, 1.3, WZ, ['#7fd0dc', '#d8f4f8', '#2f7f96'], 22, 4); await this.reel.run(1.1, t => { b.g.position.y = 1.5 - Math.sin(Math.min(1, t * 1.6) * 1.57) * 0.95 + Math.sin(t * 40) * 0.05 * (1 - t); b.hot = Math.min(b.hot, 1 - t * 1.4); if (Math.random() < 0.75 * (1 - t * 0.7)) this.steam(WX, 1.3, WZ, 2, 1.2); }); b.hot = 0; this.mould.visible = this.form.visible = false;
     const long = /^(sword|spear|dagger|bow)$/.test(weaponClass(b.r!.out) ?? ''), turn = long ? -Math.PI / 2 : 0; if (!this.todo.length) { await this.reel.run(0.35, t => { const e = soft(t); b.g.position.set(mix(WX, BLOCK, e), mix(0.6, 0.7, e) + Math.sin(t * 3.14) * 3, mix(WZ, 3, e)); b.g.rotation.y = mix(RY, turn, e); b.g.rotation.z = RZ * (1 - e); }); this.tow = this.busy = false; await this.finish(); return; }
     await this.reel.run(0.45, t => { const e = soft(t); b.g.position.set(mix(WX, BLOCK, e), mix(0.6, 0.68, e) + Math.sin(t * 3.14) * 3, mix(WZ, 2.2, e)); b.g.rotation.y = mix(RY, turn, e); b.g.rotation.z = RZ * (1 - e); }); this.h.sfx('place', 0.7); b.where = 'block'; this.tow = this.busy = false; this.h.did('quench'); this.help();
   }
-  /** the soft parts: a haft, a lining, a string */
   private async fit(o: THREE.Object3D, id: ItemId) {
     const b = this.bar!, r = b.r!; this.busy = true; this.help(); const Z = 4.9, c = crumbs(id), haft = id === 'wood' && !!weaponClass(r.out); await this.fly(o, BLOCK, 0.7, Z, 0.2, 1); this.h.sfx('place', 0.7); let g: THREE.Mesh | null = null; if (haft) { const q = laidOut(r.out, null).B ?? [], cz = (Math.min(...q.map(v => v[2])) + Math.max(...q.map(v => v[2] + v[5]))) / 2, lo = Math.min(...q.map(v => v[1])); g = this.put(mesh(q.map(([x, y, z, w, h, d, k]) => [x, y - lo, z - cz, w, h, d, k] as Box)), BLOCK, 0.7, Z); g.visible = false; b.g.userData.haft = g; }
     await this.use('hammer', async h => { for (let k = 0; k < 2; k++) { await this.blow(h, BLOCK, 1.3, Z - 0.2, 0.3, 0.25, 0.9); this.h.sfx('chop', 0.6); this.burst(BLOCK, 1.4, Z, c, 9, 3); this.bump(0.07); if (!k && g) { o.visible = false; g.visible = true; loose(this.reel.run(0.16, t => g!.scale.setScalar(0.6 + 0.4 * over(t)))); } } const a = (g ?? o).position.z, e0 = b.g.position.z, S = o.scale.x; await this.reel.run(0.18, t => { (g ?? o).position.z = mix(a, g ? 3.9 : 2.6, hit(t)); if (g) b.g.position.z = mix(e0, 1.9, hit(t)); else o.scale.setScalar(S * (1 - 0.8 * hit(t))); }); }); this.scene.remove(o); this.todo.shift(); this.busy = false; this.h.did('fit'); if (this.todo.length) this.help(); else await this.finish();
@@ -339,7 +311,6 @@ export class ForgeBench extends Bench {
   protected labels(): Label[] { return this.zones.map((z, i) => this.tag('z' + i, z.x, 2.6, z.z + (this.zones.length > 3 && craftOf(z.r) === 'anvil' ? (i % 2 ? 1.9 : -1.9) : 0), ITEMS[z.r.out].name, this.short(z.r) ? 'zone no' : 'zone', z.r.out)); }
 }
 
-/* ================= the campfire ================= */
 const PX = -0.4, PZ = -0.7, FX = 10.5, FZ = 2.9;
 export class FireBench extends Bench {
   private pot: { id: ItemId; o: THREE.Mesh; a: N; r: N }[] = []; private soup: THREE.Mesh; private soupMat = new THREE.MeshLambertMaterial({ color: '#5a8fa0' }); private tint = new THREE.Color('#5a8fa0'); private stir = 0; private last: [N, N] | null = null; private spin = 0; private pan: { id: ItemId; o: THREE.Mesh; t: N; side: N; flip: N } | null = null; private panG = new THREE.Group(); private glow = new THREE.PointLight('#ff8a3c', 60, 26, 1.2);
@@ -384,7 +355,7 @@ export class FireBench extends Bench {
   protected frame(dt: N) {
     const t = this.t, n = this.nightly, base = new THREE.Color('#5a8fa0'); this.sun.intensity = mix(2.1, 0.75, n); this.sun.color.set('#ffdcb0').lerp(new THREE.Color('#8fa6ff'), n); this.sky.intensity = mix(1.25, 0.8, n); this.glow.intensity = (62 + Math.sin(t * 11) * 6 + Math.sin(t * 23) * 5) * (0.8 + n * 0.5);
     if (!this.busy) { const c = base; this.pot.forEach(q => c.lerp(colourOf(q.id), 0.4)); const r = this.pot.length ? this.dish() : null; if (r) c.lerp(colourOf(r.out), this.stir * 0.85); this.tint.lerp(c, 1 - Math.exp(-dt * 3)); } this.soupMat.color.copy(this.tint).multiplyScalar(0.92); this.spin *= Math.exp(-dt * 1.1); for (const q of this.pot) { q.a += dt * (0.15 + this.spin * 0.55); const f = this.reelFree(q.o); if (f) { q.o.position.set(PX + Math.cos(q.a) * q.r, 1.95 + Math.sin(t * 2.4 + q.a) * 0.08, PZ + Math.sin(q.a) * q.r); q.o.rotation.y = -q.a; if (!this.busy) q.o.scale.setScalar(RAW * (0.9 - this.stir * 0.45)); } }
-    /* the arrow goes round, because that is the gesture */ if (this.pot.length && !this.pan && this.way && !this.way.take) this.way.to = [PX + Math.cos(t * 2.6) * 1.7, 1.4, PZ + 1.2 + Math.sin(t * 2.6) * 1.5];
+    if (this.pot.length && !this.pan && this.way && !this.way.take) this.way.to = [PX + Math.cos(t * 2.6) * 1.7, 1.4, PZ + 1.2 + Math.sin(t * 2.6) * 1.5];
     { const s = this.held?.id === 'spoon' ? this.held.o : null; if (s) { const p = s.position, dx = clamp(p.x - PX, -2.1, 2.1), dz = clamp(p.z - PZ, -2.1, 2.1); s.rotation.set(-0.95, Math.atan2(dx, dz) * 0.25, 0); s.position.set(PX + dx, 4.6, PZ + dz + 2.1); } }
     const heat = 0.35 + this.stir * 0.6; if (this.pot.length && Math.random() < dt * (2 + heat * 9)) this.steam(PX, 2.6, PZ, 2, 0.5 + heat * 0.5); for (let k = 0; k < 9; k++) { const u = (t * (0.5 + (k % 4) * 0.2) + k * 0.31) % 1, a = k * 2.4 + this.spin * 0.2, R = 2.5 * Math.sqrt((k + 0.5) / 9), w = Math.sin(u * 3.14) * (0.16 + heat * 0.26); if (this.pot.length) this.flames.add(PX + Math.cos(a + t * this.spin * 0.12) * R, 2.2, PZ + Math.sin(a + t * this.spin * 0.12) * R, w, w * 0.5, w, this.tint, 1.5); }
     for (let k = 0; k < 26; k++) { const u = (t * (0.8 + (k % 5) * 0.13) + k * 0.37) % 1, a = k / 26 * 6.283, w = (1 - u) * (0.5 + (k % 3) * 0.18); this.flames.add(PX + Math.cos(a) * 4.05 + Math.sin(t * 6 + k) * 0.12, 0.5 + u * 1.7, PZ + Math.sin(a) * 3.8, w, w * 1.6, w, u < 0.28 ? FLAME[0] : u < 0.6 ? FLAME[1] : FLAME[2], 1); } this.halo.add(PX, 1.2, PZ + 3.4, 11, 5, 1, EMBER, 0.34);
@@ -392,7 +363,7 @@ export class FireBench extends Bench {
   }
   private reelFree(o: THREE.Object3D) { return o.position.y < 2.25 || this.stir > 0; }
   protected labels(): Label[] { return []; }
-  /** how far the stirring is, for the ring over the pot */ get progress() { return this.stir; }
+  get progress() { return this.stir; }
 }
 export const makeBench = (view: PixelView, h: Host, at: Station): Bench & { empty(): void } => (at === 'forge' ? new ForgeBench(view, h) : at === 'campfire' ? new FireBench(view, h) : new LayBench(view, h, at));
 void WHITE; void atStation;

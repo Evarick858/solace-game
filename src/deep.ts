@@ -1,4 +1,3 @@
-// Small things for people who live high up or far out: the pulley, the little lighthouse, and maps that wash up in bottles.
 import * as THREE from 'three';
 import type { Game, ItemId, SaveState } from './api';
 import { Box, bodyMat, boxGeo } from './actors';
@@ -14,9 +13,8 @@ export class Deep {
   private beams = [0, 1].map(() => { const g = new THREE.ConeGeometry(3.4, 34, 10, 1, true).rotateX(-Math.PI / 2).translate(0, 0, 17), m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#ffdf9a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); m.visible = false; return m; });
   constructor(private g: Game) { g.scene.add(...this.beams); }
   get spot() { return (this.g.save as SaveState).treasure ?? null; }
-  /** little lighthouses, for the map */ marks() { return this.lamps; }
+  marks() { return this.lamps; }
 
-  /* ---------- the map in the bottle ---------- */
   read(): boolean {
     const g = this.g, w = g.world, p = g.hero.pos; if (this.spot) { g.sfx('deny', 0.5); g.say('Lumi: We still have an X to find. One X at a time.', 3); return false; }
     for (let i = 0; i < 2600; i++) { const r = 70 + (i / 2600) * 620 + Math.random() * 60, a = Math.random() * 6.283, x = Math.round(p.x + Math.sin(a) * r), z = Math.round(p.z + Math.cos(a) * r), sea = w.sea(x, z), h = w.genHeight(x, z); if (h < SEA + 1 || h > SEA + 6 || (i < 1700 && sea < 0.4)) continue; if (i >= 1700 && ![[7, 0], [-7, 0], [0, 7], [0, -7]].some(([u, v]) => w.genHeight(x + u, z + v) < SEA)) continue; if (w.structures(x, z, 24).length) continue;
@@ -32,7 +30,6 @@ export class Deep {
     for (const [id, n] of give) g.drop(x + Math.random() - 0.5, y + 0.8, z + Math.random() - 0.5, id, n); g.sfx('chest'); g.sfx('levelup', 0.5); g.xp(40); g.log('treasure'); g.shake(0.12); g.bits.burst(x, y + 0.3, z, ['#e2c281', '#f5dfa6', '#b98a4a'], 26, 4); g.bits.sparkle(x, y + 1, z, ['#ffce5c', '#fff4c4'], 24, 3); g.say('Lumi: It was REAL! I mean. I never doubted the little skull.', 5);
   }
 
-  /* ---------- the pulley ---------- */
   private ride(l: Lift, to: number) { const g = this.g, h = g.hero, [a, b] = DIR[l.d]; h.cancel(); h.vy = 0; h.push.set(0, 0, 0); h.pos.set(l.x + a + 0.5, to === l.y ? l.low + 0.12 : l.y, l.z + b + 0.5); l.at = h.pos.y - 0.12; this.riding = { l, to }; g.sfx('equip', 0.5); }
   stop() { this.riding = null; }
   drive(dt: number) {

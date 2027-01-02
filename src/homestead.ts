@@ -1,5 +1,3 @@
-// Living off the land (5.1): the watering can, a full stomach, nest boxes and troughs, the stove, the larder and the winter they are for.
-// Nothing in here can kill. Being hungry or cold only takes small comforts away again.
 import type { Game, ItemId } from './api';
 import type { Farm } from './farm';
 import { ITEMS } from './items';
@@ -8,11 +6,9 @@ import { isMeal, Stars } from './stars';
 import type { Wildlife } from './wildlife';
 import { clamp, Prop } from './world';
 
-const CAN = 12, HAY = 24, /** days a stove can be stoked ahead */ STOKE = 3, /** wood for one load, and the days it burns */ LOAD = 4, BURN = 0.8, DAY = 540;
-/** What fills a trough, and how many portions one piece makes. */
+const CAN = 12, HAY = 24, STOKE = 3, LOAD = 4, BURN = 0.8, DAY = 540;
 const FODDER: [ItemId, number][] = [['puffwheat', 2], ['frostkale', 3], ['sunroot', 2], ['pumpkin', 4], ['apple', 1], ['corn', 3], ['cabbage', 4], ['carrot', 2], ['potato', 2], ['rice', 2]];
 export type HomeUse = { label: string; go: () => void } | null;
-/** How much of a stomach one portion fills, in percent. */
 export const filling = (id: ItemId) => Math.min(70, (isMeal(id) ? 22 : 6) + (ITEMS[id].heal ?? 1) * 5);
 
 export class Homestead {
@@ -27,15 +23,12 @@ export class Homestead {
   private get now() { return this.g.day + this.g.time; }
   private near(type: string, x: number, z: number, r: number): string[] { const o: string[] = []; for (const p of this.g.world.addedProps) if (p[0] === type && Math.hypot(p[1] + 0.5 - x, p[3] + 0.5 - z) < r) o.push(`${p[1]},${p[2]},${p[3]}`); return o; }
 
-  /* ---------- a full stomach ---------- */
-  /** 0..100 */
   get full() { return this.f.full ?? 70; }
   get mood(): 'well' | 'fine' | 'hungry' { return this.full >= 60 ? 'well' : this.full < 20 ? 'hungry' : 'fine'; }
-  /** x how long a heart takes to come back */ get mend() { return this.g.creative ? 1 : this.mood === 'well' ? 0.7 : this.mood === 'hungry' ? 1.6 : 1; }
+  get mend() { return this.g.creative ? 1 : this.mood === 'well' ? 0.7 : this.mood === 'hungry' ? 1.6 : 1; }
   get wants() { return !this.g.creative && this.full < 90; }
   ate(id: ItemId) { const was = this.mood; this.f.full = clamp(this.full + filling(id), 0, 100); if (this.mood !== was) this.stars.apply(); }
 
-  /* ---------- every frame ---------- */
   update(dt: number) {
     const g = this.g; if (!g.creative && !g.dreaming) { const was = this.mood; this.f.full = clamp(this.full - (dt / (DAY * 1.7)) * 100 * (g.season === 'winter' ? 1.5 : 1), 0, 100); if (this.mood !== was) { this.stars.apply(); if (this.mood === 'hungry' && !this.f['l:hungry'] && this.f.lumi) { this.f['l:hungry'] = 1; g.say('Lumi: Your stomach is louder than the wolves. It will not hurt you, but you heal and breathe better fed.', 6); } } }
     this.banked = this.byStove(g.hero.pos.x, g.hero.pos.z) ? 100 : Math.max(0, this.banked - dt); if ((this.wait -= dt) > 0) return; this.wait = 1.5;
@@ -43,12 +36,10 @@ export class Homestead {
     if (this.stoves.length) for (const s of this.stoves) if (Math.hypot(s[0] - g.hero.pos.x, s[2] - g.hero.pos.z) < 26) g.bits.spark?.(s[0] + 0.5, s[1] + 2.1, s[2] + 0.5, (Math.random() - 0.5) * 0.3, 0.9, 0, '#cfc6d8');
   }
   private byStove(x: number, z: number) { return this.stoves.some(s => Math.hypot(s[0] + 0.5 - x, s[2] + 0.5 - z) < 9); }
-  /** Close to a burning stove, or not long gone from one. */
   get warm() { return this.banked > 0; }
-  /** set by game.ts: the light map is out of date */ relight: () => void = () => {};
+  relight: () => void = () => {};
 
-  /* ---------- the year ---------- */
-  private stock(): { wood: number; food: number } { // what is in the bag and in every larder and chest near home
+  private stock(): { wood: number; food: number } {
     const g = this.g, out = { wood: 0, food: 0 }, add = (l: ({ id: ItemId; n: number } | null)[]) => { for (const q of l) if (q) { if (q.id === 'wood') out.wood += q.n; else if (isMeal(q.id) || (ITEMS[q.id].heal ?? 0) >= 4) out.food += q.n; } }; add(g.save.inv.slots as never); for (const l of Object.values(g.save.chests)) add(l as never); return out;
   }
   private morning() {
@@ -61,7 +52,6 @@ export class Homestead {
     if (at.s.id === 'autumn' && at.left === 3) say(`The Long White is three days off. We have ${s.food} good ${s.food === 1 ? 'meal' : 'meals'} and ${s.wood} wood put by. I would like ten and forty.`);
     else if (at.s.id === 'autumn' && at.left === 1) say(s.food >= 10 && s.wood >= 40 ? 'Snow tomorrow. The larder is full and the wood is dry. Let it come.' : `Snow tomorrow. ${s.food < 10 ? 'Cook something that keeps' : 'The food is fine'}, ${s.wood < 40 ? 'and bring in more wood' : 'and the wood will last'}.`);
   }
-  /** A stocked larder near the bed feeds you in the morning. */
   private breakfast() {
     const g = this.g, h = g.hero.pos; for (const k of this.near('larder', h.x, h.z, 14)) { const l = g.save.chests[k]; if (!l) continue; let b = -1; l.forEach((q, i) => { if (q && ITEMS[q.id].kind === 'food' && (b < 0 || filling(q.id) > filling(l[b]!.id))) b = i; }); if (b < 0) continue; const q = l[b]!; if (--q.n <= 0) l[b] = null; this.ate(q.id); this.stars.eat(q.id, true); g.ui.toast(`From the larder: ${ITEMS[q.id].name}`, q.id); return; }
   }
@@ -70,7 +60,6 @@ export class Homestead {
     g.give('stardust', 3); g.give('seed_moonmelon', 3); g.xp(60); g.log('winters'); g.say('Lumi: That was the whole winter, and you were never once hungry. The sky noticed. So did I.', 6);
   }
 
-  /* ---------- watering ---------- */
   private get water() { return this.g.creative ? CAN : this.f.can ?? 0; }
   private shore() { const w = this.g.world, q = this.g.hero.pos; if (this.farm.source(q.x, q.y, q.z)) return true; const p = q, X = Math.floor(p.x), Z = Math.floor(p.z); for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (w.isWater(X + i, Z + j) && Math.abs(p.y - 12) < 3) return true; return false; }
   private can(held: boolean): HomeUse {
@@ -80,10 +69,8 @@ export class Homestead {
     if (this.water <= 0) return { label: 'Water the crops', go: () => g.say('Lumi: The can is empty. Any river, lake or ditch will do.', 3) };
     return { label: 'Water the crops', go: () => { const l = dry.slice(0, this.water); for (const c of l) { this.farm.soak(c); g.bits.burst(c[1] + 0.5, c[2] + 0.55, c[3] + 0.5, ['#8fd0f0', '#d8f2ff', '#5aa8dc'], 7, 1.7); } if (!g.creative) this.f.can = this.water - l.length; g.sfx('splash', 0.35); g.log('watered'); if (!this.f['l:water']) { this.f['l:water'] = 1; g.say('Lumi: Dark soil is wet soil, and crops only grow in wet soil. This lasts until tomorrow. Rain does it for free, and a ditch does it for good.', 5); } } };
   }
-  /** The can was used like a tool. */
   swing(): boolean { const u = this.can(true); if (!u) { this.g.say(this.water > 0 ? 'Lumi: Stand closer to something thirsty.' : 'Lumi: The can is empty. Any river, lake or ditch will do.', 2.5); return false; } u.go(); return true; }
 
-  /* ---------- what F does ---------- */
   find(p: Prop | null): HomeUse {
     const g = this.g, f = this.f, t = p?.type as string | undefined; if (p && t) {
       const k = `${p.x},${p.y},${p.z}`;
@@ -98,7 +85,6 @@ export class Homestead {
     }
     return null;
   }
-  /** Watering comes after the harvest, so it is asked separately. */
   tend(): HomeUse { const g = this.g, p = g.hero.pos; if (g.held()?.id === 'fertilizer' && this.farm.hungry(p.x, p.z, p.y, 2.6).length) return { label: 'Fertilize', go: () => this.farm.feed() }; return this.can(this.g.held()?.id === 'watering_can'); }
   private stoke(p: Prop, k: string) {
     const g = this.g; if (!g.creative) g.take('wood', LOAD); this.f['fuel:' + k] = Math.min(this.now + STOKE, Math.max(this.now, this.f['fuel:' + k] ?? 0) + BURN); if ((p.type as string) !== 'stove_lit') g.world.addProp('stove_lit' as never, p.x, p.y, p.z, p.rot); this.wait = 0; g.sfx('fire', 0.6); this.relight();

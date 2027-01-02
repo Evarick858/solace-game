@@ -1,4 +1,3 @@
-// Growing up: experience, levels, and the constellation the hero lights one star at a time. Owns g.stats.
 import { wear } from './armor';
 import type { Game, Stats } from './api';
 
@@ -7,10 +6,8 @@ export type Branch = 'root' | 'blade' | 'hearth' | 'lantern' | 'road';
 export const BRANCH: Record<Branch, { name: string; color: string }> = { root: { name: 'The Ember', color: '#ffce5c' }, blade: { name: 'The Blade', color: '#ff9a7a' }, hearth: { name: 'The Hearth', color: '#a8e05f' }, lantern: { name: 'The Lantern', color: '#8fe3ff' }, road: { name: 'The Road', color: '#d9b0ff' } };
 export interface Star { id: string; b: Branch; x: number; y: number; name: string; text: string; max: number; req: string[]; big?: boolean; icon: string; f?: (s: Stats, n: number) => void }
 const S = (id: string, b: Branch, x: number, y: number, icon: string, name: string, text: string, max: number, req: string, f?: Star['f'], big = false): Star => ({ id, b, x, y, icon, name, text, max, req: req ? req.split(' ') : [], f, big });
-/** x and y are percent of the sky. */
 export const STARS: Star[] = [
   S('ember', 'root', 50, 50, 'star', 'Ember', 'A little more of everything: +1% weapon damage and +1% light power. It never runs out.', 999, '', (s, n) => { s.dmg += n * 0.01; s.power += n * 0.01; }, true),
-  // the Blade, up and to the left
   S('edge', 'blade', 41, 37, 'sword', 'Keen edge', '+6% weapon damage per star.', 3, '', (s, n) => { s.dmg += n * 0.06; }),
   S('quick', 'blade', 29, 39, 'dagger', 'Quick hands', '+7% attack speed per star.', 2, 'edge', (s, n) => { s.haste += n * 0.07; }),
   S('eye', 'blade', 34, 24, 'point', 'Sharp eye', '+4% critical chance per star.', 3, 'edge', (s, n) => { s.crit += n * 0.04; }),
@@ -18,7 +15,6 @@ export const STARS: Star[] = [
   S('deep', 'blade', 24, 13, 'spear', 'Deep cut', 'Critical hits do +25% more per star.', 2, 'eye', (s, n) => { s.critDmg += n * 0.25; }),
   S('hungry', 'blade', 11, 19, 'core_soul', 'Hungry blade', 'Every kill gives back a quarter of a heart.', 1, 'fletch deep', s => { s.leech += 0.5; }),
   S('steel', 'blade', 8, 6, 'shadowbane', 'Song of steel', '+12% damage, +10% attack speed, +5% critical chance.', 1, 'hungry', s => { s.dmg += 0.12; s.haste += 0.1; s.crit += 0.05; }, true),
-  // the Hearth, down and to the left
   S('skin', 'hearth', 41, 63, 'shield', 'Thick skin', 'Ignore 4% more damage per star.', 3, '', (s, n) => { s.guard += n * 0.04; }),
   S('heart', 'hearth', 29, 61, 'heart', 'Big heart', '+1 heart per star.', 3, 'skin'),
   S('breath', 'hearth', 34, 76, 'stamina', 'Deep breath', 'The dash comes back 12% sooner per star.', 2, 'skin', (s, n) => { s.rollCost -= n * 0.12; }),
@@ -26,7 +22,6 @@ export const STARS: Star[] = [
   S('wind', 'hearth', 24, 87, 'dodge', 'Second wind', '+20% stamina recovery per star.', 2, 'breath', (s, n) => { s.breath += n * 0.2; }),
   S('stew', 'hearth', 11, 81, 'moon_stew', 'Good cook', 'Food heals half as much again.', 1, 'warm wind'),
   S('today', 'hearth', 8, 94, 'beacon_lit', 'Not today', 'Once a day, a blow that would end you leaves you with three hearts instead.', 1, 'stew', undefined, true),
-  // the Lantern, up and to the right
   S('eager', 'lantern', 59, 37, 'core_storm', 'Eager light', 'Lumi gathers light 15% faster per star.', 3, '', (s, n) => { s.charge += n * 0.15; }),
   S('glow', 'lantern', 71, 39, 'lantern', 'Brighter', 'Lumi keeps a wider circle safe from the Dark.', 2, 'eager', (s, n) => { s.glow += n * 1.5; }),
   S('loud', 'lantern', 66, 24, 'pow_flare', 'Loud light', "Lumi's powers do 15% more per star.", 3, 'eager', (s, n) => { s.power += n * 0.15; }),
@@ -34,7 +29,6 @@ export const STARS: Star[] = [
   S('fall', 'lantern', 76, 13, 'pow_fall', 'Power: Starfall', 'New power. Ten stars come down on whoever is bothering you.', 1, 'loud', undefined, true),
   S('hglow', 'lantern', 89, 19, 'pow_hearth', 'Power: Hearthglow', 'New power. A warm circle that heals you and scorches shadows.', 1, 'lance fall', undefined, true),
   S('twin', 'lantern', 92, 6, 'lumi_tea', 'Twin flame', "Lumi's powers need 30% less light.", 1, 'hglow', undefined, true),
-  // the Road, down and to the right
   S('feet', 'road', 59, 63, 'jump', 'Light feet', '+4% walking speed per star.', 3, '', (s, n) => { s.speed += n * 0.04; }),
   S('wood', 'road', 71, 61, 'axe', 'Woodwise', '+30% to trees and rocks per star.', 2, 'feet', (s, n) => { s.gather += n * 0.3; }),
   S('study', 'road', 66, 76, 'journal', 'Quick study', '+15% experience per star.', 2, 'feet'),
@@ -51,15 +45,13 @@ const MEALS: Record<string, [string, (s: Stats) => void]> = { ember_curry: ['+25
   pineapple_skewer: ['+15% attack speed', s => { s.haste += 0.15; }], coffee_cup: ['+15% speed, +10% attack speed', s => { s.speed += 0.15; s.haste += 0.1; }], star_dumplings: ['Lumi gathers light faster', s => { s.charge += 0.9; s.power += 0.15; }], crystal_borscht: ['+15% critical chance', s => { s.crit += 0.15; }], ghost_pickles: ['Rare finds come easier', s => { s.luck += 0.6; }], cinder_noodles: ['No cold gets in, +15% damage', s => { s.dmg += 0.15; }], sleepbell_milk: ['Dodge comes back sooner', s => { s.breath *= 1.6; s.guard += 0.06; }],
   kale_soup: ['No cold gets in', s => { s.guard += 0.05; }], porridge: ['Dodge comes back sooner', s => { s.breath *= 1.5; s.rollCost *= 0.85; }], miners_pie: ['+40% digging and chopping', s => { s.gather += 0.4; }], fish_chowder: ['Rare finds come easier', s => { s.luck += 0.5; }],
   pumpkin_pie: ['+10% speed, +15% digging', s => { s.speed += 0.1; s.gather += 0.15; }], frost_sorbet: ['+12% attack speed', s => { s.haste += 0.12; }], moon_stew: ['10% less damage taken', s => { s.guard += 0.1; }], berry_pie: ['+10% speed', s => { s.speed += 0.1; }], fruit_bowl: ['Dodges cost less', s => { s.rollCost *= 0.75; }] };
-/** These last longer than the rest. */
 const LONG = new Set(['cinder_noodles', 'garden_stew', 'ghost_pickles', 'rice_ball', 'sleepbell_milk', 'kale_soup', 'porridge', 'miners_pie', 'fish_chowder']);
 export const mealText = (id: string) => (MEALS[id] ? `${MEALS[id][0]}, ${LONG.has(id) ? 4 : 2} min` : '');
 export const isMeal = (id: string) => id in MEALS;
-/** Experience needed to go from level n to n + 1. */
 export const need = (n: number) => 36 + n * 22;
 
 export class Stars {
-  level = 1; into = 0; /** extra changes for this moment only (the dream) */ extra: ((s: Stats) => void) | null = null; private pulse = 0; private hush = 0; private owed = 0;
+  level = 1; into = 0; extra: ((s: Stats) => void) | null = null; private pulse = 0; private hush = 0; private owed = 0;
   constructor(private g: Game) { this.count(); this.apply(); }
   private count() { let n = 1, x = this.g.save.xp; while (x >= need(n)) x -= need(n++); this.level = n; this.into = x; }
   rank(id: string) { let n = 0; for (const q of this.g.save.stars) if (q === id) n++; return n; }
@@ -69,22 +61,21 @@ export class Stars {
   gain(n: number) {
     const g = this.g; if (!(n > 0)) return; g.save.xp += Math.round(n * (1 + this.rank('study') * 0.15)); const was = this.level; this.count(); if (this.level > was) { this.owed += this.level - was; }
   }
-  /** good food works for a while */ buffs: { id: string; t: number; name: string; f: (s: Stats) => void }[] = [];
-  /** set by homestead.ts */ belly: ((s: Stats) => void) | null = null;
-  /** an effect with a length of its own */ boost(id: string, secs: number) { const m = MEALS[id]; if (!m) return; this.buffs = this.buffs.filter(b => b.id !== id); this.buffs.push({ id, t: secs, name: m[0], f: m[1] }); this.apply(); }
+  buffs: { id: string; t: number; name: string; f: (s: Stats) => void }[] = [];
+  belly: ((s: Stats) => void) | null = null;
+  boost(id: string, secs: number) { const m = MEALS[id]; if (!m) return; this.buffs = this.buffs.filter(b => b.id !== id); this.buffs.push({ id, t: secs, name: m[0], f: m[1] }); this.apply(); }
   eat(id: string, quiet = false) { const m = MEALS[id]; if (!m) return; this.buffs = this.buffs.filter(b => b.id !== id); this.buffs.push({ id, t: LONG.has(id) ? 240 : 120, name: m[0], f: m[1] }); this.apply(); if (!quiet) this.g.ui.toast(`${m[0]} for ${LONG.has(id) ? 'four' : 'two'} minutes`); this.g.sfx('levelup', 0.35); }
   open(id: string): 'full' | 'ready' | 'poor' | 'far' { const s = BY.get(id)!; if (this.rank(id) >= s.max) return 'full'; if (s.req.length && !s.req.some(q => this.has(q))) return 'far'; return this.points > 0 ? 'ready' : 'poor'; }
   light(id: string): boolean { if (this.open(id) !== 'ready') return false; this.g.save.stars.push(id); this.apply(); return true; }
   update(dt: number) {
     const g = this.g, p = g.hero.pos; this.hush -= dt; if (this.buffs.length) { let end = false; for (const b of this.buffs) if ((b.t -= dt) <= 0) { end = true; g.ui.toast(`${b.name} wore off`); } if (end) { this.buffs = this.buffs.filter(b => b.t > 0); this.apply(); } }
-    if (this.owed && this.hush <= 0 && !g.ui.open) { // the moment itself
+    if (this.owed && this.hush <= 0 && !g.ui.open) {
       this.owed = 0; this.hush = 3; this.pulse = 1.1; g.sfx('levelup', 0.8); if (g.enemies.boss || g.siege > 0.3) g.ui.toast(`Level ${this.level}`); else g.ui.banner(`Level ${this.level}`, this.points > 1 ? `${this.points} stars to light` : 'A star to light'); g.bits.sparkle(p.x, p.y + 0.8, p.z, ['#ffce5c', '#fff6c9', '#8fe3ff'], 34, 5, -2); g.hp = Math.min(g.maxHp, g.hp + 4); g.ui.refresh();
       if (this.level === 2) setTimeout(() => g.say(`Lumi: You have grown stronger. I can see it from here. Look up${document.body.classList.contains('touch') ? ', tap your level' : ', press N'}. One of those stars is yours.`, 7), 3600);
     }
     if (this.pulse > 0) { this.pulse -= dt; const a = this.pulse * 14; for (let k = 0; k < 2; k++) g.bits.spark(p.x + Math.cos(a + k * Math.PI) * 0.8, g.hero.visY + (1.1 - this.pulse) * 2.4, p.z + Math.sin(a + k * Math.PI) * 0.8, 0, 0.6, 0, k ? '#8fe3ff' : '#ffce5c', 0.5, 0.11); }
   }
 
-  /** The sky window. */
   show() {
     const g = this.g, sky = document.createElement('div'), cv = document.createElement('canvas'), info = document.createElement('div'); sky.className = 'sky'; info.className = 'card skyinfo'; sky.append(cv); let cur = this.has('edge') ? 'ember' : 'edge', raf = 0, burst: { x: number; y: number; t: number; c: string } | null = null;
     const nodes = new Map<string, HTMLButtonElement>();

@@ -1,4 +1,3 @@
-// People viewer and story simulator. Console: dev.lineup(n), dev.village(time), dev.orrin(), dev.run(secs), dev.talk(id, [answers]), dev.lint(), await dev.story()
 import * as THREE from 'three';
 import { CS, H, World } from '../src/world';
 import { meshChunk, meshProps, meshWater } from '../src/mesh';
@@ -47,7 +46,6 @@ function village(time = 0.4, arrive = false, zoom = 0.6) {
   mode = 'game'; line.clear(); models.length = 0; g.time = time; g.night = time > 0.8 || time < 0.2 ? 1 : 0; const s = world.structures(sx, sz, 90).find(q => q.kind === 'village')!; if (!save.lit.length) save.lit.push('beacon:0,0'); if (!arrive) save.flags['cast:' + s.id] = 1; put(s.x + 3, s.z + 3, s.y); hero.pos.y = world.floorAt(s.x + 3, s.y + 1, s.z + 3); follow = false; look(s.x, s.z, { y: s.y, zoom }); return s;
 }
 const hop = (kind: string, n = 0, zoom = 1) => { const s = world.structures(sx, sz, 700).filter(q => q.kind === kind)[n]; mode = 'game'; line.clear(); models.length = 0; if (!g.ended) g.ended = true; const p = s.spots.find(q => q.type === 'npc') ?? s; put(p.x + 2, p.z + 2, s.y); follow = false; look(s.x, s.z, { y: s.y, zoom }); return s.id; };
-/** Talk through every branch of everybody: all quests, gifts, shops and top scenes. */
 async function all() {
   const n = log.length; save.quest = 9; for (const id of ['mushroom', 'iron', 'fiber', 'wool', 'diamond', 'shadow_dust', 'copper', 'bone', 'berries', 'coin'] as ItemId[]) addItem(save.inv, id, 60); addItem(save.inv, 'stone', 60); save.seen.push(...'abcdefgh');
   for (const ids of [['nessa', 'brannoc', 'dov', 'idris', 'dog'], ['bruna', 'torvald'], ['hargrim', 'thrain'], ['orrin']]) {
@@ -59,7 +57,6 @@ const people = () => (npcs as unknown as { village: { people: { name: string; po
 const run = (secs: number, dt = 1 / 30) => { for (let k = 0; k < secs / dt; k++) step(dt); return people(); };
 const talk = async (id: string, a: number[] = []) => { answers = [...a]; const n = log.length; await npcs.talk(id); answers = []; return log.slice(n); };
 const tick = async (secs: number) => { for (let k = 0; k < secs * 10; k++) { step(0.1); if (k % 5 === 0 || ui.open) await new Promise(r => setTimeout(r, 0)); while (ui.open || (story as unknown as { busy: boolean }).busy) await new Promise(r => setTimeout(r, 1)); } };
-/** The whole quest, from new game to credits, with pretend events. */
 async function play(start = true) {
   mode = 'game'; const n = log.length, st = () => save.quest, seen: number[] = [], need = (k: number) => { seen.push(st()); if (st() < k) throw new Error(`stuck at ${st()}, wanted ${k}`); };
   if (start) { put(sx, sz); await story.start(true); } need(0); await tick(1); const L = lumi.root.position; put(L.x - 1, L.z); await tick(2); need(1); g.give('wood', 9); await tick(3); need(2); g.emit({ k: 'craft', id: 'torch' }); await tick(3); need(3); g.emit({ k: 'kill', id: 'slime', x: 0, z: 0 }); await tick(3); need(4);

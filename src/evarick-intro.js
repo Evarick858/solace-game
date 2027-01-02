@@ -1,9 +1,3 @@
-/* EVARICK studio intro. One file, no packages.
-   await evarickIntro();                 plays over the whole page, then removes itself
-   await evarickIntro({ text: 'TAP' });  words shown while the browser waits for a first tap (browsers keep sound off until then)
-   await evarickIntro({ wait: false });  never waits; plays silently if sound is not allowed yet
-   await evarickIntro({ sound: false }); always silent.   { volume: 0.6 } quieter
-   A tap or any key skips it. */
 (function () {
 const BW = 136, BH = 216, CX = 68, CY = 112, FPS = 10, COLOURS = [[13, 10, 15], [194, 59, 46], [244, 230, 200]];
 const ORDER = [0,0,0,1,2,3,3,3,3,4,4,4,3,3,3,5,6,7,7,7,8,7,8,7,9,10,11,11,11,12,13,11,14,15,16,17,18,19,20,21,21,21,21,22,23,24,25,26,27,28,29,30,30,31,32,32,32,32,33,33,33,32,31,30,30,31,32,32,32,32,32,32,32,32,32,32,32,32,32,32,0,0,0,0,0,0,0,0];

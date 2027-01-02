@@ -1,0 +1,13 @@
+{
+  "name": "solace-server",
+  "productName": "Solace Server",
+  "version": "7.0.1",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^45.8.3"
+  }
+}

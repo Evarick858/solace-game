@@ -1,16 +1,12 @@
-// Where the touch buttons sit, and the editor that moves them. Landscape and portrait are remembered separately.
 import { clamp, h, button, isTouch, keep, recall, seg, range, check } from './uikit';
 
 type Turn = 'land' | 'port'; type Size = 0 | 1 | 2;
-/** Centre of the button, counted in pixels from the edge it belongs to. */
 interface Spot { ax: 'l' | 'r'; ay: 't' | 'b'; x: number; y: number; s: Size }
 interface Saved { land: Record<string, Spot>; port: Record<string, Spot>; alpha: number; mirror: boolean }
-/** [id, base size] */
 const PADS: [string, number][] = [['bAct', 84], ['bJump', 58], ['bDash', 58], ['bUse', 58], ['pow', 56], ['bBuildUp', 50], ['bBuildDown', 50], ['bBag', 48], ['bMap', 48], ['bPause', 48]];
 const SCALE = [0.84, 1, 1.22], TOP = ['bBag', 'bMap', 'bPause'];
 const NAME: Record<string, string> = { bAct: 'Act', bJump: 'Jump', bDash: 'Dodge', bUse: 'Use', pow: "Lumi's power", bBuildUp: 'Fly up', bBuildDown: 'Fly down', bBag: 'Bag', bMap: 'Map', bPause: 'Pause' };
 
-/** The action arc: everything is measured from the centre of the big button. */
 function defaults(t: Turn, short: boolean): Record<string, Spot> {
   const cx = 62, cy = t === 'land' ? 60 : 146, at = (dx: number, dy: number): Spot => ({ ax: 'r', ay: 'b', x: cx + dx, y: cy + dy, s: 1 }), top = (i: number): Spot => t === 'land' ? { ax: 'r', ay: 't', x: (innerHeight > 500 ? 182 : 146) + i * 54, y: 34, s: 1 } : { ax: 'r', ay: 't', x: (innerWidth > 640 ? 182 : 34) + i * 54, y: innerWidth > 640 ? 34 : 194, s: 1 };
   return { bAct: at(0, 0), bJump: at(94, -4), bDash: at(68, 66), bUse: at(0, 94), pow: at(132, 88), bBuildDown: at(-6, short ? 149 : 164), bBuildUp: at(-6, short ? 200 : 222), bPause: top(0), bMap: top(1), bBag: top(2) };
@@ -30,7 +26,6 @@ export class PadLayout {
   private el(id: string) { return id === 'pow' ? this.pow : document.getElementById(id); }
   private safe() { const c = getComputedStyle(this.probe); return { t: parseFloat(c.paddingTop) || 0, r: parseFloat(c.paddingRight) || 0, b: parseFloat(c.paddingBottom) || 0, l: parseFloat(c.paddingLeft) || 0 }; }
   private spot(id: string): Spot { const d = defaults(this.turn, innerHeight < 440)[id], q = this.data[this.turn][id]; if (q && isFinite(q.x) && isFinite(q.y)) return { ...d, ...q }; if (this.data.mirror && !TOP.includes(id)) d.ax = 'l'; return d; }
-  /** Put every button where it belongs, inside the screen and its safe areas. */
   apply() {
     document.body.classList.toggle('mirror', this.data.mirror); document.body.style.setProperty('--pads', String(this.data.alpha)); const on = isTouch() || this.open;
     if (!on) { for (const [id] of PADS) { const e = this.el(id); if (e) e.style.cssText = ''; } return; }
@@ -41,7 +36,6 @@ export class PadLayout {
       Object.assign(e.style, { left: Math.round(x - z / 2) + 'px', top: Math.round(y - z / 2) + 'px', right: 'auto', bottom: 'auto', width: z + 'px', height: z + 'px', opacity: '' });
     }
   }
-  /* ---------- the editor ---------- */
   private hold: { id: string; dx: number; dy: number; p: number } | null = null;
   edit(): Promise<void> {
     return new Promise(done => {

@@ -1,10 +1,8 @@
-// The looks of the crops of 6.13: plants in the bed and in the wild, icons, and what the hand holds. Driven by the tables in crops.ts.
 import type { Pen } from './props';
 import type { Box } from './actors';
 import { CROPS, CropId, DISHES, DishId, Looks, NEW } from './crops';
 
 type Kit = { K: (x: number, y: number, z: number, w: number, h: number, d: number, k: string, g?: number) => void; ray: (i: number, r: number) => [number, number]; v: number };
-/** grown: 1 = half way, 2 = ripe. Wild ones stand in grass, garden ones on a little mound. */
 export function drawCrop(p: Pen, id: CropId, grown: 1 | 2, wild: boolean, kit: Kit) {
   const q = NEW[id]!, { K, ray, v } = kit, r = grown === 2, [d, l] = q.l, g = q.glow ?? 1, t = r ? 1 : 0.62; p.sw = y => y * (q.shape === 'tall' || q.shape === 'grain' || q.shape === 'cane' ? 0.1 : 0.05);
   if (wild) { for (let i = 0; i < 5; i++) { const [x, z] = ray(i * 1.6 + v, 0.36); K(x, 0, z, 0.07, 0.16 + (i % 3) * 0.06, 0.07, i & 1 ? '#6fa850' : '#8fc062'); } } else { K(0, 0, 0, 0.84, 0.05, 0.84, '#8d5458'); K(0, 0.05, 0, 0.62, 0.04, 0.62, '#a9644f'); }
@@ -25,7 +23,6 @@ export function drawCrop(p: Pen, id: CropId, grown: 1 | 2, wild: boolean, kit: K
   }
 }
 
-/* ---------- icons ---------- */
 interface Brush { set(x: number, y: number, c: string | null): Brush; fill(x: number, y: number, w: number, h: number, c: string | null): Brush; line(a: number, b: number, c: number, d: number, k: string): Brush; dots(s: string, c: string): Brush; poly(p: number[], c: string | ((x: number, y: number) => string)): Brush; ell(x: number, y: number, rx: number, ry: number, r: string[]): Brush }
 const dim = (c: string, k: number) => '#' + [1, 3, 5].map(i => Math.max(0, Math.min(255, Math.round(parseInt(c.slice(i, i + 2), 16) * k))).toString(16).padStart(2, '0')).join('');
 const ramp = (q: Looks) => [q.b, q.a, dim(q.a, 0.78), dim(q.a, 0.6)];
@@ -63,7 +60,6 @@ export function paintCrop(p: Brush, name: string): boolean {
   return true;
 }
 
-/* ---------- in the hand and on the ground ---------- */
 export function cropBoxes(name: string): Box[] | null {
   if (name === 'fertilizer') return [[-0.13, 0, -0.1, 0.26, 0.26, 0.2, '#ab8a60'], [-0.09, 0.26, -0.07, 0.18, 0.06, 0.14, '#7a5136'], [-0.06, 0.08, 0.09, 0.12, 0.12, 0.03, '#6fb04c']];
   const dish = DISHES[name as DishId]; if (dish) { const [a, b, c] = dish.c; switch (dish.v) {

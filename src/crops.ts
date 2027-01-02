@@ -1,13 +1,11 @@
-// Everything a garden can hold (6.13): what grows, where it grows wild, and what the kitchen makes of it. Data only; farm.ts grows it, cropshapes.ts draws it, world.ts scatters it.
 export type CropId = 'puffwheat' | 'sunroot' | 'emberpepper' | 'moonmelon' | 'pumpkin' | 'frostberry' | 'frostkale'
   | 'rice' | 'corn' | 'carrot' | 'potato' | 'tomato' | 'onion' | 'cabbage' | 'strawberry' | 'eggplant' | 'sugarcane' | 'cotton' | 'grape' | 'pineapple' | 'coffee'
   | 'starbean' | 'crystalbeet' | 'ghostradish' | 'cinderbulb' | 'sleepbell';
 export type DishId = 'sugar' | 'steamed_rice' | 'nasi_goreng' | 'rice_ball' | 'roast_corn' | 'popcorn' | 'baked_potato' | 'tomato_soup' | 'cabbage_rolls' | 'garden_stew' | 'strawberry_cake' | 'grape_juice' | 'pineapple_skewer' | 'coffee_cup' | 'star_dumplings' | 'crystal_borscht' | 'ghost_pickles' | 'cinder_noodles' | 'sleepbell_milk';
 type Season = 'spring' | 'summer' | 'autumn' | 'winter' | 'starveil';
 type Land = 'meadow' | 'forest' | 'desert' | 'snow' | 'blossom' | 'jungle' | 'marsh' | 'savanna' | 'glowwood' | 'crystal' | 'ash' | 'grave';
-/** Two days of the game from seed to harvest, in seconds of light. */
 export const GROW = 1080;
-export interface Crop { name: string; yields: number; /** its seasons: one more per plant */ best: Season[]; /** where it grows by itself */ wild: Land[] }
+export interface Crop { name: string; yields: number; best: Season[]; wild: Land[] }
 export const CROPS: Record<CropId, Crop> = {
   puffwheat: { name: 'puffwheat', yields: 4, best: ['spring', 'summer'], wild: ['meadow'] },
   sunroot: { name: 'sunroot', yields: 3, best: ['spring'], wild: ['meadow', 'savanna'] },
@@ -37,14 +35,11 @@ export const CROPS: Record<CropId, Crop> = {
   sleepbell: { name: 'sleepbell', yields: 2, best: ['starveil', 'autumn'], wild: ['glowwood', 'marsh'] },
 };
 export const CROP_IDS = Object.keys(CROPS) as CropId[];
-/** How long the first seven took before 6.13, to carry half-grown gardens over. */
 export const OLD_SECS: Partial<Record<CropId, number>> = { puffwheat: 260, sunroot: 340, emberpepper: 430, moonmelon: 560, pumpkin: 480, frostberry: 300, frostkale: 320 };
-/** What grows wild in a land. */
 export const WILD_IN: Record<string, CropId[]> = {};
 for (const id of CROP_IDS) for (const b of CROPS[id].wild) (WILD_IN[b] ??= []).push(id);
 
 export type Shape = 'root' | 'bulb' | 'tall' | 'grain' | 'cane' | 'bush' | 'low' | 'head' | 'vine' | 'crown' | 'bell';
-/** a: the fruit, b: its lit side, l: leaves dark and light, glow: how much it shines */
 export interface Looks { shape: Shape; a: string; b: string; l: [string, string]; glow?: number; food: boolean; heal?: number; desc: string; seed: string }
 export const NEW: Partial<Record<CropId, Looks>> = {
   rice: { shape: 'grain', a: '#e6cf86', b: '#fbf0c4', l: ['#5f9a4c', '#9cc860'], food: false, desc: 'Small, white and never alone.', seed: 'Likes wet feet.' },
@@ -68,7 +63,7 @@ export const NEW: Partial<Record<CropId, Looks>> = {
   sleepbell: { shape: 'bell', a: '#6f7ee0', b: '#c0caff', l: ['#466f74', '#7ba79c'], glow: 1.25, food: false, desc: 'Rings so quietly that you yawn instead of hearing it.', seed: 'Plant it and do not wait up.' },
 };
 export type Vessel = 'bowl' | 'plate' | 'cup' | 'stick' | 'cake' | 'pile';
-export interface Dish { name: string; desc: string; heal: number; v: Vessel; c: [string, string, string]; /** [how many, what goes in] */ from: [number, Record<string, number>][]; stack?: number; raw?: boolean }
+export interface Dish { name: string; desc: string; heal: number; v: Vessel; c: [string, string, string]; from: [number, Record<string, number>][]; stack?: number; raw?: boolean }
 export const DISHES: Record<DishId, Dish> = {
   sugar: { name: 'Sugar', desc: 'The reason for most cakes.', heal: 1, v: 'pile', c: ['#ffffff', '#e8edf6', '#c6d0e2'], from: [[2, { sugarcane: 1 }]], stack: 99, raw: true },
   steamed_rice: { name: 'Steamed rice', desc: 'Goes with everything. Argues with nothing.', heal: 5, v: 'bowl', c: ['#ffffff', '#f1ead8', '#ffffff'], from: [[1, { rice: 2 }]], stack: 20 },

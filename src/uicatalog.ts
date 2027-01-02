@@ -1,4 +1,3 @@
-// Creative only: every item in one place, and a second page that bends the weather, the clock and the wildlife.
 import { SEASONS } from './seasons';
 import { FAUNA } from './fauna';
 import * as I from './items';
@@ -14,7 +13,6 @@ export interface CatalogHost {
   open(title: string, cls: string, body: Kid[], key: (e: KeyboardEvent) => boolean, refresh: () => void): void;
 }
 const KINDS: [string, string, string][] = [['block', 'To build with', 'plank'], ['weapon', 'Weapons and tools', 'sword'], ['armor', 'Armour', 'shield'], ['food', 'Food', 'apple'], ['core', 'Cores', 'core_ember'], ['gear', 'Gear', 'rod'], ['material', 'Materials', 'stone']];
-/** items.ts may bring its own categories: a map from name to ids, from id to name, or a list of pairs. Otherwise: by kind. */
 function categories(): { name: string; icon: string; ids: ItemId[] }[] {
   const all = Object.keys(I.ITEMS) as ItemId[], raw = (I as Record<string, unknown>).CATEGORY, out = new Map<string, ItemId[]>(), known = (x: unknown): x is ItemId => typeof x === 'string' && x in I.ITEMS, put = (n: string, id: ItemId) => { const l = out.get(n) ?? []; if (!l.includes(id)) l.push(id); out.set(n, l); };
   const ids = (v: unknown): unknown[] => Array.isArray(v) ? v : v && typeof v === 'object' ? ((v as { ids?: unknown[]; items?: unknown[] }).ids ?? (v as { items?: unknown[] }).items ?? []) : [];
@@ -25,7 +23,6 @@ function categories(): { name: string; icon: string; ids: ItemId[] }[] {
   return [...out].map(([n, l]) => ({ name: n[0].toUpperCase() + n.slice(1), icon: KINDS.find(k => k[1] === n || k[0] === n)?.[2] ?? l[0], ids: l }));
 }
 const FOES: [EnemyId, string][] = [['slime', 'Slime'], ['shade', 'Shade'], ['skeleton', 'Skeleton'], ['spider', 'Spider'], ['bat', 'Bat'], ['bandit', 'Bandit'], ['wisp', 'Wisp'], ['frostling', 'Frostling'], ['scorpion', 'Scorpion'], ['orc', 'Orc'], ['golem', 'Golem'], ['mimic', 'Mimic'], ['seer', 'Seer'], ['husk', 'Husk'], ['bellback', 'Bellback'], ['undead', 'Undead'], ['undead_knight', 'Undead Knight'], ['undead_giant', 'Giant Undead']];
-/** Each lord of the Dark that has a home of its own. */
 const LAIRS: [StructureKind, string, string][] = [['keep', 'Hollow Keep', 'Hollow Warden'], ['galleon', 'Drowned Galleon', 'Salt Widow'], ['nest', 'Dragon Nest', 'Ash Dragon'], ['abyss', 'Where You Were Not', 'Dark']];
 const SIGHTS: [StructureKind, string][] = [['kingdom', 'Walled town'], ['village', 'Village'], ['beacon', 'Beacon'], ['camp', 'Bandit camp'], ['ruin', 'Ruins'], ['greattree', 'Great tree'], ['cavemouth', 'Cave mouth'], ['hotspring', 'Hot spring'], ['oasis', 'Oasis'], ['moonshrine', 'Moon shrine'], ['jungletemple', 'Jungle temple'], ['stilts', 'Stilt post'], ['observatory', 'Observatory'], ['fairyring', 'Fairy ring'], ['crystalspire', 'Crystal spire'], ['caravan', 'Caravan'], ['treehouse', 'Tree house'], ['wreck', 'Shipwreck'], ['giantbones', 'Giant bones']];
 const clock = (t: number) => { const m = Math.floor((t % 1) * 144) * 10; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };

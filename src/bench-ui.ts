@@ -1,4 +1,3 @@
-// What lies over the crafting stations: the numbers, Lumi's line of help, the recipe book and the first lesson. The stations themselves are benches.ts.
 import { makeBench, FireBench, LayBench, type Bench, type Host, type Label } from './benches';
 import { floorUnder } from './bench-floor';
 import { atStation, craftOf, fried, hot, keyOf, late, plan, useful, type Key } from './bench-recipes';
@@ -9,9 +8,8 @@ import { pic } from './uiglyph';
 import { button, check, h, isTouch, replay } from './uikit';
 import type { Game, ItemId, Recipe, Station } from './api';
 
-export interface BenchRoom { g: Game; /** opens a window; returns its element */ show(body: HTMLElement[], close: () => void, key: (e: KeyboardEvent) => boolean, refresh: () => void): HTMLElement; head(b: HTMLElement): void; shut(): void; touch(): void; whisper(t: string): void; bag(): void; socket(): void; tabs: [string, string, (id: ItemId) => boolean][] }
+export interface BenchRoom { g: Game; show(body: HTMLElement[], close: () => void, key: (e: KeyboardEvent) => boolean, refresh: () => void): HTMLElement; head(b: HTMLElement): void; shut(): void; touch(): void; whisper(t: string): void; bag(): void; socket(): void; tabs: [string, string, (id: ItemId) => boolean][] }
 
-/* ---------- first lessons: the pieces are on loan, and what comes of them may be kept ---------- */
 const LESSON: Record<Station, { out: ItemId; loan: Partial<Record<ItemId, number>>; intro: string[]; end: string }> = {
   hand: { out: 'torch', loan: { wood: 1, fiber: 1 }, intro: ['You put things where they belong, and I do the hammering. I have been practising.', 'Your bag lies open on the left. I lent you some wood and a bit of fiber. Follow the arrow.'], end: 'A torch! Keep it. Everything else we can make is in the book.' },
   table: { out: 'dagger_stone', loan: { stone: 2, wood: 1 }, intro: ['A real table. Here the shape matters: lay a tool out the way it will look. Head on top, handle below.', 'Something small to begin with. The stone and the wood are on loan.'], end: 'See? The shape decides. The book shows where everything goes.' },
@@ -27,7 +25,7 @@ export class BenchScreen {
   get on() { return !!this.bench; }
   private flag(k: string) { return this.room.g.save.flags[k] ?? 0; }
   private known(r: Recipe) { return !!this.room.g.creative || !!this.flag(keyOf(r)) || !!this.flag('new:' + r.out); }
-  /** creative: every material lies ready, and none of it is used up */ private get free() { return !!this.room.g.creative; }
+  private get free() { return !!this.room.g.creative; }
   private can = (r: Recipe) => this.free || canPay(this.room.g.save.inv, r.cost);
   private swap(r: Recipe) { return exchange(this.room.g.save.inv, this.free ? {} : r.cost, r.out, r.n); }
   private have = (id: ItemId) => this.free ? 999 : countItem(this.room.g.save.inv, id) + (this.loan[id] ?? 0);
@@ -39,8 +37,7 @@ export class BenchScreen {
       pay: r => this.pay(r), sfx: (n, v) => this.room.g.sfx(n, v), hint: t => this.hint(t), labels: l => this.labels(l), choose: l => this.chooser(l), made: r => this.shout(r), name: (t, x, y) => { this.named.hidden = !t; if (t) { this.named.textContent = t; this.named.style.transform = `translate(${Math.round(Math.min(innerWidth - 130, x + 16))}px,${Math.round(Math.max(4, y - 48))}px)`; } },
       book: () => this.book(true), did: k => this.did(k),
     };
-    const ground = floorUnder(g); // asked before the sky of the world is put away
-    // the look of the world is put aside and comes back untouched
+    const ground = floorUnder(g);
     const v = this.view, post = (v as unknown as { post: { uniforms: Record<string, { value: unknown }> } }).post.uniforms, keep: [{ value: unknown }, unknown][] = [], copy = (q: unknown) => (q && typeof (q as { clone?: unknown }).clone === 'function' && !(q as { isTexture?: boolean }).isTexture ? (q as { clone(): unknown }).clone() : q); for (const u of [...Object.entries(uniforms), ...Object.entries(post)]) if (typeof u[1].value === 'number' || (u[1].value && typeof u[1].value === 'object' && 'clone' in (u[1].value as object) && !(u[1].value as { isTexture?: boolean }).isTexture && !/^(uRes|uFull|uR|uU|uV|uCam|uTan)$/.test(u[0]))) keep.push([u[1] as { value: unknown }, copy(u[1].value)]);
     const was = { yaw: v.yaw, yawTo: v.yawTo, pitch: v.pitch, pitchTo: v.pitchTo, zoom: v.zoom, dist: v.dist, rows: v.rows }; this.undo = () => { for (const [u, q] of keep) { const t = u.value as { copy?: (q: unknown) => void } | number; if (t && typeof t === 'object' && t.copy) t.copy(q); else u.value = q; } Object.assign(v, { yaw: was.yaw, yawTo: was.yawTo, pitch: was.pitch, pitchTo: was.pitchTo, dist: was.dist }); v.setZoom(was.zoom); v.rows = was.rows; v.resize(); };
     for (const k of ['uHurt', 'uWarm', 'uFlash', 'uGloom', 'uRage', 'uDream', 'uShaft', 'uHeat', 'uAurora', 'uBow', 'uBlood']) if (post[k]) post[k].value = 0; (post.uTint.value as { set(a: number, b: number, c: number): void }).set(1, 1, 1); uniforms.uFog.value.set(0, 6, 0, 0); uniforms.uEdge.value = 900; uniforms.uCut.value = 0; uniforms.uNight.value = at === 'forge' ? 0.35 : at === 'campfire' ? 0.2 : 0; uniforms.uVeil.value = 0;
@@ -61,7 +58,6 @@ export class BenchScreen {
     const p = b instanceof FireBench ? b.progress : 0; this.bar.style.width = p * 100 + '%'; this.turn.hidden = b.pages < 2; if (b.pages > 1) { const s = this.turn.querySelector('span'), t = `${b.page + 1}/${b.pages}`; if (s && s.textContent !== t) s.textContent = t; const [x, y] = b.point(-11.95, 0.5, 6.4); this.turn.style.transform = `translate(calc(${Math.round(x)}px - 50%),${Math.round(Math.min(innerHeight - 50, y))}px)`; }
   }
 
-  /* ---------- small things over the picture ---------- */
   private hint(t: string | null) { if (this.lesson === 1) return; this.bubble.classList.toggle('off', !t); if (t && this.line.textContent !== t) this.line.textContent = t; }
   private labels(l: Label[]) {
     const seen = new Set<string>(); for (const q of l) { let e = this.tagEls.get(q.k); if (!e) { e = h('b'); this.over.append(e); this.tagEls.set(q.k, e); } seen.add(q.k); const key = q.text + '|' + (q.icon ?? ''); if (e.dataset.t !== key) { e.dataset.t = key; e.replaceChildren(...(q.icon ? [pic(q.icon, 1.5)] : []), h('span', '', q.text)); } const c = 'btag ' + (q.cls ?? ''); if (e.className !== c) e.className = c; e.hidden = false; e.style.transform = `translate(calc(${Math.round(q.x)}px - 50%),calc(${Math.round(q.y)}px - 50%))`; }
@@ -70,12 +66,10 @@ export class BenchScreen {
   private chosen = '';
   private chooser(l: Recipe[]) { const k = l.map(r => r.out + r.n).join(); if (k === this.chosen) return; this.chosen = k; this.pick.replaceChildren(...l.map(r => { const b = h('button', this.known(r) || this.can(r) ? '' : 'no', pic(r.out, 2), h('span', '', ITEMS[r.out].name + (r.n > 1 ? ` x${r.n}` : ''))); b.type = 'button'; b.onclick = () => { const q = this.bench; if (q instanceof LayBench) q.settle(r); }; return b; })); }
   private shout(r: Recipe) { this.made.textContent = ITEMS[r.out].name + (r.n > 1 ? ` x${r.n}` : ''); this.made.classList.add('on'); this.madeT = 1.9; }
-  /** a finished piece: pay for it, or hand over the one from the lesson */
   private pay(r: Recipe): 'ok' | 'poor' | 'full' {
     const g = this.room.g; if (r.out === LESSON[this.at].out && Object.keys(this.loan).length) { this.loan = {}; g.give(r.out, r.n); } else { const q = this.swap(r); if (q !== 'ok') { g.sfx('deny', 0.6); this.room.whisper(q === 'full' ? 'Your bag is full' : 'Not enough for that'); return q; } } this.credit(r, 1); return 'ok';
   }
   private credit(r: Recipe, n: number) { const g = this.room.g; g.save.flags[keyOf(r)] = 1; g.save.flags['new:' + r.out] = 1; for (let i = 0; i < n; i++) g.emit({ k: 'craft', id: r.out }); this.room.touch(); }
-  /** straight from the book, for what has been made by hand before */
   private quick(r: Recipe, times: number): boolean { const g = this.room.g; let n = 0; for (; n < times; n++) { const q = this.swap(r); if (q !== 'ok') { if (q === 'full') this.room.whisper('Your bag is full'); break; } } if (!n) { g.sfx('deny', 0.6); return false; } g.sfx('craft', 0.8); this.credit(r, n); this.bench?.sort(); return true; }
   private did(k: string) {
     if (k !== 'made') return; const b = this.bench!, last = this.last; if (this.lesson) { this.finish(); return; } if (last && this.can(last)) { const q = button('btn', 'Again', () => { if (this.quick(last, 1)) { this.shout(last); this.againT = 7; if (!this.can(last)) this.extra.replaceChildren(); } b.help(); }, last.out); this.extra.replaceChildren(q); this.againT = 7; }
@@ -83,7 +77,6 @@ export class BenchScreen {
   private get last(): Recipe | null { const t = this.made.textContent ?? ''; return atStation(this.at).find(r => ITEMS[r.out].name + (r.n > 1 ? ` x${r.n}` : '') === t) ?? null; }
   private key(e: KeyboardEvent): boolean { if (this.bookEl) { if (e.code === 'Escape') { this.book(false); return true; } return (document.activeElement as HTMLElement)?.tagName === 'INPUT'; } if (e.code === 'KeyR') { this.book(true); return true; } return false; }
 
-  /* ---------- the book ---------- */
   private page: () => void = () => {};
   book(on: boolean) {
     const b = this.bench; if (!b || !this.el || this.lesson === 1 || this.lesson === 4 || (on && b.busy)) return; if (!on) { const e = this.bookEl; if (!e) return; this.bookEl = null; this.page = () => {}; b.bookOpen = false; e.classList.add('shut'); setTimeout(() => e.remove(), 220); this.room.g.sfx('close', 0.5); if (this.lesson === 3) this.graduate(); return; }
@@ -94,7 +87,6 @@ export class BenchScreen {
     const fill = () => { const text = find.value.trim().toLowerCase(), f = used[this.tab][2], l = all.filter(r => f(r.out) && (!this.only || this.free || can(r)) && (!text || ITEMS[r.out].name.toLowerCase().includes(text) || costOf(r.cost).some(([id]) => ITEMS[id].name.toLowerCase().includes(text)))), rank = (r: Recipe) => (can(r) ? 0 : 2) + (r.at === this.at ? 0 : 1); rows = l.map((r, i) => [r, i] as const).sort((a, c) => rank(a[0]) - rank(c[0]) || a[1] - c[1]).map(([r]) => { const e = h('button', '', pic(r.out, 2), r.n > 1 ? h('b', '', String(r.n)) : null); e.type = 'button'; e.title = e.ariaLabel = ITEMS[r.out].name; e.onclick = () => { this.cur = r; paint(); right.scrollTop = 0; }; return [r, e]; }); grid.replaceChildren(...(rows.length ? rows.map(r => r[1]) : [h('p', '', this.only ? 'Nothing you can make right now.' : 'No recipe by that name.')])); [...tabs.children].forEach((t, i) => t.setAttribute('aria-pressed', String(i === this.tab))); if (!rows.some(r => r[0] === this.cur)) this.cur = b.guide && rows.some(r => r[0] === b.guide) ? b.guide : rows[0]?.[0] ?? null; paint(); };
     const e = (this.bookEl = h('div', 'rbook', h('div', 'rcover'), h('div', 'rpage rleft', h('div', 'rtools', find, this.free ? null : now), grid), right, tabs, shut)); e.setAttribute('role', 'dialog'); e.ariaLabel = 'Recipe book'; this.page = paint; this.el.append(h('div', 'rshade'), e); const shade = e.previousElementSibling as HTMLElement; shade.onclick = () => this.book(false); const gone = new MutationObserver(() => { if (!e.isConnected) { shade.remove(); gone.disconnect(); } }); gone.observe(this.el, { childList: true }); e.addEventListener('transitionend', () => {}); fill(); if (!isTouch()) (rows[0]?.[1] ?? shut).focus({ preventScroll: true }); if (this.lesson === 2) { this.lesson = 3; }
   }
-  /** the right page: what it is, what it takes, and how it goes */
   private detail(box: HTMLElement, can: (r: Recipe) => boolean) {
     const r = this.cur; if (!r) { box.replaceChildren(h('p', 'rnote', 'An empty page. Even books run out.')); return; } const inv = this.room.g.save.inv, d = ITEMS[r.out], cost = costOf(r.cost), known = this.known(r), chip = (id: ItemId, n?: number) => { const c = h('i', '', pic(id, 1.5), n && n > 1 ? h('b', '', 'x' + n) : null); c.title = ITEMS[id].name; return c; };
     const need = h('div', 'rneed', ...cost.map(([id, n]) => { const k = this.free ? n : countItem(inv, id); return h('div', k >= n ? '' : 'no', pic(id, 1.5), h('span', '', ITEMS[id].name), h('b', '', this.free ? 'x' + n : `${k} / ${n}`)); }));
@@ -103,14 +95,12 @@ export class BenchScreen {
     const had = (document.activeElement as HTMLElement)?.textContent; box.replaceChildren(h('div', 'rhead', pic(r.out, 3), h('div', '', h('h3', '', d.name + (r.n > 1 ? ` x${r.n}` : '')), h('p', '', d.desc))), need, how, acts, known ? '' : h('p', 'rnote', 'Make it once by hand, and the book can do it for you after that.')); if (had) [...acts.children].find(b => b.textContent === had && (b as HTMLElement).focus({ preventScroll: true }) === undefined);
   }
 
-  /* ---------- the first time ---------- */
   private teach() {
     const q = LESSON[this.at], r = atStation(this.at).find(x => x.out === q.out)!, b = this.bench!; this.loan = { ...q.loan }; this.lesson = 1; b.teach = true; let i = 0; const veil = h('div', 'bveil'), skip = button('btn', 'Skip', () => { this.graduate(); veil.remove(); b.choose(null); }), next = button('btn gold', 'Next', () => step());
     const step = () => { if (i < q.intro.length) { this.line.textContent = q.intro[i++]; this.bubble.classList.remove('off'); this.bubble.classList.add('talk'); next.querySelector('span')!.textContent = i < q.intro.length ? 'Next' : 'Let us try'; return; } this.lesson = 4; veil.remove(); this.bubble.classList.remove('talk'); this.extra.replaceChildren(button('btn', 'Skip', () => { b.empty(); this.graduate(); b.choose(null); })); b.choose(r); };
     this.extra.replaceChildren(skip, next); queueMicrotask(() => { this.el?.insertBefore(veil, this.bubble); next.focus({ preventScroll: true }); }); step();
   }
-  /** the piece is done: now the book */
   private finish() { const b = this.bench!; this.room.g.save.flags['l:bench_' + this.at] = 1; this.lesson = 2; b.teach = false; this.extra.replaceChildren(button('btn', 'Got it', () => this.graduate())); this.bubble.classList.remove('off'); b.beckon = true; const t = LESSON[this.at].end; setTimeout(() => { if (this.lesson === 2) this.line.textContent = t; }, 30); }
   private graduate() { const b = this.bench; this.room.g.save.flags['l:bench_' + this.at] = 1; this.lesson = 0; this.loan = {}; this.bubble.classList.remove('talk'); if (b) b.beckon = false; this.extra.replaceChildren(); if (b) { b.teach = false; if (!b.busy) { b.sort(); b.help(); } } }
-  /** for tests */ get now() { return { bench: this.bench as Bench | null, lesson: this.lesson }; }
+  get now() { return { bench: this.bench as Bench | null, lesson: this.lesson }; }
 }

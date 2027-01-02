@@ -1,20 +1,17 @@
-// What every piece of armour IS: its set, its place on the body, its colours, what it costs and what a set does.
-// The worn models (armor-models.ts), the icons (armor-icons.ts), the items and the bag all read from here, so they can never disagree.
 import type { ArmorId, ItemId, SetId, SlotId, Station, Stats, Tier, Worn } from './api';
 
 export const SLOTS4: SlotId[] = ['head', 'chest', 'legs', 'feet'];
 export const SLOT_NAME: Record<SlotId, string> = { head: 'Helmet', chest: 'Chestplate', legs: 'Leggings', feet: 'Boots' };
-/** The chest keeps the old id of the whole suit, so older bags, shops and saves still mean something. */
 const PRE: Record<SlotId, string> = { head: 'helm_', chest: 'armor_', legs: 'legs_', feet: 'boots_' };
-/** share of the set's protection */ const SHARE: Record<SlotId, number> = { head: 0.2, chest: 0.4, legs: 0.25, feet: 0.15 };
+const SHARE: Record<SlotId, number> = { head: 0.2, chest: 0.4, legs: 0.25, feet: 0.15 };
 
 export interface ArmorSet {
-  name: string; tier: Tier; /** share of damage the whole set removes */ def: number; /** one name and one line per piece: head, chest, legs, feet */ names: [string, string, string, string]; desc: [string, string, string, string];
-  /** the main material, dark to light: outline shade, shadow, body, light, highlight */ metal: readonly [string, string, string, string, string];
-  /** edges, buckles, crests: shadow, body, light */ trim: readonly [string, string, string]; /** straps, lining, padding: shadow, body, light */ cloth: readonly [string, string, string];
-  /** gems, runes, embers */ glow: string; /** worn with the chestplate: cloth, hem, length */ cape?: readonly [string, string, number];
-  at: Station | null; cost: Partial<Record<ItemId, [number, number, number, number]>>; /** a second way to make it */ or?: Partial<Record<ItemId, [number, number, number, number]>>;
-  /** keeps the cold out with two pieces */ warm?: boolean; two: [string, (s: Stats) => void]; four: [string, (s: Stats) => void];
+  name: string; tier: Tier; def: number; names: [string, string, string, string]; desc: [string, string, string, string];
+  metal: readonly [string, string, string, string, string];
+  trim: readonly [string, string, string]; cloth: readonly [string, string, string];
+  glow: string; cape?: readonly [string, string, number];
+  at: Station | null; cost: Partial<Record<ItemId, [number, number, number, number]>>; or?: Partial<Record<ItemId, [number, number, number, number]>>;
+  warm?: boolean; two: [string, (s: Stats) => void]; four: [string, (s: Stats) => void];
 }
 export const SETS: Record<SetId, ArmorSet> = {
   leather: { name: 'Leather', tier: 1, def: 0.12, names: ['Leather cap', 'Padded coat', 'Leather trousers', 'Wanderer boots'], desc: ['A feather for luck, a cap for rain.', 'Wool inside, courage outside.', 'Already broken in, by somebody braver.', 'They know the way. Mostly.'],
@@ -57,13 +54,10 @@ export const SETS: Record<SetId, ArmorSet> = {
 export const SET_IDS = Object.keys(SETS) as SetId[];
 export const pieceId = (set: SetId, slot: SlotId) => (PRE[slot] + set) as ArmorId;
 const PIECE = new Map<string, { set: SetId; slot: SlotId }>(); for (const set of SET_IDS) for (const slot of SLOTS4) PIECE.set(pieceId(set, slot), { set, slot });
-/** Which set and which part of the body; null for anything that is not armour. */
 export const pieceOf = (id: string | null | undefined) => (id ? PIECE.get(id) ?? null : null);
 export const pieceDef = (set: SetId, slot: SlotId) => Math.round(SETS[set].def * SHARE[slot] * 1000) / 1000;
 export const nothingOn = (): Worn => ({ head: null, chest: null, legs: null, feet: null });
-/** How many pieces of each set are on. */
 export function setCount(w: Worn): Map<SetId, number> { const m = new Map<SetId, number>(); for (const s of SLOTS4) { const p = pieceOf(w[s]); if (p) m.set(p.set, (m.get(p.set) ?? 0) + 1); } return m; }
 export const wornDef = (w: Worn) => SLOTS4.reduce((n, s) => { const p = pieceOf(w[s]); return n + (p ? pieceDef(p.set, s) : 0); }, 0);
 export const keepsWarm = (w: Worn) => { for (const [s, n] of setCount(w)) if (n > 1 && SETS[s].warm) return true; return false; };
-/** four already contains what two gives */
 export function wear(w: Worn, s: Stats) { for (const [k, n] of setCount(w)) if (n > 3) SETS[k].four[1](s); else if (n > 1) SETS[k].two[1](s); }

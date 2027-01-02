@@ -1,9 +1,8 @@
-// Walls of darkness that close around a fight. Nobody walks, flies, digs or builds through them until it is over.
 import * as THREE from 'three';
 import type { Game } from './api';
 
 export class Shroud {
-  on = false; x = 0; y = 0; z = 0; /** circle radius, or half sizes of a rectangle */ r = 0; hx = 0; hz = 0; private k = 0; private mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null; private cry = 0;
+  on = false; x = 0; y = 0; z = 0; r = 0; hx = 0; hz = 0; private k = 0; private mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null; private cry = 0;
   constructor(private g: Game) {}
   circle(x: number, y: number, z: number, r: number) { this.set(x, y, z, new THREE.CylinderGeometry(r, r, 1, 56, 1, true)); this.r = r; }
   rect(x: number, y: number, z: number, hx: number, hz: number) { const g = new THREE.BoxGeometry(hx * 2, 1, hz * 2); g.setIndex([...(g.getIndex()!.array as unknown as number[])].slice(0, 12).concat([...(g.getIndex()!.array as unknown as number[])].slice(24, 36))); this.set(x, y, z, g); this.r = 0; this.hx = hx; this.hz = hz; }
@@ -18,7 +17,7 @@ export class Shroud {
         float bay(vec2 p){ivec2 q=ivec2(p)&3;int i=q.x+q.y*4;float m[16]=float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);return (m[i]+.5)/16.;}
         void main(){vec3 q=floor(vW*7.)/7.;float a=q.x*.9+q.z*1.1,b=(q.x-q.z)*.7,y=q.y-uP.y;
           float s=n(vec2(a,y*.55-uT*.9))*.6+n(vec2(b*1.7+9.,y*1.1-uT*1.7))*.4;
-          float front=smoothstep(1.,5.,-dot(vW.xz-uP.xz,normalize(uV.xz))); // the side between the camera and the hero stays low
+          float front=smoothstep(1.,5.,-dot(vW.xz-uP.xz,normalize(uV.xz)));
           float tall=mix(9.,1.1,front)*uK,edge=1.-smoothstep(tall*.35,tall,y+s*2.2);
           float near=1.-smoothstep(1.,4.5,distance(vW,uP));
           if(edge*(.55+.75*s)+near*.4<bay(gl_FragCoord.xy))discard;
@@ -27,9 +26,7 @@ export class Shroud {
     this.mesh = new THREE.Mesh(geo, m); this.mesh.frustumCulled = false; this.mesh.position.set(x, y - 1, z); this.mesh.scale.y = 13; this.g.scene.add(this.mesh);
   }
   private clean() { if (!this.mesh) return; this.g.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.mesh = null; }
-  /** Is this point outside? */
   out(x: number, z: number, pad = 0): boolean { return this.on && (this.r ? Math.hypot(x - this.x, z - this.z) > this.r - pad : Math.abs(x - this.x) > this.hx - pad || Math.abs(z - this.z) > this.hz - pad); }
-  /** Called after every step of the hero: whoever leans on the dark is pushed back in. */
   hold(p: THREE.Vector3, push: THREE.Vector3) {
     if (!this.on) return; const e = 0.45; let hit = false;
     if (this.r) { const dx = p.x - this.x, dz = p.z - this.z, d = Math.hypot(dx, dz), R = this.r - e; if (d > R) { p.x = this.x + dx / d * R; p.z = this.z + dz / d * R; push.x -= dx / d * 2; push.z -= dz / d * 2; hit = true; } }

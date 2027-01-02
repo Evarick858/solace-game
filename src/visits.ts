@@ -1,4 +1,3 @@
-// What the far places are good for: soaking, wishing, star gazing, stepping through rings, trading, and four cold fire bowls. places.ts builds them, this file makes them work.
 import type { EnemyId, Game, ItemId, Offer, Structure } from './api';
 import type { Stars } from './stars';
 import type { Powers } from './powers';
@@ -18,7 +17,6 @@ export class Visits {
   signs(kind: string): string[] | null { return (PLACE_USE as Record<string, { signs: string[] }>)[kind]?.signs ?? null; }
   private spot(s: Structure, type: string, r = 1.9) { const p = this.g.hero.pos; return s.spots.find(q => q.type === type && Math.hypot(q.x - p.x, q.z - p.z) < r && Math.abs(q.y - p.y) < 2.5) ?? null; }
   private near(): Structure | null { const p = this.g.hero.pos; for (const s of this.g.world.structures(p.x, p.z, 26)) if (s.kind in PLACE_USE && Math.hypot(s.x - p.x, s.z - p.z) < s.r + 3) return s; return null; }
-  /** First steps into a new place: Lumi has something to say, and somebody may already be there. */
   arrive(s: Structure) {
     const u = (PLACE_USE as Record<string, { hint: string }>)[s.kind], g = this.g; if (!u) return; setTimeout(() => { if (!g.ui.open) g.say(u.hint, 6); }, 1800); if (g.creative) return;
     if (['jungletemple', 'giantbones', 'crystalspire', 'wreck'].includes(s.kind)) { const pool: EnemyId[] = s.kind === 'jungletemple' ? ['orc', 'spider', 'seer'] : s.kind === 'giantbones' ? ['skeleton', 'husk', 'skeleton'] : s.kind === 'wreck' ? ['bandit', 'bandit', 'spider'] : ['golem', 'wisp', 'frostling']; const at = s.spots.filter(q => q.type === 'enemy').slice(0, 4); at.forEach((q, i) => g.enemies.spawn(pool[i % pool.length], q.x, q.z, q.y)); }

@@ -1,11 +1,10 @@
-// Pixel icons (16x16) and portraits (32x32), all painted by code. Shapes are filled with shaded colour ramps, then outlined automatically.
 import type { ItemId } from './api';
 import { armorBitmap } from './armor-icons';
 import { weaponBitmap } from './weapon-icons';
 import { paintCrop } from './cropshapes';
 
 const INK = '#1b1a2b';
-type Ramp = string[]; // light, mid, dark, deep
+type Ramp = string[];
 const R = {
   wood: ['#c98f5c', '#9a6540', '#74472e', '#54321f'], stone: ['#c9cdda', '#9aa0b0', '#747a8c', '#565a6c'], copper: ['#ffd9b0', '#e8955f', '#bd6a3f', '#8a4630'],
   iron: ['#ffffff', '#dfe6ee', '#a5b1c4', '#737e98'], obsidian: ['#cdb4ff', '#7a5bd6', '#4a3590', '#2f2260'], diamond: ['#ffffff', '#a4f5f9', '#4fd0e4', '#2a8fc0'],
@@ -22,10 +21,8 @@ class Paint {
   constructor(public n: number) { this.p = new Array(n * n).fill(null); }
   set(x: number, y: number, c: string | null) { if (x >= 0 && y >= 0 && x < this.n && y < this.n) this.p[y * this.n + x] = c; return this; }
   get(x: number, y: number) { return x >= 0 && y >= 0 && x < this.n && y < this.n ? this.p[y * this.n + x] : null; }
-  /** single pixels: "x,y x,y ..." */
   dots(s: string, c: string) { for (const q of s.split(' ')) { const [x, y] = q.split(','); this.set(+x, +y, c); } return this; }
   fill(x: number, y: number, w: number, h: number, c: string | null) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.set(x + i, y + j, c); return this; }
-  /** a box lit from the top left */
   box(x: number, y: number, w: number, h: number, r: Ramp) { this.fill(x, y, w, h, r[1]); this.fill(x, y + h - 1, w, 1, r[2]); this.fill(x + w - 1, y, 1, h, r[2]); this.fill(x, y, w, 1, r[0]); return this; }
   ell(cx: number, cy: number, rx: number, ry: number, r: Ramp) {
     for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
@@ -34,7 +31,6 @@ class Paint {
     }
     return this;
   }
-  /** polygon; colour may depend on the pixel */
   poly(pts: number[], c: string | ((x: number, y: number) => string)) {
     for (let y = 0; y < this.n; y++) for (let x = 0; x < this.n; x++) {
       let inside = false; const X = x + 0.5, Y = y + 0.5;
@@ -44,7 +40,6 @@ class Paint {
     return this;
   }
   line(x0: number, y0: number, x1: number, y1: number, c: string) { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1); for (let i = 0; i <= n; i++) this.set(Math.round(x0 + ((x1 - x0) * i) / n), Math.round(y0 + ((y1 - y0) * i) / n), c); return this; }
-  /** string grid, '.' = keep */
   grid(x: number, y: number, rows: string[], key: Record<string, string>) { rows.forEach((s, j) => [...s].forEach((q, i) => { if (key[q]) this.set(x + i, y + j, key[q]); })); return this; }
   outline(c = INK) {
     const add: number[] = [];
@@ -54,23 +49,18 @@ class Paint {
   canvas() { const cv = document.createElement('canvas'); cv.width = cv.height = this.n; const x = cv.getContext('2d')!; this.p.forEach((c, i) => { if (c) { x.fillStyle = c; x.fillRect(i % this.n, Math.floor(i / this.n), 1, 1); } }); return cv; }
 }
 
-/* ---------- things painted along the diagonal (weapons are in weapon-icons.ts). u runs from the grip (2) to the tip (28), v is the sideways offset, negative = lit side ---------- */
 type Slant = (u: number, v: number) => string | null | undefined;
 function slant(p: Paint, f: Slant) { for (let y = 1; y < 15; y++) for (let x = 1; x < 15; x++) { const c = f(x + 15 - y, x - 15 + y); if (c) p.set(x, y, c); } }
-/** seen from the side: cloth, seat with its two horns, a stirrup on its strap */
 function saddle(p: Paint, [a, b, c]: string[], [k, l]: string[], [m, n]: string[]) { p.grid(0, 0, '................ ............mm.. .aa.........bb.. .baa.......bbb.. .bbaaaaaaaabbb.. ..bbbbbbbbbbbc.. .kkccbbbbbbccll. .kkkkccccccllll. .kkkkkkccllllll. .kkkkkkccllllll. .mmmmmmccmmmmnn. .......cc....... ......mmmm...... ......m..n...... ......mnnn...... ................'.split(' '), { a, b, c, k, l, m, n }); }
 const edge = (v: number, w: number, r: Ramp) => (v <= -w + 1 && w > 1 ? r[0] : v < 1 ? r[1] : v < w ? r[2] : r[3]);
-/* ---------- everything else ---------- */
 type Draw = (p: Paint) => void;
-const cube = (top: string, topD: string, side: Ramp): Draw => p => { // a small block in the game's own view
+const cube = (top: string, topD: string, side: Ramp): Draw => p => {
   p.poly([8, 1, 15, 4.6, 8, 8.4, 1, 4.6], (x, y) => ((x * 7 + y * 5) % 6 === 0 ? topD : top)); p.poly([1, 4.6, 8, 8.4, 8, 15, 1, 11.4], side[1]); p.poly([15, 4.6, 8, 8.4, 8, 15, 15, 11.4], side[2]);
 };
-/** A block in the game's own soft-edged look: rounded cap, two walls, then a motif. */
-type Tri = [string, string, string]; // top, left, right
+type Tri = [string, string, string];
 const soft = (c: Tri, more?: Draw): Draw => p => {
   p.poly([8, 1, 14, 4, 14.6, 5.4, 8, 8.9, 1.4, 5.4, 2, 4], c[0]); p.poly([1.4, 5.4, 8, 8.9, 8, 15, 1.4, 11.6], c[1]); p.poly([14.6, 5.4, 8, 8.9, 8, 15, 14.6, 11.6], c[2]); more?.(p);
 };
-/** a wedge of roof: scales in three rows */
 const tiles = (r: Ramp): Draw => p => { p.poly([5, 2, 14, 5, 14, 7, 11, 14.5, 1, 10.5, 1, 9], r[2]); for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const x = 4 + i * 2.7 - j * 1.15 + (j & 1) * 1.2, y = 2.6 + j * 2.4 + i * 0.95; p.fill(Math.round(x), Math.round(y), 2, 2, r[(i + j) % 3 === 0 ? 0 : 1]); } p.poly([1, 10.5, 11, 14.5, 11, 15.5, 1, 11.6], r[3]); };
 const ore = (a: Ramp, d: string, extra = ''): Draw => p => { soft(['#a9b5cc', '#7f8eb0', '#64739a'])(p); for (const q of d.split('|')) p.poly(q.split(' ').map(Number), (x, y) => (x + y < 14 ? a[0] : x > 9 ? a[2] : a[1])); if (extra) p.dots(extra, a[0]); };
 const rockWith = (a: Ramp): Draw => p => { p.ell(7.6, 8.6, 6, 5.4, R.stone); p.fill(3, 12, 10, 1, R.stone[3]); p.fill(4, 6, 3, 2, a[1]).fill(4, 6, 2, 1, a[0]); p.fill(9, 5, 2, 3, a[1]).dots('9,5', a[0]); p.fill(7, 10, 3, 2, a[1]).dots('7,10', a[0]); p.dots('11,9 12,9', a[2]); };
@@ -83,13 +73,11 @@ const beacon = (lit: boolean): Draw => p => {
   p.box(4, 12, 8, 2, R.stone); p.box(6, 7, 4, 5, R.stone); p.box(5, 6, 6, 2, lit ? R.gold : R.stone);
   if (lit) { p.poly([8, 0.5, 11, 4, 10, 6, 6, 6, 5, 4], R.fire[2]); p.poly([8, 2, 10, 4.5, 9, 6, 7, 6, 6, 4.5], R.fire[1]); p.dots('7,5 8,5', '#ffffff'); p.dots('2,3 13,3 3,6 12,6', '#ffce5c'); } else { p.dots('7,5 8,5 9,5', R.coal[2]); p.dots('7,4', R.coal[1]); }
 };
-/** Nose to the right. r = body colours, f = fin colours, then half length and half height. */
 const fish = (r: Ramp, f: [string, string], w: number, h: number, more?: Draw): Draw => p => {
   p.poly([1, 8 - h, 3, 8 - h, 8 - w + 2, 7.4, 8 - w + 2, 8.8, 3, 8 + h + 0.6, 1, 8 + h + 0.6, 2.4, 8], (x, y) => (y < 8 ? f[0] : f[1]));
   p.poly([6, 8 - h + 1, 7, 8 - h - 1.8, 9.4, 8 - h - 1, 11, 8 - h + 1], f[0]).poly([7, 8 + h - 1, 7.4, 8 + h + 1.8, 10, 8 + h - 1], f[1]);
   p.ell(8.8, 8, w, h, r); p.fill(11, 7, 1, 1, INK); p.set(9, 9, r[3]); more?.(p);
 };
-/** a wooden bucket, empty or full */
 const pail = (p: Paint, full: boolean) => { p.line(3, 6, 4, 2, '#8c94a8').line(4, 2, 11, 2, '#c3ccda').line(11, 2, 12, 6, '#8c94a8'); p.poly([2, 6, 13, 6, 12, 14, 3, 14], (x, y) => (y === 9 || y === 12 ? '#8c94a8' : x < 5 ? '#d6a264' : x > 10 ? '#7a4a46' : x === 7 ? '#8a5650' : '#b8764e')); p.fill(3, 6, 10, 2, full ? '#5aa8dc' : '#4a3436'); if (full) p.fill(4, 6, 5, 1, '#d8f2ff'); };
 const ART: Record<string, Draw> = {
   wood: p => { p.poly([1, 9, 10, 3, 14, 6, 6, 13], (x, y) => (x * 0.6 + y < 10.5 ? '#c08a80' : x * 0.6 + y > 13.4 ? '#6a4448' : '#94625c')); p.poly([1, 9, 4, 8, 6.4, 10.6, 6, 13.6, 3, 13.4], '#f0cfa8'); p.poly([3.6, 10.6, 4, 8.4, 6, 10.4], '#c98f72').poly([3.6, 10.8, 5.8, 13, 3, 13], '#d9a888'); p.dots('8,7 9,6 9,9 11,7', '#7a5054'); p.fill(11, 2, 3, 2, '#7fb884').dots('10,3 13,1', '#a6cf96'); },
@@ -108,7 +96,6 @@ const ART: Record<string, Draw> = {
   wool: p => { const w = ["#ffffff", "#f7f1ea", "#dccfc4", "#b8a7a4"]; for (const [x, y, s] of [[10.6, 6, 3.3], [4.4, 6.4, 3], [7.4, 5, 3.4], [11.2, 9.8, 3], [3.8, 10, 2.8], [7.5, 9.6, 4.4]]) p.ell(x, y, s, s, w); p.dots("6,9 7,8 8,8 9,9 9,10 8,11 7,10", "#c9b8b2"); },
   shadow_dust: p => { p.poly([2, 14, 5, 9, 8, 7.5, 11, 9, 14.5, 14], (x, y) => (x + y < 16 ? R.purple[1] : x > 9 ? R.purple[3] : R.purple[2])); p.dots('8,8 6,10', R.purple[0]); p.fill(4, 4, 2, 2, R.purple[2]).fill(9, 2, 2, 2, R.purple[1]).fill(12, 5, 1, 2, R.purple[2]).set(7, 5, R.purple[0]); },
   light_shard: p => { const l = R.light; p.poly([8.5, 0.8, 12, 6, 9.5, 14.8, 7, 14.8, 4, 7], x => (x < 7 ? l[0] : x < 9 ? l[1] : l[2])); p.poly([12, 9, 14.5, 11, 12.5, 14.5, 10.8, 12], l[2]); p.poly([3, 9, 4.6, 12, 3.6, 14, 1.6, 12], l[1]); p.dots('2,4 13,3', '#fff3b0'); },
-  // what the four lords leave behind
   dragon_heart: p => { p.fill(4, 2, 3, 3, R.red[3]).fill(9, 1, 3, 4, R.red[3]).fill(4, 2, 1, 2, R.red[2]).fill(9, 1, 1, 3, R.red[2]); p.poly([8, 14.6, 2, 9, 1.6, 6, 4, 3.6, 7, 4, 8, 5.4, 9.6, 4, 12.4, 4, 14.4, 6.4, 13.6, 9.4], (x, y) => (x + y < 9 ? R.red[1] : x > 10 || y > 11 ? R.red[3] : R.red[2])); p.dots('4,5 3,6', '#ff9c86'); p.poly([8, 12.4, 5, 9.6, 5.4, 7, 8, 7.8, 10.4, 7, 10.6, 9.6], R.fire[2]).poly([8, 11, 6.4, 9.4, 8, 8.2, 9.4, 9.4], R.fire[1]).dots('7,9 8,9', '#ffffff'); p.dots('4,8 12,7 11,11 5,11 10,5', R.fire[2]).dots('6,2 11,2', R.fire[1]); },
   drowned_pearl: p => { const s = ['#c4ecec', '#8fbcc2', '#4a7e88', '#1f4a54']; p.poly([3, 9, 1, 5, 3, 2, 6, 1, 10, 1, 13, 2, 15, 5, 13, 9], (x, y) => (y < 2 || x < 2 ? s[0] : x === 4 || x === 7 || x === 8 || x === 11 ? s[2] : s[1])); p.poly([1, 9, 15, 9, 14, 12, 11, 14.6, 5, 14.6, 2, 12], (x, y) => (y < 10 ? s[0] : x > 11 || y > 13 ? s[3] : s[2])); p.fill(3, 8, 10, 2, s[3]); p.ell(7.5, 7.5, 3.4, 3.4, ['#f4fffb', '#9ffbe4', '#35d0b4', '#127a80']); p.fill(6, 5, 2, 2, '#ffffff').dots('9,9', '#9ffbe4'); p.fill(4, 11, 8, 1, s[1]); },
   warden_link: p => { const s: Ramp = ['#d08a5c', '#8a5a44', '#5e4038', '#3c2a2c']; slant(p, (u, v) => { const a = Math.abs(v), d = Math.max(Math.abs(u - 15) - 5, 0), q = Math.hypot(d, a); if (q > 6.6) return null; if (q < 2.6) return null; if (q < 3.7) return v < 0 ? '#ff4a1c' : '#ffb03a'; return v < -4.6 ? s[0] : v < 0 ? ((u * 3) % 7 === 0 ? s[2] : s[1]) : v < 4.6 ? s[2] : s[3]; }); p.dots('3,8 4,7', '#ffd0a0').dots('6,3 12,8', '#b87850'); },
@@ -195,7 +182,6 @@ const ART: Record<string, Draw> = {
   saddle_light: p => { saddle(p, ['#9a88cc', '#6a5a9a', '#463c70'], ['#5f588f', '#4a4478'], ['#e4fff8', '#7fe6cc']); p.dots('2,1 15,3 0,12', '#fff4c4'); },
   glider: p => { p.poly([8, 1, 15, 8, 12, 7, 10, 9, 8, 7, 6, 9, 4, 7, 1, 8], x => (x < 8 ? (x < 5 ? R.red[0] : R.red[1]) : x > 11 ? R.red[2] : '#fff6e0')); p.line(4, 7, 7, 13, R.wood[1]).line(12, 7, 9, 13, R.wood[2]).line(6, 13, 10, 13, R.wood[0]); p.line(8, 1, 8, 7, R.wood[2]); },
 
-  /* 3.0 building blocks */
   plaster_cream: soft(['#fff6e2', '#efddc0', '#d3bda2'], p => p.dots('2,9 3,10 4,9 5,11 6,12 7,11 9,11 10,12 11,10 12,10 13,9', '#d9785c')), plaster_rose: soft(['#f8cdbd', '#e2a99a', '#c48a84'], p => p.dots('2,9 3,10 4,9 5,11 6,12 7,11 9,11 10,12 11,10 12,10 13,9', '#a84f6c')),
   plaster_sage: soft(['#cfe2b8', '#aecb9f', '#8fae8d'], p => p.dots('2,9 3,10 4,9 5,11 6,12 7,11 9,11 10,12 11,10 12,10 13,9', '#4f8f7c')), plaster_sky: soft(['#c6e2ee', '#9fc4d8', '#7fa4c4'], p => p.dots('2,9 3,10 4,9 5,11 6,12 7,11 9,11 10,12 11,10 12,10 13,9', '#4f6fae')),
   roof_red: tiles(['#ffb09a', '#e0705a', '#b8484a', '#7e3040']), roof_blue: tiles(['#a9b8f0', '#6a80cc', '#4a5aa8', '#303a78']), roof_teal: tiles(['#9fe6d6', '#45aca2', '#2d8488', '#1f5a68']), roof_plum: tiles(['#dba6d0', '#9c5f98', '#78457c', '#4e2c58']), roof_amber: tiles(['#ffdd9a', '#f0a850', '#d07a3a', '#94502e']),
@@ -209,7 +195,6 @@ const ART: Record<string, Draw> = {
   leaves: p => { p.ell(5, 9.4, 4, 3.6, ['#a6dca0', '#5fa866', '#3c8a68', '#2c6a58']); p.ell(10.6, 9.8, 3.8, 3.6, ['#8fce94', '#4f9a66', '#357a60', '#28604e']); p.ell(8, 5.8, 4.4, 3.8, ['#c0ecac', '#74b874', '#469668', '#2f7a62']); p.dots('6,4 7,9 11,8 4,9', '#d8f6bc'); }, wool_block: soft(['#fffaf0', '#f0e2c8', '#d6c2a8'], p => { p.line(2, 9, 5, 11, '#d6bfa0').line(5, 11, 7, 11, '#d6bfa0').line(9, 11, 14, 9, '#b8a28c').dots('4,8 11,8', '#f08aa0'); }), path: soft(['#94c06c', '#8a6a58', '#6d4f50'], p => { p.poly([4, 4, 7, 2.6, 8.6, 4, 6, 5.6], '#f0e2d0').poly([9, 5, 11.6, 4, 12.4, 5.6, 9.6, 7], '#d8c6bc').poly([6, 6, 8, 5.8, 8.6, 7.4], '#e6d6c2'); }),
   farmland: soft(['#8d5458', '#7d4a50', '#5a3546'], p => { p.poly([3, 4.6, 9, 1.6, 10.4, 2.4, 4.6, 5.6], '#b8746a').poly([6.4, 6.6, 12, 3.6, 13.6, 4.6, 8, 7.8], '#b8746a'); p.dots('6,2 9,4 11,3', '#8fc06a'); }), lava: soft(['#ffb648', '#ff6a1c', '#d83a18'], p => { p.poly([3, 5, 8, 3, 12, 5, 8, 6], '#fff0a8').line(2, 8, 7, 12, '#ffd45e').line(10, 13, 14, 8, '#ff9a3c'); }),
   coal_ore: ore(['#5d5a78', '#3a374e', '#25233a', '#1b1a2b'], '2 8 7 10 7 13 2 11|10 10 14 8 14 11 10 13|5 3 10 3 11 6 6 6'), copper_ore: ore(R.copper, '1 9 5 9 8 12 7 14 2 11|9 12 13 7 15 9 11 13|4 3 8 2 11 5 7 6', '12,10'), iron_ore: ore(['#ffffff', '#e6d6cf', '#b98a78', '#8a6a62'], '2 7 7 9 7 11 2 9|3 11 7 13 7 14 3 12|9 10 14 7 14 9 9 12|5 3 9 2 11 4 7 5'), obsidian_ore: ore(R.obsidian, '4 14 3 7 5 5 7 13|10 13 12 5 14 9 12 13|7 7 9 0 11 6'), diamond_ore: ore(R.diamond, '3 13 2 7 4 5 7 12|9 13 11 5 14 7 12 12|6 6 8 0 10 6', '4,8 11,8 8,2'),
-  /* 3.0 garden */
   puffwheat: p => { p.line(3, 15, 7, 7, '#c9a04e').line(8, 15, 8, 6, '#d3b25a').line(13, 15, 9, 7, '#b88a3e'); for (const [x, y] of [[4, 5], [8, 3], [12, 5]] as const) p.ell(x, y, 2.4, 3, ['#fffaf0', '#ffe2a8', '#e8c07a', '#c98f4a']); p.fill(5, 11, 6, 1, '#d9654f'); },
   sunroot: p => { p.poly([3, 6, 12, 6, 13, 9, 10, 13, 7, 15.4, 5, 13, 2, 9], x => (x < 5 ? '#ffe08a' : x > 9 ? '#e0903f' : '#ffc04e')); p.line(5, 9, 8, 9, '#c9743a').line(8, 11, 11, 11, '#c9743a'); p.line(7, 6, 4, 1, '#5fab78').line(8, 6, 8, 0, '#8fc686').line(9, 6, 12, 1, '#46966a').dots('3,2 13,2 7,1 9,1', '#8fc686'); },
   emberpepper: p => { p.poly([4, 4, 10, 3, 12, 6, 10, 11, 5, 15, 3, 15, 6, 10, 4, 7], (x, y) => (x + y < 11 ? '#ffb45a' : x > 9 ? '#c93a2a' : '#ff6a3c')); p.fill(5, 3, 5, 2, '#46966a').line(8, 2, 10, 0, '#5fab78'); p.dots('6,6 6,7', '#fff0a8'); },
@@ -222,7 +207,6 @@ const ART: Record<string, Draw> = {
   seed_sunroot: p => { p.poly([4, 5, 11, 5, 14, 9, 13, 14, 3, 14, 1.4, 9], x => (x < 5 ? '#f0dcb8' : x > 10 ? '#b8946a' : '#dcbf94')); p.poly([5, 5, 4, 1, 7, 2.4, 8, 1, 11, 2, 10, 5], '#dcbf94'); p.fill(4, 5, 8, 1, '#d9654f'); p.poly([7.5, 7, 10, 10, 7.5, 13, 5, 10], (x, y) => (x + y < 17 ? '#ffd45e' : '#f0943f')); },
   seed_emberpepper: p => { p.poly([4, 5, 11, 5, 14, 9, 13, 14, 3, 14, 1.4, 9], x => (x < 5 ? '#f0dcb8' : x > 10 ? '#b8946a' : '#dcbf94')); p.poly([5, 5, 4, 1, 7, 2.4, 8, 1, 11, 2, 10, 5], '#dcbf94'); p.fill(4, 5, 8, 1, '#d9654f'); p.poly([7.5, 7, 10, 10, 7.5, 13, 5, 10], (x, y) => (x + y < 17 ? '#ff8a4a' : '#c93a2a')); },
   seed_moonmelon: p => { p.poly([4, 5, 11, 5, 14, 9, 13, 14, 3, 14, 1.4, 9], x => (x < 5 ? '#f0dcb8' : x > 10 ? '#b8946a' : '#dcbf94')); p.poly([5, 5, 4, 1, 7, 2.4, 8, 1, 11, 2, 10, 5], '#dcbf94'); p.fill(4, 5, 8, 1, '#d9654f'); p.poly([7.5, 7, 10, 10, 7.5, 13, 5, 10], (x, y) => (x + y < 17 ? '#cfe0ff' : '#6f86c8')); },
-  /* 4.0 */
   lush_turf: soft(['#7fd07a', '#3f9a5c', '#2d7a55'], p => { p.poly([1.4, 8, 5, 10, 8, 10, 8, 15, 1.4, 11.6], '#7a4a4a').poly([14.6, 8, 11, 10, 8, 10, 8, 15, 14.6, 11.6], '#5f3a44'); p.dots('4,4 6,3 9,5 11,4', '#c8f0a0').dots('3,9 12,9', '#3f9a5c') }),
   mud: soft(['#8a7660', '#6b5848', '#50423c'], p => { p.dots('5,4 9,5 7,3', '#a99478').dots('4,10 11,11', '#3f3430'); p.line(2, 9, 6, 11, '#5b4a3e') }),
   gold_turf: soft(['#f0d070', '#c98f4a', '#a3703f'], p => { p.dots('4,4 8,3 11,5 7,6', '#fff0b0').dots('3,8 6,9 10,9 13,8', '#e0b04a') }),
@@ -304,7 +288,6 @@ const ART: Record<string, Draw> = {
   s_autumn: p => { p.poly([8, 1, 11, 4, 14, 4, 13, 8, 15, 10, 9, 12, 7, 12, 1, 10, 3, 8, 2, 4, 5, 4], (x, y) => (x + y < 13 ? '#ffb04a' : '#d8582a')); p.line(8, 4, 8, 15, '#8a3a24').line(8, 9, 12, 6, '#8a3a24').line(8, 9, 4, 6, '#8a3a24') },
   s_winter: p => { p.line(8, 1, 8, 15, '#ffffff').line(1, 8, 15, 8, '#ffffff').line(3, 3, 13, 13, '#a9def0').line(13, 3, 3, 13, '#a9def0'); p.fill(7, 7, 2, 2, '#6fa8f0'); p.dots('6,3 10,3 6,13 10,13 3,6 3,10 13,6 13,10', '#d8f4ff') },
   s_starveil: p => { p.fill(2, 2, 12, 12, '#2a2f6e').fill(3, 1, 10, 14, '#2a2f6e').fill(1, 3, 14, 10, '#2a2f6e'); p.line(1, 9, 14, 4, '#6ff0dc').line(2, 11, 14, 7, '#a98ae0'); p.dots('4,4 9,3 12,10 6,12 3,7 10,12', '#ffffff').fill(7, 6, 3, 3, '#ffe08a') },
-  /* 3.0 furniture */
   chair: p => { p.line(3, 1, 4, 14, '#7a4a46').line(4, 1, 5, 9, '#8a5650').line(9, 1, 9, 9, '#7a4a46'); p.fill(4, 3, 5, 3, '#e0ac74').fill(4, 5, 5, 1, '#b27a56').set(6, 4, '#ffce5c'); p.poly([4, 8, 11, 8, 13, 11, 5, 11], '#d9654f').fill(5, 11, 8, 1, '#a5674e'); p.line(12, 12, 13, 14, '#7a4a46').line(6, 12, 6, 14, '#7a4a46').line(10, 12, 10, 13, '#6e4444'); },
   stool: p => { p.ell(7.5, 5, 5.6, 2.8, ['#7fd0c4', '#4fa39c', '#3f8f8c', '#2f6f76']); p.fill(3, 7, 9, 1, '#a5674e'); p.line(4, 8, 2, 14, '#8a5650').line(11, 8, 13, 14, '#7a4a46').line(7, 8, 7, 14, '#8a5650').line(8, 8, 8, 14, '#6e4444'); },
   roundtable: p => { p.ell(7.5, 6, 6.8, 3.2, ['#f0c898', '#d6a264', '#b27a56', '#8a5650']); p.ell(7.5, 5.6, 4, 1.7, ['#fffaf0', '#fff0d2', '#fff0d2', '#d8c1a0']); p.fill(7, 9, 2, 4, '#8a5650').fill(5, 13, 6, 1, '#7a4a46').dots('4,14 11,14', '#7a4a46'); p.fill(7, 2, 2, 3, '#3f9c94').dots('6,1 9,1', '#ff9ac0').set(8, 0, '#ffe08a'); },
@@ -322,7 +305,6 @@ const ART: Record<string, Draw> = {
   potrack: p => { p.fill(1, 1, 14, 2, '#a5674e').fill(1, 1, 14, 1, '#c98f5f'); for (const [x, y, r] of [[3, 8, R.copper], [8, 9, R.navy], [12, 7, R.gold]] as const) { p.line(x, 3, x, y - 2, '#474360'); p.ell(x, y, 2.4, 2.2, r as Ramp); } p.line(1, 3, 1, 14, '#7a4a46').line(14, 3, 14, 14, '#7a4a46'); },
   windchime: p => { p.line(7, 0, 7, 1, '#474360'); p.poly([7.5, 1, 13, 5, 2, 5], x => (x < 7 ? '#7fd0c4' : '#3f9c94')); p.fill(2, 5, 11, 1, R.gold[1]); for (const [x, h] of [[3, 6], [5, 8], [9, 7], [11, 5]] as const) p.fill(x, 6, 1, h, '#cfe4ee').fill(x + 1, 6, 1, h, '#8fb0c8'); p.line(7, 6, 7, 11, '#474360'); p.fill(6, 12, 3, 2, '#ff9ac0'); },
 
-  /* glyphs */
   heart: heart(10), heart_half: heart(5), heart_empty: heart(0),
   stamina: p => { p.poly([10, 1, 3, 9, 7, 9, 5.5, 15, 13, 6.4, 8.6, 6.4], (x, y) => (x + y < 11 ? '#eaffc0' : x + y > 16 ? '#5fb04c' : '#a8e05f')); },
   hand: p => { p.grid(3, 1, ['..aa......', '..ab.aa...', '..abaabaa.', '..abababab', '..abababab', 'aaabbbbbbb', 'abbbbbbbbc', '.abbbbbbbc', '.abbbbbbbc', '..bbbbbbcc', '..bbbbbbc.', '...bbbbcc.'], { a: '#ffe6c9', b: '#eab68c', c: '#c08560' }); },
@@ -352,7 +334,6 @@ const ART: Record<string, Draw> = {
   pow_fall: p => { for (const [x, y, k] of [[5, 11, 1], [11, 9, 1], [8, 5, 0]] as const) { p.line(x + 1, y - 1, Math.min(14, x + 4), y - 4, k ? R.blue[2] : R.blue[1]); p.fill(x - 1, y, 3, 1, R.light[0]).fill(x, y - 1, 1, 3, R.light[0]).set(x, y, '#ffffff'); } p.fill(3, 14, 10, 1, R.gold[2]); },
   pow_hearth: p => { p.poly([8, 1, 11.6, 6, 11, 10, 5, 10, 4.4, 6.4], R.fire[2]); p.poly([8, 3.6, 10, 7, 9.4, 10, 6.6, 10, 6, 7.4], R.fire[1]); p.fill(7, 7, 2, 3, R.fire[0]); for (let x = 1; x < 15; x++) p.set(x, 12 + Math.round(1.6 * Math.sqrt(Math.max(0, 1 - ((x - 7.5) / 7) ** 2))), x % 3 ? R.gold[1] : R.gold[0]); },
 
-  /* map marks */
   beacon: beacon(false), beacon_lit: beacon(true),
   village: p => { p.poly([8, 1, 15, 8, 1, 8], x => (x < 8 ? R.red[1] : R.red[2])); p.box(3, 8, 10, 6, R.cream); p.fill(7, 10, 3, 4, R.wood[2]).fill(4, 9, 2, 2, '#ffce5c'); p.fill(11, 2, 2, 3, R.stone[1]); },
   camp: p => { p.poly([8, 1.5, 15, 14, 1, 14], x => (x < 8 ? R.crust[1] : R.crust[2])); p.poly([8, 7, 11, 14, 5, 14], INK); p.line(8, 1, 3, 10, R.crust[0]); },
@@ -368,7 +349,6 @@ const ART: Record<string, Draw> = {
 };
 
 const cache = new Map<string, HTMLCanvasElement>();
-/** The shared bitmap, for drawImage: 32x32 for weapons and armour, 16x16 for everything else. Always give drawImage a size. */
 export function iconBitmap(id: ItemId | string): HTMLCanvasElement {
   let cv = cache.get(id);
   if (!cv) {
@@ -379,10 +359,8 @@ export function iconBitmap(id: ItemId | string): HTMLCanvasElement {
   return cv;
 }
 const copy = (src: HTMLCanvasElement, css: number) => { const cv = document.createElement('canvas'); cv.width = src.width; cv.height = src.height; cv.className = 'pxi'; cv.style.width = cv.style.height = css + 'px'; cv.style.imageRendering = src.width > css * (devicePixelRatio || 1) ? 'auto' : 'pixelated'; cv.getContext('2d')!.drawImage(src, 0, 0); cv.setAttribute('aria-hidden', 'true'); return cv; };
-/** A fresh canvas element, shown at 16 x scale CSS pixels whatever the bitmap holds. */
 export const icon = (id: ItemId | string, scale = 2): HTMLCanvasElement => copy(iconBitmap(id), 16 * scale);
 
-/* ---------- portraits ---------- */
 interface Face { skin: Ramp; hair: Ramp; cloth: Ramp; style: 'short' | 'long' | 'bun' | 'bald' | 'wild' | 'hood'; beard?: 'short' | 'full' | 'braid'; hat?: 'straw' | 'crown' | 'goggles' | 'cap' | 'tricorn'; brow?: boolean; old?: boolean; mouth?: 'smile' | 'flat' | 'grin'; extra?: Draw; eye?: string }
 const SKIN: Ramp[] = [['#ffe0c2', '#eab68c', '#c98d68', '#96604b'], ['#f6c9a0', '#d49a6c', '#ab7050', '#7a4a3a'], ['#c98f68', '#a06a48', '#7a4c36', '#573428'], ['#fff0e2', '#f7cfb4', '#d9a189', '#a87268'], ['#a5755a', '#7a4f3b', '#5b382d', '#402722']];
 const HAIR: Ramp[] = [['#7a5140', '#4b2f25', '#38221d', '#281816'], ['#ffb27a', '#d8703a', '#a34a2b', '#6e2e22'], ['#ffe9a8', '#e6bd5a', '#b58638', '#7d5828'], ['#6d6a88', '#3b3850', '#2a2840', '#1f1d30'], ['#ffffff', '#dcdfe8', '#aab0c4', '#7b8099'], ['#c78a5a', '#8f5a38', '#693e28', '#472a1e']];
@@ -391,7 +369,7 @@ function face(p: Paint, f: Face) {
   if (f.style === 'long') p.poly([5, 8, 27, 8, 28, 27, 22, 29, 10, 29, 4, 27], x => (x < 9 ? h[1] : h[2]));
   if (f.style === 'bun') p.ell(16, 4, 4, 3.4, h);
   p.poly([2, 32, 4, 27, 10, 25, 22, 25, 28, 27, 30, 32], (x, y) => (y < 27 ? f.cloth[0] : x > 22 ? f.cloth[2] : f.cloth[1])); p.fill(13, 23, 6, 4, s[2]); p.fill(12, 26, 8, 1, f.cloth[2]);
-  p.poly([8, 8, 24, 8, 25, 18, 22, 24, 10, 24, 7, 18], x => (x < 10 ? s[0] : x > 21 ? s[2] : s[1])); p.fill(6, 15, 2, 4, s[1]).fill(24, 15, 2, 4, s[2]); // head and ears
+  p.poly([8, 8, 24, 8, 25, 18, 22, 24, 10, 24, 7, 18], x => (x < 10 ? s[0] : x > 21 ? s[2] : s[1])); p.fill(6, 15, 2, 4, s[1]).fill(24, 15, 2, 4, s[2]);
   p.fill(14, 24, 6, 1, s[2]);
   const eye = f.eye ?? '#2a2030'; p.fill(11, 15, 3, 4, eye).fill(18, 15, 3, 4, eye).fill(11, 15, 1, 2, '#ffffff').fill(18, 15, 1, 2, '#ffffff'); p.fill(9, 19, 2, 2, '#e58f79').fill(21, 19, 2, 2, '#e58f79'); p.fill(15, 18, 2, 2, s[2]);
   const mo = f.mouth ?? 'smile'; if (mo === 'flat') p.fill(14, 21, 4, 1, s[3]); else if (mo === 'grin') p.fill(13, 21, 6, 1, s[3]).fill(13, 22, 6, 1, '#fff6e0'); else p.fill(14, 22, 4, 1, s[3]).dots('13,21 18,21', s[3]);
@@ -446,7 +424,6 @@ const PEOPLE: Record<string, Draw> = {
 };
 const strHash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h ^ (h >>> 13)) >>> 0; };
 const faces = new Map<string, HTMLCanvasElement>();
-/** 32x32 face. Unknown names (or "villager:12") give a villager that always looks the same. */
 export function portrait(name: string, scale = 1): HTMLCanvasElement {
   const key = name.trim().toLowerCase().replace(/[\s-]+/g, '_'); let cv = faces.get(key);
   if (!cv) {

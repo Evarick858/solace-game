@@ -1,4 +1,3 @@
-// What makes the lairs dangerous, and what keeps every lord asleep until each room before the arena has been beaten. Data comes from the LairPlans; everything done is kept in save.flags as rite:<lair id>:<name>.
 import type { Enemies, EliteId, Foe } from './enemies';
 import type { BossId, EnemyId, Game, ItemId, Structure } from './api';
 import { B } from './world';
@@ -9,34 +8,21 @@ import { ABYSS } from './abyss';
 import { Shroud } from './shroud';
 
 export type Spot = Structure['spots'][number]; export type Use = { label: string; go: () => void } | null;
-/** A mini-boss with a name, a bar and loot. Felling it sets the flag of the same name. */
 export interface Champ { id: EnemyId; elite: EliteId; name: string; hp: number; call: string; fall: string; after: string; escort: EnemyId[]; loot: [ItemId, number] }
-/** Something to press F at. Sets the flag of the same name and wakes a few guards. */
-export interface Lever { label: string; wake: EnemyId[]; toast?: string; say?: string; /** how near one must stand, 1.9 */ reach?: number; /** clears every block marked with the spot crumble:<this> */ crumble?: string }
-/** Things to touch in the right order, 1..n; a mistake puts them all out. Sets the flag of the same name. */
+export interface Lever { label: string; wake: EnemyId[]; toast?: string; say?: string; reach?: number; crumble?: string }
 export interface Order { n: number; label: string; step: string; wrong: string; right: string; wake: EnemyId[] }
-/** A room that shuts itself with walls of darkness until every wave is dead. Sets the flag of the same name. */
-export interface Hall { /** flags that must be set before it can happen */ after?: string[]; title: string; sub: string; waves: EnemyId[][]; done: string; /** one foe of the last wave wears a crown */ elite?: EliteId; loot?: [ItemId, number][] }
-/**
- * Spots a building may place with Stamp.spot(type, u, h, v):
- *  door (where to come in; people who fall wake up here), boss, sign, chest
- *  gate:<name>       one per block of a portcullis (use gate() from lairs.ts); cleared when all flags in gates[name] are set
- *  champ:<name>, lever:<name>, order:<name>:<1..n>, crumble:<name> (one per block)
- *  hall:<name>:<hu>:<hv>   middle of a self-locking room and its half sizes along u and v (up to the inside of its walls)
- *  in:<name>[:k]     where the foes of that hall appear (3 or more is nice; without any they come in a ring)
- *  vent:<0..2>       fire from the floor, three beats in turn;  guard:<id,id>  wakes when the hero is near;  whisper:<key>
- */
+export interface Hall { after?: string[]; title: string; sub: string; waves: EnemyId[][]; done: string; elite?: EliteId; loot?: [ItemId, number][] }
 export interface LairPlan {
-  boss: BossId; radius: number; /** half size, for square lairs */ square?: number; tone: 'fire' | 'sea' | 'void'; /** 0..1 how much daylight it swallows */ dread: number; /** radius around the boss spot that the darkness closes during the fight */ arena: number;
-  /** flags that must be set before the lord wakes, in the order one meets them */ need: string[]; gates: Record<string, string[]>; champs: Record<string, Champ>; levers: Record<string, Lever>; orders: Record<string, Order>; halls: Record<string, Hall>;
-  whispers: Record<string, string>; /** Lumi on the first visit */ lumi: string; /** banner when the last thing is done */ ready: [string, string];
-  /** extra machinery of this lair only, called every frame while the hero is inside and the lord lives */ tick?(r: Rites, s: Structure, dt: number): void; /** extra things to press F at */ use?(r: Rites, s: Structure): Use;
+  boss: BossId; radius: number; square?: number; tone: 'fire' | 'sea' | 'void'; dread: number; arena: number;
+  need: string[]; gates: Record<string, string[]>; champs: Record<string, Champ>; levers: Record<string, Lever>; orders: Record<string, Order>; halls: Record<string, Hall>;
+  whispers: Record<string, string>; lumi: string; ready: [string, string];
+  tick?(r: Rites, s: Structure, dt: number): void; use?(r: Rites, s: Structure): Use;
 }
 export const PLANS: Partial<Record<Structure['kind'], LairPlan>> = { keep: KEEP, galleon: GALLEON, nest: NEST, abyss: ABYSS };
 
 export class Rites {
-  /** 0..1: how much of the daylight a place swallows */ dread = 0; /** 0..1: torches ducking */ snuff = 0; /** the lair the hero is in */ at: Structure | null = null; /** walls of darkness */ shroud: Shroud;
-  /** seconds since the start */ t = 0; private slow = 0; private beat = -1; private champ: { foe: Foe; key: string; s: Structure } | null = null; private rest = new Map<string, number>(); private soot = 0; private bar = false;
+  dread = 0; snuff = 0; at: Structure | null = null; shroud: Shroud;
+  t = 0; private slow = 0; private beat = -1; private champ: { foe: Foe; key: string; s: Structure } | null = null; private rest = new Map<string, number>(); private soot = 0; private bar = false;
   private hall: { key: string; s: Structure; q: Spot; wave: number; foes: Foe[]; wait: number } | null = null;
   constructor(public g: Game, public E: Enemies) { this.shroud = new Shroud(g); }
 
@@ -44,26 +30,22 @@ export class Rites {
   private key(s: Structure, k: string) { return `rite:${s.id}:${k}`; }
   has(s: Structure, k: string) { return !!this.g.save.flags[this.key(s, k)]; }
   set(s: Structure, k: string, v = 1) { this.g.save.flags[this.key(s, k)] = v; }
-  /** The lord is dead: the place is only a ruin now. */
   over(s: Structure) { const p = this.plan(s); return !!p && this.g.save.bosses.includes(p.boss); }
   left(s: Structure) { return (this.plan(s)?.need ?? []).filter(k => !this.has(s, k)); }
   ready(s: Structure) { return !this.left(s).length; }
-  /** the hero fell: every sealed room opens and starts over */ fail() { this.hall = null; this.shroud.drop(); this.g.ui.bossBar(null); }
-  /** true while a room or a lord holds the hero: no digging, no building, no leaving */ get locked() { return this.shroud.on; }
+  fail() { this.hall = null; this.shroud.drop(); this.g.ui.bossBar(null); }
+  get locked() { return this.shroud.on; }
 
-  /** Lair walls may not be dug through or built over while their lord lives, and nothing at all may be changed in a sealed fight. */
   ward(x: number, y: number, z: number): string | null {
     if (this.g.creative) return null; if (this.shroud.on) return 'Lumi: The dark is holding everything in place. Including us.';
     const s = this.at, p = this.plan(s); if (!s || !p || this.over(s) || Math.hypot(x + 0.5 - s.x, z + 0.5 - s.z) > p.radius || y < s.y - 1 && s.kind === 'keep') return s && p && !this.over(s) && y < s.y ? 'Lumi: The ground itself says no.' : null;
     if (this.g.world.get(x, y, z) === B.mossy_brick && s.kind === 'keep') return null; return y < s.y ? 'Lumi: The ground itself says no.' : 'Lumi: This place holds on to its stones. We have to do it properly.';
   }
-  /** Where to go next, for the quest arrow. */
   goal(s: Structure): { x: number; z: number } {
     const p = this.g.hero.pos, k = this.left(s), pl = this.plan(s); if (Math.hypot(p.x - s.x, p.z - s.z) > (pl?.radius ?? s.r)) return s.spots.find(q => q.type === 'door') ?? s; if (!k.length || !pl) return s.spots.find(q => q.type === 'boss') ?? s;
     const first = k[0], name = (q: Spot) => q.type.split(':'), l = s.spots.filter(q => { const [t, n, i] = name(q); return n === first && t !== 'in' && (t === 'champ' || t === 'lever' || t === 'hall' || t === 'order' && !this.has(s, n + i)); }); let b: Spot | null = null, bd = 1e9; for (const q of l) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd) { bd = d; b = q; } } return b ?? s.spots.find(q => q.type === 'boss') ?? s;
   }
 
-  /* ---------- things to press F at ---------- */
   find(): Use {
     const s = this.at, P = this.plan(s), p = this.g.hero.pos; if (!s || !P || this.over(s) || this.g.creative) return null;
     for (const q of s.spots) {
@@ -73,14 +55,11 @@ export class Rites {
     }
     return P.use?.(this, s) ?? null;
   }
-  /** Foes out of thin air, around a spot. */
   wake(ids: EnemyId[], q: Spot, r = 4) { ids.forEach((id, i) => { const a = i / ids.length * 6.283 + 0.7; let x = q.x + Math.sin(a) * r, z = q.z + Math.cos(a) * r; if (this.g.world.get(Math.floor(x), Math.floor(q.y), Math.floor(z))) { x = q.x; z = q.z + 1.5; } this.E.spawn(id, x, z, q.y); this.g.bits.sparkle(x, q.y + 0.6, z, ['#ff7a3c', '#c04aff', '#2a1a48'], 10, 3); }); }
-  /** Clear all blocks marked <kind>:<name>. */
   open(s: Structure, name: string, loud = true, kind = 'gate') {
     const w = this.g.world; let n = 0; for (const q of s.spots) { if (q.type !== kind + ':' + name) continue; const x = Math.floor(q.x), y = Math.floor(q.y), z = Math.floor(q.z); if (!w.get(x, y, z)) continue; w.set(x, y, z, 0); if (loud && n++ % 2 === 0) this.g.bits.burst(q.x, q.y + 0.5, q.z, ['#4b362d', '#ff8a3c', '#2b2a2f'], 6, 3.5); }
     if (loud && n) { this.g.shake(0.5); this.g.sfx('boss_slam', 0.9); this.g.sfx('break'); }
   }
-  /** A flag is won: experience, and the banner when it was the last one. */
   won(s: Structure, name: string, xp = 40) { this.set(s, name); this.g.xp(xp); if (!this.left(s).length) { const [a, b] = this.plan(s)!.ready; setTimeout(() => { this.g.ui.banner(a, b); this.g.sfx('quest'); }, 2600); } }
   private touch(s: Structure, q: Spot, name: string, n: number) {
     const g = this.g, w = g.world, O = this.plan(s)!.orders[name]; let next = 1; while (this.has(s, name + next)) next++; w.addProp('torch', Math.floor(q.x), q.y, Math.floor(q.z)); g.bits.burst(q.x, q.y + 0.6, q.z, ['#ffb454', '#fff0b0', '#ff7a3c'], 16, 3); g.sfx('fire', 0.8);
@@ -91,7 +70,6 @@ export class Rites {
     const g = this.g, L = this.plan(s)!.levers[name]; g.sfx('mine'); g.sfx('open'); g.sfx('soul', 0.5); g.shake(0.35); this.snuff = 1; g.bits.burst(q.x, q.y + 1.5, q.z, ['#4b362d', '#8b98a5', '#ffb454'], 18, 4); this.E.fx.ring(q.x, q.y + 0.3, q.z, 0.4, 5, 1.2, 0.6, ['#ffffff', '#ffb84a', '#c8321e']); if (L.crumble) this.open(s, L.crumble, true, 'crumble'); this.wake(L.wake, q, 3.5); if (L.toast) g.ui.toast(L.toast); if (L.say) g.say(L.say, 5); this.won(s, name, 30);
   }
 
-  /* ---------- every frame ---------- */
   update(dt: number) {
     const g = this.g; this.t += dt; this.snuff = Math.max(0, this.snuff - dt * 0.45); const s = this.at, P = this.plan(s), on = !!s && !!P && !g.creative && !this.over(s);
     const to = s && P ? P.dread * (this.over(s) ? 0.45 : 1) * (g.enemies.boss ? 0.6 : 1) : 0; this.dread += (to - this.dread) * Math.min(1, dt * 1.2); if (this.dread < 0.004) this.dread = 0;
@@ -102,16 +80,14 @@ export class Rites {
     const p = this.g.hero.pos, was = this.at; this.at = null; for (const s of this.g.world.structures(p.x, p.z, 4)) { const P = PLANS[s.kind]; if (P && (P.square ? Math.max(Math.abs(s.x - p.x), Math.abs(s.z - p.z)) < P.square : Math.hypot(s.x - p.x, s.z - p.z) < P.radius)) { this.at = s; break; } }
     const s = this.at; if (s && s !== was && !this.over(s) && !this.g.creative && !this.has(s, 'met')) { this.set(s, 'met'); setTimeout(() => { if (!this.g.ui.open) this.g.say('Lumi: ' + this.plan(s)!.lumi, 6.5); }, 3800); }
   }
-  /** Floors that breathe: three beats, one after the other, each with a fair warning. */
   private vents(s: Structure) {
     const g = this.g, b = Math.floor(this.t / 1.35) % 3; if (b === this.beat || g.enemies.boss) return; this.beat = b; const p = g.hero.pos;
     for (const q of s.spots) { if (q.type !== 'vent:' + b || Math.hypot(q.x - p.x, q.z - p.z) > 17 || Math.abs(q.y - p.y) > 5) continue; const R = 1.75;
       this.E.fx.mark('circle', q.x, q.y, q.z, 0, R, 0, 0.9, '#ff5a2a'); this.E.after(0.9, () => { for (let i = 0; i < 3; i++) g.bits.burst(q.x, q.y + 0.3 + i, q.z, ['#ff9a3c', '#ffd45e', '#c8321e'], 9, 3.5 + i); this.E.fx.ring(q.x, q.y + 0.15, q.z, 0.3, R + 0.4, 1.4, 0.3, ['#ffffff', '#ff9a3c', '#c8321e']); g.sfx('fire', 0.5, q.x, q.z); this.E.circle(q.x, q.z, R, 2, 7, q.y); }); }
   }
-  /** Doors that should be open, guards, champions, sealed rooms and voices near the hero. */
   private tend(s: Structure) {
     const g = this.g, p = g.hero.pos, w = g.world, done = this.over(s), P = this.plan(s)!;
-    for (const [n, flags] of Object.entries(P.gates)) if (done || flags.every(f => this.has(s, f))) { const q = s.spots.find(c => c.type === 'gate:' + n && w.get(Math.floor(c.x), Math.floor(c.y), Math.floor(c.z))); if (q) this.open(s, n, !done && Math.hypot(q.x - p.x, q.z - p.z) < 60); } // whatever was earned stays open, also after loading
+    for (const [n, flags] of Object.entries(P.gates)) if (done || flags.every(f => this.has(s, f))) { const q = s.spots.find(c => c.type === 'gate:' + n && w.get(Math.floor(c.x), Math.floor(c.y), Math.floor(c.z))); if (q) this.open(s, n, !done && Math.hypot(q.x - p.x, q.z - p.z) < 60); }
     if (done || g.hp <= 0 || g.enemies.boss) return;
     for (const q of s.spots) {
       const [k, n, a, b] = q.type.split(':'); if (k !== 'guard' && k !== 'champ' && k !== 'whisper' && k !== 'hall') continue; const d = Math.hypot(q.x - p.x, q.z - p.z); if (Math.abs(q.y - p.y) > 4) continue;
@@ -121,7 +97,6 @@ export class Rites {
       if (k === 'hall' && P.halls[n] && !this.has(s, n) && (P.halls[n].after ?? []).every(f => this.has(s, f)) && !this.hall && !this.champ) { const [hx, hz] = this.half(s, +a, +b); if (Math.abs(p.x - q.x) < hx - 1.6 && Math.abs(p.z - q.z) < hz - 1.6) this.seal(s, q, n, hx, hz); }
     }
   }
-  /** half sizes along u and v, as half sizes along x and z */
   private half(s: Structure, u: number, v: number): [number, number] { return this.g.world.plan.rotOf(s) & 1 ? [v, u] : [u, v]; }
   private seal(s: Structure, q: Spot, key: string, hx: number, hz: number) {
     const g = this.g, H = this.plan(s)!.halls[key]; this.hall = { key, s, q, wave: -1, foes: [], wait: 1.6 }; this.E.clear(); this.shroud.rect(q.x, q.y, q.z, hx, hz); this.snuff = 1; g.shake(0.4); g.sfx('close'); g.sfx('boss_roar', 0.4); g.ui.banner(H.title, H.sub);

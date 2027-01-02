@@ -1,4 +1,3 @@
-// Things that simply happen: stars that fall, and the Long Night when the Dark comes for everybody at once.
 import * as THREE from 'three';
 import type { Enemies } from './enemies';
 import type { Game } from './api';
@@ -12,13 +11,12 @@ export const LONG = { every: 5, first: 4, from: 0.8, goal: (day: number) => Math
 interface Fallen { x: number; y: number; z: number; t: number; state: 'fall' | 'rest'; left: number }
 
 export class Events {
-  star: Fallen | null = null; /** seconds until the next one may fall */ wait = 70; siege: { need: number; got: number; day: number } | null = null; private warned = 0; private add: Cloud; private halo: Cloud; private solid: Cloud; private t = 0; /** game.ts runs the clock faster while this is above 0 */ hurry = 0; private guard = 0;
+  star: Fallen | null = null; wait = 70; siege: { need: number; got: number; day: number } | null = null; private warned = 0; private add: Cloud; private halo: Cloud; private solid: Cloud; private t = 0; hurry = 0; private guard = 0;
   constructor(private g: Game, private E: Enemies) {
     this.add = new Cloud(g.scene, 'add', 90); this.halo = new Cloud(g.scene, 'halo', 12); this.solid = new Cloud(g.scene, 'glow', 14);
     g.on(e => { if (e.k === 'kill' && this.siege) { this.siege.got += e.elite ? 3 : 1; if (this.siege.got >= this.siege.need) this.dawn(); } });
   }
   get night() { return this.g.time > 0.77 || this.g.time < 0.23; }
-  /** Where the arrow points, if anywhere. */
   get glows() { const s = this.star; return s && s.state === 'rest' ? [{ x: s.x, y: s.y + 1, z: s.z, r: 7 }] : []; }
 
   fall(near = false): boolean {
@@ -29,7 +27,6 @@ export class Events {
     }
     return false;
   }
-  /** The fallen star close to the hero, for the prompt. */
   near(): boolean { const s = this.star, p = this.g.hero.pos; return !!s && s.state === 'rest' && Math.hypot(s.x - p.x, s.z - p.z) < 2.2 && Math.abs(s.y - p.y) < 3; }
   gather() {
     const g = this.g, s = this.star; if (!s) return; this.star = null; g.ui.ping(null); g.sfx('beacon_lit', 0.35); g.sfx('star'); g.flash(0.4); g.shake(0.25); g.bits.sparkle(s.x, s.y + 0.8, s.z, ['#ffffff', '#ffe9a8', '#8fe3ff'], 60, 8, 2); g.hero.cheer(1.4);
@@ -45,14 +42,12 @@ export class Events {
 
   update(dt: number) {
     const g = this.g, p = g.hero.pos; this.t += dt; const quiet = !g.save.flags.lumi || g.save.lit.length < 1 || g.dreaming || inAbyss(p.x, p.z) || inEve(p.x, p.z) || !!g.enemies.boss;
-    /* the Long Night */
     const due = g.day >= LONG.first && (g.day - LONG.first) % LONG.every === 0 && g.save.flags.longnight !== g.day && g.save.lit.length > 1 && !g.ended && !g.enemies.quiet;
     if (due && !quiet && g.time > 0.68 && g.time < 0.76 && this.warned !== g.day) { this.warned = g.day; g.say('Lumi: The birds stopped early today. All of them. I think tonight is a long one.', 7); g.sfx('horn', 0.25); }
     if (due && !quiet && !this.siege && g.time > LONG.from && g.time < 0.97) this.begin();
     if (this.siege) { g.ui.bossBar(`The Long Night: ${this.siege.got} of ${this.siege.need}`, this.siege.got / this.siege.need); if (!this.night) { this.siege = null; g.ui.bossBar(null); g.ui.banner('Morning', 'You are still here. That counts.'); g.xp(40); } }
     this.E.siege += ((this.siege ? 1 : 0) - this.E.siege) * Math.min(1, dt * 2); g.siege += ((this.siege ? 1 : 0) - g.siege) * Math.min(1, dt * 0.7); uniforms.uBlood.value = g.siege * (g.underground > 0.5 ? 0.3 : 1);
     if (this.hurry && g.time > 0.262 && g.time < 0.7) this.hurry = 0;
-    /* falling stars */
     if (!this.star && !quiet && !this.siege && g.night > 0.8 && g.underground < 0.5 && g.rain < 0.3 && (this.wait -= dt) <= 0) this.wait = this.fall() ? 170 + Math.random() * 160 : 10;
     this.add.begin(); this.halo.begin(); this.solid.begin(); const s = this.star;
     if (s) {

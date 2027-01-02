@@ -1,19 +1,13 @@
-// Armour icons, 32x32: one picture for each of the 48 pieces, plus the quiet shapes that stand in an empty slot.
-// Every piece is built from overlapping plates like the real thing. A plate knows its shape, its colours (only those of SETS in armor.ts) and how it catches
-// the light from the top left; it presses a dark seam into whatever lies under it. Coordinates are pixels, the middle of the body is x = 16.
 import { SETS, pieceOf } from './armor';
 import type { SetId, SlotId } from './api';
 
 const N = 32, INK = '#15131f';
-/** seam, shadow, body, light, highlight */
 type Ramp = readonly [string, string, string, string, string];
 type Pt = [number, number];
-/** r round, c a tube standing up, s broad calm bands for scales, p a plate with a ridge in the middle, f flat with worked edges, h a hollow; a number = that step everywhere */
 type Light = 'r' | 'c' | 's' | 'p' | 'f' | 'h' | number;
 type Mask = Uint8Array;
 const pts = (s: string): Pt[] => s.replace('~', '').trim().split(/\s+/).map(q => q.split(',').map(Number) as Pt);
 const flip = (p: Pt[]): Pt[] => p.map(([x, y]) => [32 - x, y] as Pt).reverse();
-/** a leading ~ rounds the corners: a soft curve through all the points */
 function curve(p: Pt[], closed: boolean): Pt[] {
   const o: Pt[] = [], n = p.length, g = (i: number) => (closed ? p[(i + n) % n] : p[Math.max(0, Math.min(n - 1, i))]);
   for (let i = 0; i < (closed ? n : n - 1); i++) for (let k = 0; k < 6; k++) { const t = k / 6, a = g(i - 1), b = g(i), c = g(i + 1), d = g(i + 2), f = (q: 0 | 1) => 0.5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t * t + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * t * t * t); o.push([f(0), f(1)]); }
@@ -22,8 +16,8 @@ function curve(p: Pt[], closed: boolean): Pt[] {
 const luma = (c: string) => parseInt(c.slice(1, 3), 16) * 0.3 + parseInt(c.slice(3, 5), 16) * 0.6 + parseInt(c.slice(5, 7), 16) * 0.1;
 
 class Smith {
-  /** the metal, trim, cloth, glow and cape of the set, and the dark inside of a set */ M: Ramp; K: Ramp; C: Ramp; G: Ramp; P: Ramp; H: Ramp; /** horn and claw */ V: Ramp; dark: string; key: Record<string, string>;
-  private ramp: (Ramp | null)[] = new Array(N * N).fill(null); private lv = new Int8Array(N * N); /** the plate painted last: patterns go onto it */ last: Mask = new Uint8Array(N * N); ox = 0; oy = 0;
+  M: Ramp; K: Ramp; C: Ramp; G: Ramp; P: Ramp; H: Ramp; V: Ramp; dark: string; key: Record<string, string>;
+  private ramp: (Ramp | null)[] = new Array(N * N).fill(null); private lv = new Int8Array(N * N); last: Mask = new Uint8Array(N * N); ox = 0; oy = 0;
   constructor(set: SetId) {
     const s = SETS[set], m = s.metal, k = s.trim, c = s.cloth, d = (this.dark = luma(m[0]) < luma(c[0]) ? m[0] : c[0]), cream = luma(c[0]) > 90;
     this.M = m; this.K = [d, k[0], k[1], k[2], k[2]]; this.C = [d, c[0], c[1], c[2], c[2]]; this.G = [d, k[0], s.glow, s.glow, m[4]]; this.H = [INK, INK, d, cream || s.warm ? m[1] : c[1], c[1]]; this.P = [d, c[0], s.cape?.[0] ?? c[1], s.cape?.[0] ?? c[1], s.cape?.[1] ?? c[2]];
@@ -32,7 +26,6 @@ class Smith {
   private inside(p: Pt[]): Mask {
     const m = new Uint8Array(N * N); for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) { const X = x + 0.5 - this.ox, Y = y + 0.5 - this.oy; let r = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [a, b] = p[i], [c, d] = p[j]; if ((b > Y) !== (d > Y) && X < ((c - a) * (Y - b)) / (d - b) + a) r = !r; } if (r) m[y * N + x] = 1; } return m;
   }
-  /** lays one plate down */
   private lay(m: Mask, r: Ramp, l: Light, seam: boolean) {
     let x0 = 99, x1 = -1, y0 = 99, y1 = -1; for (let i = 0; i < N * N; i++) if (m[i]) { const x = i % N, y = (i / N) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = Math.max(1, (x1 - x0) / 2), ry = Math.max(1, (y1 - y0) / 2);
@@ -49,31 +42,22 @@ class Smith {
     }
     this.last = m; return this;
   }
-  /** any outline */ one(r: Ramp, s: string, l: Light = 'f', seam = true) { return this.lay(this.inside(s[0] === '~' ? curve(pts(s), true) : pts(s)), r, l, seam); }
-  /** the left half from the top middle to the bottom middle; the right half follows */
+  one(r: Ramp, s: string, l: Light = 'f', seam = true) { return this.lay(this.inside(s[0] === '~' ? curve(pts(s), true) : pts(s)), r, l, seam); }
   sym(r: Ramp, s: string, l: Light = 'r', seam = true) { const a = pts(s), p = [...a, ...flip(a)]; return this.lay(this.inside(s[0] === '~' ? curve(p, true) : p), r, l, seam); }
-  /** a left piece and its twin on the right, each lit by itself */
   two(r: Ramp, s: string, l: Light = 'f', seam = true) { const a = s[0] === '~' ? curve(pts(s), true) : pts(s), m = this.inside(a), n = this.inside(flip(a)); this.lay(m, r, l, seam).lay(n, r, l, seam); this.last = m.map((q, i) => q | n[i]); return this; }
-  /** a horn or a strap: a curve with a half width at both ends */
   horn(r: Ramp, s: string, w: number, w1 = w, l: Light = 'f', twin = false, seam = true) {
     const p = s[0] === '~' ? curve(pts(s), false) : pts(s), go = (p: Pt[]) => { const m = new Uint8Array(N * N), n = p.length - 1; for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) for (let i = 0; i < n; i++) { const [a, b] = p[i], X = x + 0.5 - this.ox - a, Y = y + 0.5 - this.oy - b, da = p[i + 1][0] - a, db = p[i + 1][1] - b, t = Math.max(0, Math.min(1, (X * da + Y * db) / (da * da + db * db || 1))); if (Math.hypot(X - da * t, Y - db * t) <= w + ((w1 - w) * (i + t)) / n) { m[y * N + x] = 1; break; } } return m; };
     const a = go(p); this.lay(a, r, l, seam); if (twin) { const b = go(p.map(([x, y]) => [32 - x, y] as Pt)); this.lay(b, r, l, seam); this.last = a.map((q, i) => q | b[i]); } return this;
   }
-  /** a crystal or a blade: from the middle of its foot to its tip, lit half and shaded half */
   shard(r: Ramp, x: number, y: number, tx: number, ty: number, w: number, belly = 0.62, seam = true) {
     const L = Math.hypot(tx - x, ty - y), a = (tx - x) / L, b = (ty - y) / L, at = (t: number, s: number): Pt => [x + a * L * t - b * s, y + b * L * t + a * s], q = (...p: Pt[]) => this.inside(p), all = q(at(0, -w * 0.72), at(belly, -w), at(1, 0), at(belly, w), at(0, w * 0.72)), half = q(at(-0.1, 0), at(-0.1, -w * 2), at(1.1, -w * 2), at(1.1, 0));
     const top = this.lit(a, b); this.lay(all, r, 2, seam); for (let i = 0; i < N * N; i++) if (all[i]) { const near = !!half[i] === top, edge = !all[i - 1] || !all[i - N], dim = !all[i + 1] || !all[i + N]; this.lv[i] = near ? (edge ? 4 : 3) : dim ? 1 : 2; } return this;
   }
-  /** is the side at negative "across" the one that faces the light? */ private lit(a: number, b: number) { return b - a < 0 ? b * -1 + a > 0 : false; }
-  /** a line of single pixels at one step of its colours; twin = also mirrored; on = only on the last plate */
+  private lit(a: number, b: number) { return b - a < 0 ? b * -1 + a > 0 : false; }
   ln(r: Ramp, step: number, s: string, twin = false, on = false) { const p = s[0] === '~' ? curve(pts(s), false) : pts(s), dot = (x: number, y: number) => { x += this.ox; y += this.oy; const i = y * N + x; if (x > 0 && y > 0 && x < N - 1 && y < N - 1 && (!on || this.last[i])) { this.ramp[i] = r; this.lv[i] = step; } }; for (let i = 0; i < p.length; i++) { const [a, b] = p[i], [c, d] = p[Math.min(i + 1, p.length - 1)], n = Math.max(1, Math.ceil(Math.max(Math.abs(c - a), Math.abs(d - b)))); for (let k = 0; k <= n; k++) { const x = Math.round(a + ((c - a) * k) / n), y = Math.round(b + ((d - b) * k) / n); dot(x, y); if (twin) dot(31 - x, y); } } return this; }
-  /** flat facets cut into the last plate: "step:x,y x,y x,y | step:..." */
   cut(r: Ramp, s: string, twin = false) { const keep = this.last; for (const f of s.split('|')) { const [q, p] = f.trim().split(':'), a = pts(p); for (const m of twin ? [this.inside(a), this.inside(flip(a))] : [this.inside(a)]) for (let i = 0; i < N * N; i++) if (m[i] && keep[i]) { this.ramp[i] = r; this.lv[i] = +q; } } return this; }
-  /** changes the light on the last plate by a repeating tile: + lighter, - darker, = a groove; every other row of tiles is moved by half */
   tile(rows: string, y0 = 0, x0 = 0) { const t = rows.split('/'), w = t[0].length, h = t.length; for (let i = 0; i < N * N; i++) if (this.last[i]) { const x = (i % N) - this.ox - x0 + 96, y = ((i / N) | 0) - this.oy - y0 + h * 32, j = Math.floor(y / h), q = t[y % h][(x + (j & 1) * (w >> 1)) % w]; if (q === '+') this.lv[i] = Math.min(4, this.lv[i] + 1); else if (q === '-') this.lv[i] = Math.max(1, this.lv[i] - 1); else if (q === '=') this.lv[i] = this.lv[i] > 1 ? 1 : 0; } return this; }
-  /** a little stamp of pixels, see `key` for the letters; '.' leaves the pixel, '_' clears it */
   pin(x: number, y: number, rows: string, twin = false) { rows.split('/').forEach((row, j) => [...row].forEach((q, i) => { for (const X of twin ? [x + i, 31 - x - i] : [x + i]) { const a = X + this.ox, b = y + j + this.oy, k = b * N + a; if (q === '.' || a < 1 || b < 1 || a > N - 2 || b > N - 2) continue; if (q === '_') this.ramp[k] = null; else { const c = this.key[q]; this.ramp[k] = [c, c, c, c, c]; this.lv[k] = 2; } } })); return this; }
-  /** the same boot twice: one behind, one in front, with ink, or an empty gap, between them */
   pair(draw: () => void, gap = false, dx = 12, dy = -4) { this.ox = dx; this.oy = dy; draw(); const back = this.ramp, bl = this.lv; this.ramp = new Array(N * N).fill(null); this.lv = new Int8Array(N * N); this.ox = this.oy = 0; draw(); const f = this.ramp; const rim: Ramp = [INK, INK, INK, INK, INK]; for (let i = 0; i < N * N; i++) if (!f[i] && back[i]) { const by = f[i - 1] || f[i + 1] || f[i - N] || f[i + N]; bl[i] = by ? 0 : bl[i]; back[i] = by ? (gap ? null : rim) : back[i]; } for (let i = 0; i < N * N; i++) if (!f[i] && back[i]) { f[i] = back[i]; this.lv[i] = bl[i]; } return this; }
   bitmap(line?: string): HTMLCanvasElement {
     const cv = document.createElement('canvas'); cv.width = cv.height = N; const c = cv.getContext('2d')!, on = (x: number, y: number) => x >= 0 && y >= 0 && x < N && y < N && !!this.ramp[y * N + x];
@@ -256,7 +240,6 @@ const DRAW: Record<SetId, Record<SlotId, Art>> = {
   },
 };
 
-/* ---------- empty slots: the plain shape of the piece in slate ---------- */
 const SLATE: Ramp = ['#35464f', '#4a5d68', '#4a5d68', '#4a5d68', '#4a5d68'];
 const EMPTY: Record<string, Art> = {
   slot_head: p => { p.sym(SLATE, '16,4 11,4 8,6 6,9 5,13 5,26 8,29 12,29 12,20 16,20', 1).ln(SLATE, 0, '6,16 16,16', true, true).ln(SLATE, 0, '15,6 15,15', true, true); },
@@ -264,10 +247,8 @@ const EMPTY: Record<string, Art> = {
   slot_legs: p => { p.sym(SLATE, '16,3 7,3 5,16 6,29 14,29 15,14 16,13', 1).ln(SLATE, 0, '7,7 16,7', true, true).ln(SLATE, 0, '6,18 14,18', true, true).ln(SLATE, 0, '6,22 14,22', true, true); },
   slot_feet: p => { p.pair(() => { p.one(SLATE, '8,7 17,7 17,19 18,24 18,30 2,30 2,25 5,22 8,20', 1).ln(SLATE, 0, '7,11 18,11', false, true).ln(SLATE, 0, '1,27 18,27', false, true); }, true); },
 };
-/** Ids of the four placeholders, in the order head, chest, legs, feet. */
 export const EMPTY_SLOTS = Object.keys(EMPTY);
 
-/** A fresh 32x32 picture of a piece of armour or of an empty slot; null for any other id. */
 export function armorBitmap(id: string): HTMLCanvasElement | null {
   const q = pieceOf(id), art = q ? DRAW[q.set][q.slot] : EMPTY[id]; if (!art) return null;
   const p = new Smith(q?.set ?? 'iron'); art(p); return p.bitmap(q ? INK : undefined);

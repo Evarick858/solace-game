@@ -1,17 +1,14 @@
-// The title screen: logo over the living world, one card for every save, and the form for a new one.
 import type { Look, Mode, TitleChoice, WorldInfo } from './api';
 import { portrait } from './icons';
 import { cleanCode, lastGuest, type knock } from './party';
 import { button, check, h, plural } from './uikit';
 
-export interface TitleHooks { editLook: (() => Promise<Look | null>) | null; face: ((look: Look | null) => HTMLElement) | null; /** play in somebody else's world */ knock?: typeof knock | null; /** worlds can be written to a file here */ file?: boolean; /** laptop app only */ exit?: (() => void) | null; settings: (back: () => void) => HTMLElement; sfx: (n: 'lumi' | 'click' | 'deny') => void }
+export interface TitleHooks { editLook: (() => Promise<Look | null>) | null; face: ((look: Look | null) => HTMLElement) | null; knock?: typeof knock | null; file?: boolean; exit?: (() => void) | null; settings: (back: () => void) => HTMLElement; sfx: (n: 'lumi' | 'click' | 'deny') => void }
 const FIRST = ['Lower', 'Mild', 'Damp', 'Greater', 'Sleepy', 'Upper', 'Slightly', 'Old', 'Little', 'Mostly', 'New', 'Far'], SECOND = ['Pudding', 'Lantern', 'Otter', 'Biscuit', 'Moss', 'Turnip', 'Goose', 'Kettle', 'Bramble', 'Mitten', 'Button', 'Gravy'], THIRD = ['on-Sea', 'Hollow', 'End', 'Regis', 'Fields', 'Without', 'Heath', 'Under Hill', 'Maybe', 'Parva'];
 const any = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
-/** Suggests names no map-maker would accept. */
 const funny = () => { const n = `${any(FIRST)} ${any(SECOND)} ${any(THIRD)}`; return n.length < 25 ? n : `${any(SECOND)} ${any(THIRD)}`; };
 const ago = (ms: number) => { const m = (Date.now() - ms) / 60000; if (!ms) return ''; if (m < 2) return 'just now'; if (m < 60) return `${Math.floor(m)} min ago`; if (m < 1440) return `${plural(Math.floor(m / 60), 'hour')} ago`; const d = Math.floor(m / 1440); return d < 2 ? 'yesterday' : d < 60 ? `${d} days ago` : new Date(ms).toLocaleDateString('en', { month: 'short', year: 'numeric' }); };
 
-/** Two small paintings: a tower in the dark, and a sunny building site. */
 function scene(mode: Mode): HTMLCanvasElement {
   const cv = h('canvas', 'pxi scene'), W = (cv.width = 104), H = (cv.height = 52), x = cv.getContext('2d')!, f = (c: string, a: number, b: number, w: number, k: number) => { x.fillStyle = c; x.fillRect(a, b, w, k); }, hill = (c: string, y: number, a: number, s: number, o: number) => { for (let i = 0; i < W; i++) { const t = Math.round(y + Math.sin(i / s + o) * a); f(c, i, t, 1, H - t); } };
   if (mode === 'story') {
@@ -48,7 +45,6 @@ export function openTitle(worlds: WorldInfo[], on: TitleHooks, done: (c: TitleCh
     const make = button(worlds.length ? 'btn' : 'btn gold big', worlds.length ? 'New world' : 'Begin a new world', form, worlds.length ? 'g_plus' : 'beacon_lit');
     side.replaceChildren(...(worlds.length ? [h('div', 'worlds scroll', ...worlds.map((w, i) => card(w, !i)))] : [h('p', 'tline', 'The beacons went out. Somebody small and bright is waiting for you in the grass.')]), h('div', 'tfoot', make, on.knock ? button('btn', 'Join a friend', join, 'g_look') : null, settings, on.exit ? button('btn quiet', 'Exit the game', on.exit, 'g_power') : null)); focus(worlds.length ? '.btn.gold' : '.btn');
   };
-  /** the code of a server, a name and a face; then knock and wait */
   const join = () => {
     el.classList.add('deep'); side.className = 'tside form'; const was = lastGuest(); look ??= was?.look ?? null; let now: { cancel: () => void } | null = null, turn = 0;
     const back = () => { now?.cancel(); now = null; main(); }; el.back = back; const code = h('input', 'field'), name = h('input', 'field'); code.type = name.type = 'text'; code.maxLength = 14; name.maxLength = 16; code.placeholder = 'LUMI-4827'; code.value = was?.code ?? ''; name.value = was?.name ?? ''; name.placeholder = 'What the others see'; code.ariaLabel = 'Code of the world'; name.ariaLabel = 'Your name'; for (const i of [code, name]) { i.autocomplete = 'off'; i.spellcheck = false; i.enterKeyHint = 'done'; } code.style.textTransform = 'uppercase'; code.autocapitalize = 'characters';

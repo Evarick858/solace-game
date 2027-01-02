@@ -1,4 +1,3 @@
-// World viewer. In the console: dev.see('village', 0, { zoom: .5, roof: 3, night: 1, yaw: 1 }) or dev.look(x, z, {...}).
 import * as THREE from 'three';
 import { CS, H, World } from '../src/world';
 import { meshChunk, meshProps, meshWater } from '../src/mesh';
@@ -9,7 +8,7 @@ const seed = Number(new URLSearchParams(location.search).get('seed')) || 2607, w
 scene.background = new THREE.Color('#05040b'); const sun = new THREE.DirectionalLight('#fff1d6', 3), sky = new THREE.HemisphereLight('#cfe4ff', '#8f8a72', 1.7), land = worldMaterial(true), prop = worldMaterial(false), water = waterMaterial();
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 160 }); sun.shadow.bias = -0.0012; sun.shadow.normalBias = 0.03; scene.add(sun, sun.target, sky, hero.root);
 const shown = new Map<string, THREE.Object3D>(), at = new THREE.Vector3();
-interface Look { zoom?: number; /** cut everything this far above the floor */ roof?: number; night?: number; yaw?: number; y?: number; r?: number }
+interface Look { zoom?: number; roof?: number; night?: number; yaw?: number; y?: number; r?: number }
 function look(x: number, z: number, o: Look = {}) {
   const y = o.y ?? world.floorAt(x, H - 1, z), cx = Math.floor(x / CS), cz = Math.floor(z / CS), R = o.r ?? 3, night = o.night ?? 0; at.set(x, y, z);
   for (const [k, g] of shown) { const [a, b] = k.split(',').map(Number); if (Math.max(Math.abs(a - cx), Math.abs(b - cz)) > R) { g.traverse(m => (m as THREE.Mesh).geometry?.dispose()); scene.remove(g); shown.delete(k); } }
@@ -25,5 +24,4 @@ function see(kind: string, n = 0, o: Look = {}) { const [sx, , sz] = world.findS
 Object.assign(window, { dev: { world, look, see, view, uniforms } });
 const sp = world.findSpawn(); look(sp[0], sp[2], { zoom: 0.4 });
 let t = 0; (function frame() { t += 0.016; uniforms.uTime.value = t; view.aim(new THREE.Vector3(at.x, at.y + 0.7, at.z), 0.016); view.render(scene); requestAnimationFrame(frame); })();
-// others edit files all the time: do not reload the viewer under your nose, press F5 instead
 import.meta.hot?.on('vite:beforeFullReload', p => { p.path = '/none.html'; });

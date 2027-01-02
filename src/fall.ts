@@ -1,5 +1,3 @@
-// Rain, snow and hail that fill the whole view: thousands of streaks moved by the graphics card alone, in one draw call each.
-// They live in a box around the camera and wrap inside it, stay put in the world while you walk, and stop at the highest block of their column.
 import * as THREE from 'three';
 import type { Game } from './api';
 import { SKY_N, uniforms } from './pixel';
@@ -7,7 +5,6 @@ import { SKY_N, uniforms } from './pixel';
 const WIDE = 52, HIGH = 34;
 export class Fall {
   private m: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>; private off = new THREE.Vector3(); private fwd = new THREE.Vector3();
-  /** len 0 = a square flake; sway = how far flakes wander */
   constructor(private g: Game, private max: number, private o: { len: number; wide: number; colour: string; alpha: number; sway: number }) {
     const q = new THREE.InstancedBufferGeometry(), s = new Float32Array(max * 4); q.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3)); q.setIndex([0, 1, 2, 0, 2, 3]); for (let i = 0; i < s.length; i++) s[i] = Math.random(); q.setAttribute('seed', new THREE.InstancedBufferAttribute(s, 4)); q.instanceCount = 0;
     this.m = new THREE.Mesh(q, new THREE.ShaderMaterial({
@@ -21,7 +18,6 @@ export class Fall {
       fragmentShader: 'uniform vec3 uC;uniform float uLum,uA;varying float vA;void main(){gl_FragColor=vec4(uC*uLum,uA*vA);}',
     })); this.m.frustumCulled = false; this.m.renderOrder = 3; this.m.visible = false; g.scene.add(this.m);
   }
-  /** amount 0..1, falling speed and wind in blocks a second */
   update(dt: number, amount: number, speed: number, wx: number, wz: number, lid: number, lum: number) {
     const n = Math.round(this.max * Math.min(1, amount)), m = this.m; m.visible = n > 0; m.geometry.instanceCount = n; if (!n) return; const u = m.material.uniforms, c = this.g.view.camera, h = this.g.hero.pos;
     this.off.x += wx * dt; this.off.y -= speed * dt; this.off.z += wz * dt; c.getWorldDirection(this.fwd); this.fwd.y = 0; this.fwd.normalize().multiplyScalar(19);

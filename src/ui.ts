@@ -5,8 +5,6 @@ import { bestOf, paceOf } from './weapons';
 import type { CaveSight } from './cavesight';
 import { BIOME_NAME, inEve } from './world';
 import { SEASONS, seasonAt } from './seasons';
-// Everything on top of the 3D view: HUD, windows, dialogue, map, title. Pure DOM plus a few small canvases.
-// uikit = small parts, uilayout = touch buttons, uititle = title screen, uicatalog = creative window, uimap = maps.
 import './ui.css';
 import { CORE_COLOR } from './api';
 import type { Chart, ArmorId, SlotId, Brush, BuildState, CoreId, Game, ItemId, Line, Look, Offer, Recipe, Stack, Station, Structure, TitleChoice, UIApi, WorldInfo } from './api';
@@ -28,7 +26,7 @@ const KIND: Record<string, string> = { material: 'Material', food: 'Food', block
 const WCLASS: Record<string, string> = { sword: 'Sword, wide swings', dagger: 'Dagger, very quick', axe: 'Axe, fells trees', spear: 'Spear, long reach', bow: 'Bow, needs arrows', pick: 'Pickaxe, breaks rock' };
 const STATION: Record<Station, [string, string, string]> = { hand: ['Handcraft', 'hand', ''], table: ['Workbench', 'table', 'Stand at a workbench to make this.'], forge: ['Forge', 'forge', 'Stand at a forge to make this.'], campfire: ['Campfire', 'campfire', 'Sit at a campfire to make this.'] };
 const TIER = ['', 'Stone', 'Copper', 'Iron', 'Obsidian', 'Diamond', 'Extreme'];
-/** what the Extreme weapons do, in place of their class */ const XKIND: Record<string, string> = { heatstrike: 'Forge hammer, builds heat', skyreach: 'Growing staff, freezes', ashura: 'Twin chain blades, build wrath', dawnpiercer: 'Bow of light, needs no arrows' };
+const XKIND: Record<string, string> = { heatstrike: 'Forge hammer, builds heat', skyreach: 'Growing staff, freezes', ashura: 'Twin chain blades, build wrath', dawnpiercer: 'Bow of light, needs no arrows' };
 const TABS: [string, string, (id: ItemId) => boolean][] = [
   ['All', 'star', () => true], ['Tools', 'pick', id => (['pick', 'axe', 'hoe', 'sickle'].includes(ITEMS[id].weapon ?? '') && ITEMS[id].tier !== 6) || /^bucket|^watering/.test(id) || id === 'rod' || id === 'whistle' || id.startsWith('saddle_')], ['Weapons', 'sword', id => (ITEMS[id].kind === 'weapon' && (ITEMS[id].tier === 6 || !['pick', 'axe', 'hoe', 'sickle'].includes(ITEMS[id].weapon!))) || id === 'arrow'],
   ['Wear', 'shield', id => ITEMS[id].kind === 'armor' || id === 'glider'], ['Build', 'hammer', id => ITEMS[id].kind === 'block'], ['Food', 'apple', id => ITEMS[id].kind === 'food'], ['Light', 'core_ember', id => ITEMS[id].kind === 'core' || id === 'light_shard'],
@@ -38,39 +36,35 @@ const LEGEND: [string, string][] = [['beacon_lit', 'Lit beacon'], ['beacon', 'Da
 const PLACE = BIOME_NAME;
 
 interface Place { arr: (Stack | null)[]; i: number; slot: Slot }
-interface Win { kind: string; el: HTMLElement; keys: string[]; /** cannot be closed, only answered */ lock?: boolean; refresh?: () => void; close?: () => void; key?: (e: KeyboardEvent) => boolean }
+interface Win { kind: string; el: HTMLElement; keys: string[]; lock?: boolean; refresh?: () => void; close?: () => void; key?: (e: KeyboardEvent) => boolean }
 
-/** as far out as the camera goes: a fifth less than before 6.2.2 */ export const ZOOM_MAX = 1.36;
+export const ZOOM_MAX = 1.36;
 export class UI implements UIApi {
-  /* ---------- hooks: all of these are set by the game ---------- */
   onSky: (() => void) | null = null; onJournal: (() => void) | null = null; onPower: (() => void) | null = null; onPowerNext: (() => void) | null = null; onOptions: (() => void) | null = null; saveText: (() => string) | null = null; loadText: ((s: string) => boolean) | null = null;
-  /** jump to a burning beacon */ onTravel: ((beaconId: string) => void) | null = null;
-  /** the bag, the belt or the armour changed */ onBag: (() => void) | null = null;
-  /** the hero as dressed now, for the bag */ heroFace: (() => HTMLElement | null) | null = null;
-  /** laptop app only: save and close the program */ onExit: (() => void) | null = null;
-  /** save and go back to the title */ onQuit: (() => void) | null = null;
-  /** opens the character editor; resolves with the look, or null when cancelled */ editLook: (() => Promise<Look | null>) | null = null;
-  /** a small picture of a character for cards and the bag; without it everyone gets the old portrait */ lookFace: ((look: Look | null) => HTMLElement) | null = null;
-  /** a small picture of a creature for the catalogue */ picture: ((id: string) => HTMLElement) | null = null;
+  onTravel: ((beaconId: string) => void) | null = null;
+  onBag: (() => void) | null = null;
+  heroFace: (() => HTMLElement | null) | null = null;
+  onExit: (() => void) | null = null;
+  onQuit: (() => void) | null = null;
+  editLook: (() => Promise<Look | null>) | null = null;
+  lookFace: ((look: Look | null) => HTMLElement) | null = null;
+  picture: ((id: string) => HTMLElement) | null = null;
   onBuild: ((k: 'brush' | 'undo' | 'redo' | 'catalog' | 'fly', v?: Brush) => void) | null = null;
   onPhoto: ((k: 'shoot' | 'zoom' | 'close', v?: number) => void) | null = null;
   onCheat: ((k: CheatKey, v: number | string | boolean) => void) | null = null;
-  /** creative: go to any known place. Without it only beacons work, through onTravel. */ onTeleport: ((s: Structure) => void) | null = null;
-  /** creative: jump to the nearest place of a kind, seen or not; wake = its lord rises too */ onWarp: ((kind: Structure['kind'] | 'grave', wake: boolean) => void) | null = null;
+  onTeleport: ((s: Structure) => void) | null = null;
+  onWarp: ((kind: Structure['kind'] | 'grave', wake: boolean) => void) | null = null;
   cheats: Cheats = { time: 0.4, freeze: false, weather: 'clear', monsters: false, elite: false };
-  options = { shake: true, glow: true, rows: 270, zoom: 0.85, /** camera drag: speed, and the other way round */ turn: 1, flip: false, /** blows go to the nearest foe by themselves */ auto: true, /** see less far when the device cannot keep up */ steady: true, /** how far the land is drawn */ range: ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) < 4 ? 2 : 4, /** chunks around the hero drawn in full detail */ near: ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) < 4 ? 2 : matchMedia('(pointer:coarse)').matches ? 3 : 5 };
+  options = { shake: true, glow: true, rows: 270, zoom: 0.85, turn: 1, flip: false, auto: true, steady: true, range: ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) < 4 ? 2 : 4, near: ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) < 4 ? 2 : matchMedia('(pointer:coarse)').matches ? 3 : 5 };
 
   private root = h('div'); private win: Win | null = null; private layer: HTMLElement | null = null; private talking: { key: (code: string) => void; stop: () => void } | null = null; private showing: { next: () => void } | null = null; private titleEl: (HTMLElement & { back?: () => void }) | null = null; private photoEl: HTMLElement | null = null;
-  // HUD pieces
   private food = h('div', 'belly', icon('moon_stew', 1), h('i', '', h('b')));
-  /** How full the stomach is, 0..100; null hides it. */
   belly(v: number | null) { const e = this.food, q = v === null ? -1 : Math.round(v / 4); if (this.fedWas === q) return; this.fedWas = q; e.hidden = v === null; if (v === null) return; (e.lastElementChild!.firstElementChild as HTMLElement).style.width = v + '%'; e.classList.toggle('low', v < 20); e.classList.toggle('well', v >= 60); e.title = v >= 60 ? 'Well fed: you heal, breathe and work a little better' : v < 20 ? 'Hungry: you heal slowly' : 'Neither full nor hungry'; }
-  private fedWas = -2; /** set by game.ts: eats one, false when there is no need */ onEat: ((id: ItemId) => boolean) | null = null;
+  private fedWas = -2; onEat: ((id: ItemId) => boolean) | null = null;
   private hearts = h('div', 'hearts'); private sta = h('div', 'sta full', h('i')); private gau = h('div', 'gau', h('i')); private gauK = -2; private coins = h('div', 'coins', icon('coin', 1.25), h('b', '', '0')); private questEl = h('div', 'quest'); private toasts = h('div', 'toasts');
   private mini = h('canvas'); private orb = h('div', 'orb'); private orbKind = ''; private placeEl = h('div', 'place'); private clockEl = h('div', 'clock'); private boss = h('div', 'boss', h('h3'), h('div', 'bar', h('u'), h('i'))); private bannerEl = h('div', 'banner', h('h2'), h('p'));
   private sayEl = h('div', 'say'); private promptEl = h('div', 'prompt'); private pickEl = h('div', 'pick'); private hot = h('div', 'hot'); private hotSlots: Slot[] = []; private vig = h('div', 'vig'); private lvl = h('button', 'lvl', h('b'), h('i')); private pow = h('button', 'pow'); private powIcon = ''; private edge = h('div', 'edge', h('div', 'arrow'), h('span')); private pinged: { x: number; z: number; label: string; icon?: string } | null = null; private lvlKey = ''; private fadeEl = h('div', 'fade');
   private bar = h('div', 'buildbar hud-a'); private barKey = ''; private noteEl = h('div', 'bnote'); private brushEls: HTMLButtonElement[] = []; private bb: Record<string, HTMLButtonElement> = {}; private catBtn = button('btn catbtn', 'Catalogue', () => { if (!this.open) this.catalog(); }, 'g_catalog', 1.25);
-  // last shown values, so update() touches the DOM only on change
   private was = { hp: -1, max: -1, sta: -1, coin: -1, sel: -1, held: '?', place: '', clock: '', way: 999, dist: '', prompt: '' as string | null, orb: -1, touch: false, creative: false, act: '' };
   private target: { x: number; z: number } | null = null; private way: HTMLElement | null = null; private distEl: HTMLElement | null = null; private slow = 0; private tick = 0; private sayTimer = 0; private pickTimer = 0; private bannerTimer = 0; private volSet = false;
   private wmap: WorldMap; private places = new WeakMap<Element, Place>(); private enter = new WeakMap<Element, () => void>(); private layout: PadLayout;
@@ -87,26 +81,23 @@ export class UI implements UIApi {
     this.lvl.type = this.pow.type = 'button'; this.lvl.ariaLabel = 'Open your sky'; this.pow.ariaLabel = "Lumi's power"; this.lvl.hidden = this.pow.hidden = this.edge.hidden = true; this.lvl.onclick = () => { if (!this.open) this.onSky?.(); this.lvl.blur(); };
     let held = 0; const next = () => { held = 0; this.onPowerNext?.(); };
     this.pow.onpointerdown = e => { e.preventDefault(); if (this.open) return; if (e.button) { this.onPowerNext?.(); return; } clearTimeout(held); held = window.setTimeout(next, 420); }; this.pow.onpointerup = () => { if (!held) return; clearTimeout(held); held = 0; if (!this.open) this.onPower?.(); }; this.pow.onpointercancel = () => { clearTimeout(held); held = 0; }; this.pow.oncontextmenu = e => e.preventDefault();
-    for (const e of [this.pow, this.edge, this.hot, this.boss]) e.classList.add('hud-a'); const o = recall<Partial<UI['options']>>('solace.options'); if (o && typeof o === 'object') { Object.assign(this.options, o); this.options.zoom = Math.min(+this.options.zoom || 0, ZOOM_MAX); if (o.steady === undefined && this.options.range === 3) this.options.range = 4; } // the view got longer in 4.3
+    for (const e of [this.pow, this.edge, this.hot, this.boss]) e.classList.add('hud-a'); const o = recall<Partial<UI['options']>>('solace.options'); if (o && typeof o === 'object') { Object.assign(this.options, o); this.options.zoom = Math.min(+this.options.zoom || 0, ZOOM_MAX); if (o.steady === undefined && this.options.range === 3) this.options.range = 4; }
     this.makeBar(); document.body.append(this.root); this.layout = new PadLayout(this.root, this.pow); this.layout.apply();
     for (const [id, ic, k] of [['bAct', 'g_fist', 2.5], ['bUse', 'hand', 2], ['bJump', 'jump', 2], ['bDash', 'dodge', 2], ['bBag', 'bag', 1.75], ['bMap', 'map', 1.75], ['bPause', 'g_more', 1.75], ['bBuildUp', 'g_up', 2], ['bBuildDown', 'g_down', 2]] as const) document.getElementById(id)?.replaceChildren(icon(ic, k));
     const pause = document.getElementById('bPause'); if (pause) pause.onclick = () => { if (!this.open) this.pauseMenu(); };
-    // the game listens on the canvas and on window: presses that start on the UI stop here
     for (const n of ['pointerdown', 'mousedown', 'touchstart', 'wheel', 'contextmenu'] as const) this.root.addEventListener(n, e => { if (n === 'pointerdown') this.g.sound?.resume?.(); e.stopPropagation(); if (n === 'contextmenu') e.preventDefault(); }, { passive: n !== 'contextmenu' });
     this.root.addEventListener('click', e => { const b = (e.target as Element).closest?.('button'); if (b && !b.dataset.quiet) this.g.sfx('click', 0.5); });
     addEventListener('keydown', e => this.onKey(e), true);
     addEventListener('resize', () => { this.wmap.resize(); });
   }
-  /** set by game.ts: what is known of the tunnels around the hero */ cave: CaveSight | null = null;
+  cave: CaveSight | null = null;
   private get inv() { return this.g.save.inv; }
   get open() { return !!(this.win || this.talking || this.showing || this.titleEl || this.photoEl || this.layout?.open); }
-  /** Heat and Wrath: a bar over the belt while such a weapon is in hand; set by game.ts */ gauge: (() => { k: number; color: string; name: string; full: boolean; hold?: number } | null) | null = null;
+  gauge: (() => { k: number; color: string; name: string; full: boolean; hold?: number } | null) | null = null;
   private drawGauge() { const q = this.gauge?.() ?? null, k = q ? Math.round(clamp(q.k, 0, 1) * 50) / 50 + (q.full ? 1 : 0) + Math.round((q.hold ?? 0) * 40) * 10 : -1; if (k === this.gauK) return; this.gauK = k; this.gau.hidden = !q; document.body.classList.toggle('gauged', !!q); if (!q) return; this.gau.dataset.name = q.name; this.gau.style.setProperty('--c', q.color); this.gau.style.setProperty('--h', String(q.hold ?? 0)); this.gau.classList.toggle('full', q.full); (this.gau.firstChild as HTMLElement).style.transform = `scaleX(${clamp(q.k, 0, 1)})`; }
   private sync() { document.body.classList.toggle('ui-open', this.open); }
-  /** Slots changed behind the game's back: taking nothing makes it look at the hand and armour again. */
   private touchInv() { this.onBag?.(); this.refresh(); }
 
-  /* ================= HUD ================= */
   update(dt: number) {
     const g = this.g, w = this.was;
     if (!this.volSet && g.sound) { this.volSet = true; const v = recall<{ music: number; effects: number }>('solace.volume'); if (v) { g.sound.music = +v.music; g.sound.effects = +v.effects; } }
@@ -137,14 +128,13 @@ export class UI implements UIApi {
     }
     if (coin !== w.coin) { this.coins.hidden = !coin; this.coins.lastChild!.textContent = String(coin); if (coin > w.coin && w.coin >= 0) replay(this.coins, 'pop'); w.coin = coin; }
   }
-  /** The big button shows what it will do with the thing in your hand. */
-  /** set while riding one of the big ones: what the attack button does */ steed: string | null = null; tackIcon = 'saddle_leather';
+  steed: string | null = null; tackIcon = 'saddle_leather';
   private drawAct(s: Stack | null) {
     const b = document.getElementById('bAct'), d = s && ITEMS[s.id]; if (!b) return;
     const [verb, ic]: [string, string] = this.steed && d?.kind !== 'food' ? [this.steed, this.tackIcon] : !s || !d ? ['Hit', 'g_fist'] : d.kind === 'food' ? ['Eat', s.id] : d.kind === 'block' ? ['Place', s.id] : s.id === 'watering_can' ? ['Water', s.id] : s.id === 'fertilizer' ? ['Feed', s.id] : s.id === 'bucket' ? ['Scoop', s.id] : s.id === 'bucket_water' ? ['Pour', s.id] : s.id === 'rod' ? ['Cast', s.id] : s.id === 'whistle' ? ['Call', s.id] : s.id === 'ashura' ? ['Lash', s.id] : d.weapon ? [{ pick: 'Dig', axe: 'Chop', hoe: 'Till', sickle: 'Reap', bow: 'Shoot', spear: 'Thrust', dagger: 'Stab', sword: 'Swing' }[d.weapon], s.id] : ['Hit', 'g_fist'];
     const k = verb + ic; if (k === this.was.act) return; this.was.act = k; b.replaceChildren(icon(ic, 2.5), h('span', '', verb)); b.ariaLabel = verb;
   }
-  /** Set by the dream: its own name and floor instead of place and clock. */ dreamAt: string | null = null;
+  dreamAt: string | null = null;
   private drawPlace() {
     const g = this.g, w = this.was; document.body.classList.toggle('dreaming', !!this.dreamAt);
     if (w.creative !== !!g.creative) { w.creative = !!g.creative; this.root.classList.toggle('creative', w.creative); }
@@ -153,11 +143,11 @@ export class UI implements UIApi {
     if (this.dreamAt) { if (w.place !== 'dream') { w.place = 'dream'; this.placeEl.textContent = 'The Deep Dream'; } if (w.clock !== this.dreamAt) this.clockEl.textContent = w.clock = this.dreamAt; return; }
     const p = g.hero.pos, name = this.where(); if (name !== w.place) { this.placeEl.textContent = w.place = name; this.placeEl.classList.toggle('long', name.length > 15); } void p;
     const m = Math.floor((g.time % 1) * 144) * 10, clock = `${seasonAt(g.day).s.id === g.season ? `${seasonAt(g.day).s.name} ${1 + Math.floor(seasonAt(g.day).into)}` : SEASONS.find(q => q.id === g.season)?.name ?? ''}, ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; if (clock !== w.clock) this.clockEl.textContent = w.clock = clock;
-    const k = Math.floor(g.time * 192); if (k !== w.orb) { // sun and moon climb over the rim of the minimap
+    const k = Math.floor(g.time * 192); if (k !== w.orb) {
       w.orb = k; const a = (g.time - 0.25) * Math.PI * 2, day = Math.sin(a) > -0.05, b = day ? a : a - Math.PI, kind = day ? 'sun' : 'moon'; if (kind !== this.orbKind) { this.orbKind = kind; this.orb.replaceChildren(icon(kind, 1.5)); } this.orb.style.setProperty('--x', (50 - Math.cos(b) * 50).toFixed(1) + '%'); this.orb.style.setProperty('--y', (50 - Math.sin(b) * 50).toFixed(1) + '%');
     }
   }
-  /** where the hero fell with everything (remains.ts) */ bodies: () => { x: number; z: number }[] = () => []; /** boats left on the water */ boats: () => { x: number; z: number; icon?: string }[] = () => []; ways: () => { x: number; z: number; icon: string }[] = () => [];
+  bodies: () => { x: number; z: number }[] = () => []; boats: () => { x: number; z: number; icon?: string }[] = () => []; ways: () => { x: number; z: number; icon: string }[] = () => [];
   private where() { const g = this.g, p = g.hero.pos; return this.wmap.near(g.world.structures?.(p.x, p.z, 40) ?? []) ?? (g.underground > 0.5 ? 'The Underways' : g.world.sea(p.x, p.z) > 0.3 && g.world.genHeight(Math.floor(p.x), Math.floor(p.z)) < 13 ? 'The Long Water' : PLACE[g.world.biome(Math.floor(p.x), Math.floor(p.z))]); }
   private drawWay() {
     const g = this.g, t = this.target!, dx = t.x - g.hero.pos.x, dz = t.z - g.hero.pos.z, d = Math.hypot(dx, dz), y = g.view.yaw, sx = dx * Math.cos(y) - dz * Math.sin(y), sy = dx * Math.sin(y) + dz * Math.cos(y);
@@ -193,7 +183,6 @@ export class UI implements UIApi {
   icon(id: string, scale = 2) { return icon(id, scale); }
   window(kind: string, title: string, cls: string, keys: string[], ...body: (Node | string)[]) { const w = this.show(kind, title, cls, keys, ...body); if (kind === 'sky') this.headButton(button('btn', 'Journal', () => this.onJournal?.(), 'journal')); if (kind === 'journal') this.headButton(button('btn', 'Sky', () => this.onSky?.(), 'star')); return w; }
   ping(at: { x: number; z: number; label: string; icon?: string } | null) { if (!at) { this.pinged = null; this.edge.hidden = true; return; } if (!this.pinged || this.pinged.label !== at.label) this.edge.lastChild!.textContent = at.label; this.pinged = at; }
-  /** An arrow on a wide ring around the hero, pointing at something worth walking to. */
   private drawEdge() {
     const q = this.pinged; if (!q) return; const g = this.g, dx = q.x - g.hero.pos.x, dz = q.z - g.hero.pos.z, d = Math.hypot(dx, dz); this.edge.hidden = d < 9; if (d < 9) return; const y = g.view.yaw, sx = dx * Math.cos(y) - dz * Math.sin(y), sy = (dx * Math.sin(y) + dz * Math.cos(y)) * 0.73, a = Math.atan2(sy, sx), rx = Math.min(innerWidth * 0.36, 430), ry = Math.min(innerHeight * 0.3, 250);
     this.edge.style.transform = `translate(${Math.round(innerWidth / 2 + Math.cos(a) * rx)}px,${Math.round(innerHeight / 2 + Math.sin(a) * ry)}px)`; (this.edge.firstChild as HTMLElement).style.transform = `rotate(${a}rad)`; const t = `${q.label}, ${Math.round(d)} m`; if (this.edge.lastChild!.textContent !== t) this.edge.lastChild!.textContent = t;
@@ -205,7 +194,6 @@ export class UI implements UIApi {
   deed(name: string, ic: string, pay: [ItemId, number]) { const e = h('div', 'deedpop px hud-a', h('div', 'seal', icon(ic, 2)), h('div', '', h('small', '', 'Deed done'), h('b', '', name)), h('span', '', icon(pay[0], 1.5), String(pay[1]))); this.root.querySelectorAll('.deedpop').forEach(q => q.remove()); this.root.append(e); setTimeout(() => e.classList.add('bye'), 3800); setTimeout(() => e.remove(), 4300); }
   hurt() { replay(this.vig, 'hit'); replay(this.hearts, 'shake'); }
 
-  /* ================= building, photos ================= */
   private makeBar() {
     const mk = (id: string, label: string, ic: string, go: () => void) => { const b = button('tool sq', label, go, ic, 1.5); b.tabIndex = -1; b.addEventListener('click', () => b.blur()); this.bb[id] = b; return b; }, box = h('div', 'brushes');
     this.brushEls = BRUSH.map(([k, t, ic]) => { const b = button('tool sq', t, () => { this.bar.classList.remove('fan'); this.onBuild?.('brush', k); b.blur(); }, ic, 1.5); b.tabIndex = -1; return b; }); box.append(...this.brushEls);
@@ -229,14 +217,12 @@ export class UI implements UIApi {
       open: (title, cls, body, key, refresh) => { const w = this.show('catalog', title, cls, ['KeyC'], ...body); w.key = key; w.refresh = refresh; } });
   }
 
-  /* ================= windows ================= */
   private show(kind: string, title: string, cls: string, keys: string[], ...body: Kid[]): Win {
     this.shut(true); const head = h('header', '', h('h2', '', title)), el = h('section', `win px ${cls}`, head, ...body); el.tabIndex = -1; el.setAttribute('role', 'dialog'); el.ariaLabel = title;
     head.append(button('btn sq shut', 'Close', () => this.shut(), 'close'));
     this.layer = h('div', 'layer', el); this.layer.addEventListener('pointerdown', e => { if (e.target === this.layer && !this.win?.lock) this.shut(); }); this.root.insertBefore(this.layer, this.fadeEl);
     this.win = { kind, el, keys }; this.g.sfx('open', 0.6); this.prompt(null); this.sync(); el.focus({ preventScroll: true }); return this.win;
   }
-  /** Put a button into the window's title row, before the close button. */
   private headButton(b: HTMLElement) { this.win!.el.querySelector('header')!.lastChild!.before(b); }
   private shut(silent = false) { const w = this.win; if (!w) return; this.win = null; w.close?.(); this.layer?.remove(); this.layer = null; (document.activeElement as HTMLElement)?.blur?.(); if (!silent) this.g.sfx('close', 0.6); this.sync(); this.refresh(); }
   closeAll() { this.shut(); this.talking?.stop(); }
@@ -248,14 +234,13 @@ export class UI implements UIApi {
     });
   }
 
-  /* ---------- slots you can move things between ---------- */
   private carry: { from: Place | null } | null = null; private onPick: ((p: Place | null) => void) | null = null; private quick: ((p: Place) => void) | null = null; private grids: Place[] = [];
   private startSlots(onPick: (p: Place | null) => void, quick: (p: Place) => void) { this.carry = { from: null }; this.onPick = onPick; this.quick = quick; this.grids = []; }
   private endSlots() { this.carry = null; this.onPick = this.quick = null; this.grids = []; document.querySelectorAll('.ghost').forEach(e => e.remove()); }
   private place(arr: (Stack | null)[], i: number, hot = false): HTMLElement {
     const slot = new Slot(() => arr[i], 'Empty slot'), p: Place = { arr, i, slot }, el = slot.el; el.dataset.quiet = '1'; if (hot) el.classList.add('hotrow'); this.places.set(el, p); this.grids.push(p);
     let ghost: HTMLElement | null = null, sx = 0, sy = 0, id = -1, dragged = false, held = true, wait = 0;
-    el.addEventListener('touchmove', e => { if (held && arr[i]) e.preventDefault(); }, { passive: false }); // only a held slot drags; a swipe scrolls
+    el.addEventListener('touchmove', e => { if (held && arr[i]) e.preventDefault(); }, { passive: false });
     el.onpointerdown = e => { if (e.button !== 0) return; id = e.pointerId; sx = e.clientX; sy = e.clientY; dragged = false; held = e.pointerType !== 'touch'; clearTimeout(wait); if (!held) wait = window.setTimeout(() => (held = true), 250); el.setPointerCapture(id); };
     el.onpointermove = e => { if (e.pointerId !== id) return; if (!held) { if (Math.hypot(e.clientX - sx, e.clientY - sy) > 7) clearTimeout(wait); return; } if (!ghost && arr[i] && Math.hypot(e.clientX - sx, e.clientY - sy) > 7) { dragged = true; ghost = icon(arr[i]!.id, 3); ghost.classList.add('ghost'); this.root.append(ghost); el.classList.add('from'); this.pick(null); } if (ghost) { ghost.style.left = e.clientX + 'px'; ghost.style.top = e.clientY + 'px'; } };
     const end = (e: PointerEvent, drop: boolean) => { if (e.pointerId !== id) return; id = -1; clearTimeout(wait); if (!ghost) return; ghost.remove(); ghost = null; el.classList.remove('from'); const t = drop ? document.elementFromPoint(e.clientX, e.clientY)?.closest('.slot,.wear,.face') : null; if (!t || t === el) return; const to = this.places.get(t); if (to) this.move(p, to); else if (t.classList.contains('armor') || t.classList.contains('wear')) this.wear(p); };
@@ -265,7 +250,6 @@ export class UI implements UIApi {
     return el;
   }
   private pick(p: Place | null) { if (this.carry) this.carry.from = p; for (const q of this.grids) q.slot.el.classList.toggle('sel', q === p); this.onPick?.(p); }
-  /** First tap picks a stack up, the second tap puts it down. */
   private tap(p: Place) { const from = this.carry?.from; if (!from) { if (p.arr[p.i]) { this.g.sfx('click', 0.4); this.pick(p); } else this.onPick?.(p); return; } if (from === p) this.pick(null); else this.move(from, p); }
   private move(a: Place, b: Place) {
     const s = a.arr[a.i], t = b.arr[b.i]; if (!s) return this.pick(null);
@@ -273,22 +257,16 @@ export class UI implements UIApi {
     this.g.sfx('equip', 0.4); this.pick(null); this.onPick?.(b); this.touchInv();
   }
   private split(p: Place) { const s = p.arr[p.i], j = s ? p.arr.findIndex(q => !q) : -1; if (!s || s.n < 2 || j < 0) return this.g.sfx('deny', 0.5); const k = Math.floor(s.n / 2); s.n -= k; p.arr[j] = { id: s.id, n: k }; this.g.sfx('click', 0.5); this.pick(null); this.onPick?.(p); this.touchInv(); }
-  /** Put one piece on; whatever was there goes back to the same pocket. */
   private wear(p: Place) { const s = p.arr[p.i], q = pieceOf(s?.id); if (!s || !q) return this.g.sfx('deny', 0.5); const w = this.inv.worn, old = w[q.slot]; w[q.slot] = s.id as ArmorId; p.arr[p.i] = old ? { id: old, n: 1 } : null; this.g.sfx('equip'); this.pick(null); this.touchInv(); }
-  /** Every piece of this set that is in the bag, all at once. */
   private suitUp(id: ItemId) { const q = pieceOf(id), a = this.inv.slots; if (!q) return; for (const s of SLOTS4) { const want = pieceId(q.set, s), i = a.findIndex(z => z?.id === want); if (this.inv.worn[s] === want || i < 0) continue; const old = this.inv.worn[s]; this.inv.worn[s] = want; a[i] = old ? { id: old, n: 1 } : null; } this.g.sfx('equip'); this.pick(null); this.touchInv(); }
   private spare(id: ItemId) { const q = pieceOf(id); return q ? SLOTS4.filter(s => this.inv.worn[s] !== pieceId(q.set, s) && this.inv.slots.some(z => z?.id === pieceId(q.set, s))).length : 0; }
-  /** Move a whole stack to another list, filling matching stacks first. */
   private send(p: Place, to: (Stack | null)[], from = 0): boolean { const s = p.arr[p.i]; if (!s) return false; const left = addToSlots(to, s.id, s.n, s.core ?? null, from), moved = left < s.n; if (left > 0) s.n = left; else p.arr[p.i] = null; return moved; }
-  /** The parchment tag that describes one thing. */
   private card(p: Place | null, into: HTMLElement, acts: (s: Stack, p: Place) => Kid[]) {
     const s = p?.arr[p.i]; into.classList.toggle('empty', !s); if (!s || !p) { into.replaceChildren(h('p', '', isTouch() ? 'Tap an item, then tap where it should go. Or hold, then drag.' : 'Click or drag to move things. Right click splits a stack, Shift+click sends it across.')); return; }
     into.replaceChildren(this.head(s.id, s.core), this.facts(s.id), h('p', 'desc', ITEMS[s.id].desc), h('div', 'acts', ...acts(s, p)));
   }
-  /** what two and four pieces of a set do, and how far you are */
   private setNote(set: keyof typeof SETS) { const q = SETS[set], n = setCount(this.inv.worn).get(set) ?? 0; return h('div', 'setnote', h('h5', '', `${q.name} set, ${n} of 4 worn`), h('p', n > 1 && n < 4 ? 'lit' : '', h('b', '', '2'), q.two[0]), h('p', n > 3 ? 'lit' : '', h('b', '', '4'), q.four[0])); }
   private head(id: ItemId, core?: CoreId | null) { const d = ITEMS[id], piece = pieceOf(id), kind = piece ? SLOT_NAME[piece.slot] : XKIND[id] ?? (d.weapon ? WCLASS[d.weapon] : KIND[d.kind]); return h('div', 'top', h('div', 'mount', icon(id, 3)), h('div', '', h('h4', '', d.name), h('small', '', kind + (d.tier ? `, ${TIER[d.tier].toLowerCase()} tier` : '')), core ? h('small', 'corename', ITEMS[`core_${core}`].name) : null)); }
-  /** Numbers, each one next to what you hold or wear now. */
   private facts(id: ItemId): HTMLElement {
     const d = ITEMS[id], box = h('div', 'facts'), held = this.g.held(), hd = held && ITEMS[held.id], piece = pieceOf(id), on = piece && this.inv.worn[piece.slot], worn = on ? ITEMS[on] : null, row = (name: string, v: string, diff?: number, unit = '') => box.append(h('div', '', h('span', '', name), h('b', '', v), diff ? h('i', diff > 0 ? 'more' : 'less', `${diff > 0 ? '+' : ''}${+diff.toFixed(1)}${unit}`) : null));
     if (d.dmg) row('Damage', String(d.dmg), hd?.dmg && held!.id !== id ? +(d.dmg - hd.dmg).toFixed(1) : 0); { const pace = paceOf(id); if (pace) row('Speed', pace); const best = bestOf(id); if (best) row('Best at', best); } if (d.heal) { row('Heals', plural(d.heal / 2, 'heart')); row('Fills', `${filling(id)}%`); const m = mealText(id); if (m) box.append(h('p', 'note', m)); } if (d.def) row('Blocks', `${Math.round(d.def * 100)}%`, worn && worn.id !== id ? Math.round((d.def - (worn.def ?? 0)) * 100) : 0, '%'); if (d.stack > 1) row('Stacks to', String(d.stack)); if (piece) box.append(this.setNote(piece.set)); return box;
@@ -321,14 +299,12 @@ export class UI implements UIApi {
     };
     const held = this.grids.find(q => q.arr === inv.slots && q.i === inv.sel)!; held.slot.el.focus({ preventScroll: true }); cur = held; w.refresh();
   }
-  /** Merge half stacks and sort the pockets; the belt stays as you like it. */
   private tidy() {
     const s = this.inv.slots, order = Object.keys(ITEMS), kinds = ['weapon', 'gear', 'armor', 'core', 'food', 'block', 'material'], all = s.slice(HOTBAR).filter((q): q is Stack => !!q), out: (Stack | null)[] = Array(s.length - HOTBAR).fill(null);
     all.sort((a, b) => kinds.indexOf(ITEMS[a.id].kind) - kinds.indexOf(ITEMS[b.id].kind) || order.indexOf(a.id) - order.indexOf(b.id)); if (all.every(q => addToSlots(out, q.id, q.n, q.core ?? null) === 0)) out.forEach((q, i) => { s[HOTBAR + i] = q; });
   }
   private grid(arr: (Stack | null)[], a: number, b: number, hot = false) { const e = h('div', 'grid'); for (let i = a; i < b; i++) e.append(this.place(arr, i, hot)); return e; }
   private full() { this.g.sfx('deny'); this.toast('Your bag is full'); this.whisper('Your bag is full'); }
-  /** A short note inside the open window, where toasts cannot be seen. */
   private whisper(t: string) { const w = this.win; if (!w) return; w.el.querySelector('.whisper')?.remove(); const e = h('div', 'whisper', t); w.el.append(e); setTimeout(() => e.remove(), 1900); }
   private eat(p: Place) { const g = this.g, s = p.arr[p.i]; if (!s) return; if (!this.onEat?.(s.id)) { g.sfx('deny', 0.6); const f = p.slot.el.closest('.win')?.querySelector('.card .desc'); if (f) f.textContent = 'You are full. Save it.'; return; } if (--s.n <= 0) p.arr[p.i] = null; this.pick(null); this.touchInv(); }
 
@@ -339,19 +315,17 @@ export class UI implements UIApi {
     this.startSlots(() => {}, cross); const all = (from: (Stack | null)[], to: (Stack | null)[], only: boolean) => { let moved = false, left = false; for (const p of this.grids) if (p.arr === from && p.arr[p.i] && !(from === inv.slots && p.i < HOTBAR) && (!only || to.some(q => q?.id === p.arr[p.i]!.id))) { if (this.send(p, to, to === inv.slots ? HOTBAR : 0)) moved = true; if (p.arr[p.i]) left = true; } if (left && to === inv.slots) this.full(); else this.g.sfx(moved ? 'pickup' : 'deny', 0.7); this.touchInv(); };
     a.append(h('div', 'cap', h('h3', '', 'Inside'), button('btn small', 'Take all', () => all(box, inv.slots, false), 'hand', 1)), this.grid(box, 0, box.length));
     b.append(h('div', 'cap', h('h3', '', 'Your bag'), button('btn small', 'Stack same', () => all(inv.slots, box, true), 'g_sort', 1)), this.grid(inv.slots, 0, HOTBAR, true), this.grid(inv.slots, HOTBAR, 40));
-    for (const p of this.grids) p.slot.el.onclick = (old => (e: MouseEvent) => { if (e.shiftKey || this.carry?.from) old?.call(p.slot.el, e as PointerEvent); else cross(p); })(p.slot.el.onclick); // here one tap sends a stack across
+    for (const p of this.grids) p.slot.el.onclick = (old => (e: MouseEvent) => { if (e.shiftKey || this.carry?.from) old?.call(p.slot.el, e as PointerEvent); else cross(p); })(p.slot.el.onclick);
     w.close = () => { this.endSlots(); this.g.sfx('close', 0.5); }; w.refresh = () => { for (const p of this.grids) p.slot.paint(); };
     this.grids[0].slot.el.focus({ preventScroll: true });
   }
 
-  /* ---------- crafting ---------- */
-  /** Press once for one, hold for many (faster and faster). */
   private holdable(b: HTMLButtonElement, go: () => boolean) {
     let t = 0; const stop = () => { clearTimeout(t); t = 0; }, again = (gap: number) => { t = window.setTimeout(() => { if (b.isConnected && go()) again(Math.max(45, gap * 0.86)); else stop(); }, gap); };
     b.dataset.quiet = '1'; let byPointer = false; b.onpointerdown = e => { if (e.button) return; byPointer = true; stop(); if (go()) again(380); }; for (const n of ['pointerup', 'pointercancel', 'pointerleave'] as const) b.addEventListener(n, stop); b.onclick = () => { if (byPointer) byPointer = false; else go(); };
   }
   private chips(cost: Recipe['cost']) { return h('span', 'chips', ...costOf(cost).map(([id, n]) => { const c = h('span', countItem(this.inv, id) >= n ? 'chip' : 'chip no', icon(id, 1.25), String(n)); c.title = ITEMS[id].name; return c; })); }
-  /** the crafting stations in 3D; set by game.ts, which also draws them */ bench: BenchScreen | null = null;
+  bench: BenchScreen | null = null;
   craft(at: Station) {
     const b = this.bench; if (!b || b.on) return; b.open(at, { g: this.g, tabs: TABS, touch: () => this.touchInv(), whisper: t => this.whisper(t), shut: () => this.shut(), bag: () => this.bag(), socket: () => this.socket(), head: e => this.headButton(e),
       show: (body, close, key, refresh) => { const w = this.show('craft', STATION[at][0], 'benchwin', ['KeyC', 'KeyF'], ...body); this.layer!.classList.add('benchlayer'); w.close = close; w.key = key; w.refresh = refresh; return w.el; } });
@@ -381,7 +355,6 @@ export class UI implements UIApi {
     };
     w.refresh = draw; draw(); (a.querySelector('button') as HTMLElement)?.focus({ preventScroll: true });
   }
-  /* ---------- pause, settings ---------- */
   pauseMenu() {
     const g = this.g, w = this.show('pause', 'Paused', 'menu', []), col = h('div', 'col'); w.el.append(col);
     const main = () => {
@@ -401,7 +374,6 @@ export class UI implements UIApi {
     return [h('section', 'cheat', h('h3', '', 'Fighting'), check('Aim at the nearest foe', o.auto, v => { o.auto = v; save(); }, 'sword')), h('section', 'cheat', h('h3', '', 'Sound'), vol('Music', 'music', 'music'), vol('Effects', 'speaker', 'effects')),
       h('section', 'cheat', h('h3', '', 'Picture'), line('g_search', 'Zoom', range('Zoom', 0, ZOOM_MAX, 0.04, clamp(+o.zoom, 0, ZOOM_MAX), v => (v < 0.2 ? 'Own eyes' : v.toFixed(2)), v => { o.zoom = v < 0.2 ? 0 : v; save(); })), line('turn', 'Camera speed', range('Camera speed', 0.4, 2, 0.1, o.turn, v => v.toFixed(1), v => { o.turn = v; save(); })), check('Flip camera drag', o.flip, v => { o.flip = v; save(); }, 'g_mirror'), line('map', 'View distance', range('View distance', 2, 6, 1, clamp(Math.round(+o.range) || 4, 2, 6), v => ['Near', 'Far', 'Very far', 'Horizon', 'Farthest'][v - 2], v => { o.range = v; save(); })), line('g_search', 'Full detail', range('Full detail', 2, 8, 1, clamp(Math.round(+o.near) || 3, 2, 8), v => `${v * 16} m`, v => { o.near = v; save(); })), check('Less far when it stutters', o.steady, v => { o.steady = v; save(); }, 'map'), line('g_paint', 'Pixels', seg('Pixels', [['Fine', 360], ['Normal', 270], ['Chunky', 200]], o.rows, v => { o.rows = v; save(); })), check('Glow', o.glow, v => { o.glow = v; save(); }, 'sun'), check('Screen shake', o.shake, v => { o.shake = v; save(); }, 'hammer'))];
   }
-  /** Move a game to another device by hand. */
   private saves(w: Win, col: HTMLElement, back: () => void) {
     const b = this.back(w, 'Your save', back), t = h('textarea', 'savebox'), note = h('p', 'note', 'Copy this text to keep your game safe or move it to another device. Paste a saved text here to load it.'); t.spellcheck = false; t.value = this.saveText?.() ?? ''; t.addEventListener('keydown', e => e.stopPropagation()); t.ariaLabel = 'Save text';
     col.replaceChildren(note, t, h('div', 'row', button('btn gold', 'Copy', () => { t.select(); const ok = () => { note.textContent = 'Copied.'; }; if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(ok, () => { document.execCommand('copy'); ok(); }); else { document.execCommand('copy'); ok(); } }), button('btn', 'Load this text', () => { if (!this.loadText?.(t.value.trim())) { note.textContent = 'That text is not a Solace save.'; this.g.sfx('deny'); } }))); b.focus({ preventScroll: true });
@@ -413,7 +385,6 @@ export class UI implements UIApi {
     col.replaceChildren(h('div', 'keys scroll', ...rows)); b.focus({ preventScroll: true });
   }
 
-  /* ---------- map ---------- */
   map() {
     this.g.save.flags['did:map'] = 1;
     const view = h('div', 'view'), lits = h('div', 'lits scroll'), legend = h('div', 'legend', ...LEGEND.map(([ic, t]) => h('span', '', icon(ic, 1), t))), w = this.show('map', 'Map', 'mapwin', ['KeyM'], h('div', 'mapbody', view, h('aside', '', h('h3', '', 'Maps and beacons'), lits, h('h3', 'lg', 'Marks'), legend))); let tag: HTMLElement | null = null;
@@ -429,7 +400,6 @@ export class UI implements UIApi {
     w.close = () => this.wmap.closeBig();
   }
 
-  /* ================= dialogue, cards, title, fade ================= */
   talk(lines: Line[]): Promise<number> {
     if (!lines.length) return Promise.resolve(0); this.shut(true); this.talking?.stop();
     return new Promise(done => {
@@ -450,14 +420,13 @@ export class UI implements UIApi {
       this.talking = { key: c => { if (['Enter', 'Space', 'KeyF', 'KeyJ', 'Escape'].includes(c)) step(); }, stop: () => finish(-1) }; this.prompt(null); this.sync(); next();
     });
   }
-  /** the film before a new story */
   async prologue(lumi: THREE.Vector3, yaw: number) { let go = () => {}; this.showing = { next: () => go() }; this.sync(); try { await prologue(this.g.sound, this.root, lumi, yaw, button('btn', 'Skip', () => {}), f => { go = f; }); } finally { this.showing = null; this.sync(); } }
   async cards(lines: string[]) {
     const dots = h('div', 'dots', ...lines.map(() => h('i'))), el = h('div', 'cards', dots), skip = button('btn', 'Skip', () => { stop = true; go(); }); let go = () => {}, stop = false; el.append(skip); el.onclick = e => { if (e.target !== skip) go(); }; this.root.append(el); this.showing = { next: () => go() }; this.sync();
     for (const [at, t] of lines.entries()) { if (stop) break; [...dots.children].forEach((d, i) => d.classList.toggle('on', i <= at)); el.querySelector('p')?.remove(); el.prepend(h('p', '', t)); const born = performance.now(); await new Promise<void>(r => { const id = setTimeout(r, 2200 + t.length * 58); go = () => { if (stop || performance.now() - born > 250) { clearTimeout(id); r(); } }; }); }
     this.showing = null; el.classList.add('bye'); this.sync(); await wait(0.5); el.remove();
   }
-  /** set by game.ts: asks a server to let this player in */ onKnock: typeof import('./party').knock | null = null;
+  onKnock: typeof import('./party').knock | null = null;
   title(worlds: WorldInfo[]): Promise<TitleChoice> {
     this.titleEl?.remove(); return new Promise(done => {
       const el = openTitle(worlds, { editLook: this.editLook ? () => this.editLook!() : null, face: this.lookFace, exit: this.onExit, file: !('SOLACE_APP' in window), knock: this.onKnock, sfx: n => this.g.sfx(n, 0.5), settings: back => h('div', 'win tset', h('header', '', h('h2', '', 'Settings'), button('btn sq', 'Back', back, 'close')), h('div', 'sets scroll', ...this.setRows(), h('section', 'cheat', h('h3', '', 'Touch'), button('btn', 'Move the buttons', async () => { this.titleEl?.classList.add('away'); await this.moveButtons(); this.titleEl?.classList.remove('away'); }, 'g_pads')))) },
@@ -465,10 +434,9 @@ export class UI implements UIApi {
       this.titleEl = el; this.root.insertBefore(el, this.fadeEl); this.sync(); (el.querySelector('.btn.gold') as HTMLElement | null)?.focus({ preventScroll: true });
     });
   }
-  /** set by game.ts: waits until the world can be shown */ ready: (() => Promise<void>) | null = null;
+  ready: (() => Promise<void>) | null = null;
   async fade(to: 0 | 1, secs: number, color?: string) { if (to === 0 && +this.fadeEl.style.opacity > 0.5) await this.ready?.(); const f = this.fadeEl; if (color) f.style.background = color; else if (to === 1) f.style.background = '#05040b'; f.style.transition = `opacity ${secs}s`; void f.offsetWidth; f.style.opacity = String(to); await wait(secs); }
 
-  /* ================= keyboard ================= */
   private onKey(e: KeyboardEvent) {
     if (!this.open || e.ctrlKey || e.metaKey || e.altKey || /^F\d/.test(e.code)) return; const c = e.code, t = e.target, typing = t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && t.type !== 'range');
     if (typing && !['Escape', 'Tab', 'Enter', 'NumpadEnter', 'ArrowUp', 'ArrowDown'].includes(c)) { e.stopImmediatePropagation(); return; } this.g.sound?.resume?.(); e.stopImmediatePropagation(); const ok = c === 'Enter' || c === 'Space' || c === 'NumpadEnter', act = document.activeElement as HTMLElement | null;
@@ -490,7 +458,6 @@ export class UI implements UIApi {
     if (inside instanceof HTMLInputElement && inside.type === 'range' && dir[0]) { inside.value = String(+inside.value + dir[0] * +inside.step); inside.dispatchEvent(new Event('input')); inside.dispatchEvent(new Event('change')); return; }
     this.go(box, inside, dir[0], dir[1]);
   }
-  /** Move focus to the nearest control in a direction. */
   private go(box: HTMLElement, from: HTMLElement | null, dx: number, dy: number) {
     const all = [...box.querySelectorAll<HTMLElement>(FOCUS)].filter(e => e.offsetParent); if (!from) { all[0]?.focus(); return; }
     const a = from.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2; let best: HTMLElement | null = null, bd = 1e9;

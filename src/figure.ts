@@ -1,5 +1,3 @@
-// The body language of everyone on two legs: small square blocks, and every hairdo, hat, coat and boot made of them.
-// Used by Hero (actors.ts), the villagers (npcs.ts) and the character editor (looks.ts).
 import * as THREE from 'three';
 import { Builder } from './mesh';
 import { SETS, nothingOn, pieceOf } from './armor';
@@ -9,62 +7,47 @@ import type { Look, Worn } from './api';
 const cols = new Map<string, THREE.Color>();
 const col = (h: string) => { let q = cols.get(h); if (!q) { if (cols.size > 900) cols.clear(); cols.set(h, q = new THREE.Color(h)); } return q; };
 export const mix = (a: string, b: string, t: number) => '#' + col(a).clone().lerp(col(b), t).getHexString();
-/** One shade down (towards ink) and one up (towards candle light). */
 export const dk = (a: string, t = 0.3) => mix(a, '#1d1428', t), lt = (a: string, t = 0.25) => mix(tone(a, t * 0.3), '#fff3d8', t * 0.3);
 
-/** Same colour, more or less light: stays as vivid as it was. */
 const tone = (a: string, l: number) => '#' + col(a).clone().offsetHSL(0, 0, l).getHexString();
 
-/* ---------- blocks ---------- */
-/** Collects plain square boxes into one geometry: no bevels, no balls. x and z are the middle, y is the bottom. A colour that starts with '*' glows (needs a BodyMat). */
 export class Clay {
   private b = new Builder(); private n = 0; ox = 0; oy = 0; oz = 0; private put: { v: number[]; k: string }[] = [];
-  /** careful = with armour on: compare every box with all before it, so that pieces of any two sets never share a visible plane */ constructor(private careful = false) {}
+  constructor(private careful = false) {}
   get empty() { return !this.b.pos.length; }
-  /** One box, tilted around (0, py, pz) when it really has to be. Each is a hair larger than the one before, so faces that share a plane never flicker. */
   private box(x: number, y: number, z: number, w: number, h: number, d: number, k: string, rx = 0, rz = 0, py = y + h / 2) {
     if (this.careful && !rx && !rz) { this.apart(x + this.ox, y + this.oy, z + this.oz, w, h, d, k); return; }
     const glow = k[0] === '*' ? 1 : 0, q = col(glow ? k.slice(1) : k), g = (this.n++ % 24) * 0.0006, b = this.b, i0 = b.pos.length, m = b.nor.length; b.box(-w / 2 - g, y - py - g, -d / 2 - g, w + g * 2, h + g * 2, d + g * 2, q, 63, () => glow);
     const cx = Math.cos(rx), sx = Math.sin(rx), cz = Math.cos(rz), sz = Math.sin(rz), turn = (a: number[], i: number, X: number, Y: number, Z: number) => { const y1 = a[i + 1] * cx - a[i + 2] * sx, z1 = a[i + 1] * sx + a[i + 2] * cx, x1 = a[i] * cz - y1 * sz, y2 = a[i] * sz + y1 * cz; a[i] = x1 + X; a[i + 1] = y2 + Y; a[i + 2] = z1 + Z; };
     for (let i = i0; i < b.pos.length; i += 3) turn(b.pos, i, x + this.ox, py + this.oy, z + this.oz); for (let i = m; i < b.nor.length; i += 3) turn(b.nor, i, 0, 0, 0);
   }
-  /** The same, but each side that would lie in the plane of an older box of another colour moves out by a hair. */
   private apart(x: number, y: number, z: number, w: number, h: number, d: number, k: string) {
     const g = (this.n++ % 24) * 0.0006, v = [x - w / 2 - g, y - g, z - d / 2 - g, x + w / 2 + g, y + h + g, z + d / 2 + g], glow = k[0] === '*' ? 1 : 0;
     for (let f = 0; f < 6; f++) { const a = f % 3, p = (a + 1) % 3, q = (a + 2) % 3, out = f < 3 ? -0.0007 : 0.0007; for (let t = 0, hit = true; hit && t < 12; t++) { hit = false; for (const o of this.put) if (Math.abs(o.v[f] - v[f]) < 0.0006 && o.k !== k && o.v[p] < v[p + 3] && o.v[p + 3] > v[p] && o.v[q] < v[q + 3] && o.v[q + 3] > v[q]) { v[f] += out; hit = true; break; } } }
     this.put.push({ v, k }); this.b.box(v[0], v[1], v[2], v[3] - v[0], v[4] - v[1], v[5] - v[2], col(glow ? k.slice(1) : k), 63, () => glow);
   }
-  /** Box. top and bot = width of the ends: a strong taper becomes steps. Small tilts are straightened, so everything sits square. */
   p(x: number, y: number, z: number, w: number, h: number, d: number, k: string, _bevel = 0, top = 1, bot = 1, rx = 0, rz = 0): this {
     const flat = Math.max(Math.abs(rx), Math.abs(rz)) < 0.65; if (flat) rx = rz = 0; const lo = Math.min(top, bot), hi = Math.max(top, bot), mid = y + h / 2;
     if (lo / hi > 0.62) { const f = (top + bot) / 2; this.box(x, y, z, w * f, h, d * f, k, rx, rz); return this; }
     const n = lo / hi < 0.35 && h > 0.18 ? 3 : 2; for (let i = 0; i < n; i++) { const f = bot + (top - bot) * ((i + 0.5) / n); this.box(x, y + (h / n) * i, z, w * f, h / n, d * f, k, rx, rz, mid); } return this;
   }
-  /** The same shape on both sides. */
   two(x: number, y: number, z: number, w: number, h: number, d: number, k: string, bevel = 0, top = 1, bot = 1, rx = 0, rz = 0): this { return this.p(x, y, z, w, h, d, k, bevel, top, bot, rx, rz).p(-x, y, z, w, h, d, k, bevel, top, bot, rx, -rz); }
-  /** Square slab, stepped cone or skirt: r = half width, R = half depth, top = size of the upper end. */
   c(x: number, y: number, z: number, r: number, h: number, R: number, k: string, top = 1, _n = 4, rx = 0, rz = 0): this {
     if (Math.max(Math.abs(rx), Math.abs(rz)) < 0.45) rx = rz = 0; const n = h < 0.13 || top > 0.88 ? 1 : top < 0.6 && h > 0.2 ? 3 : 2, w = r * 1.86, d = R * 1.86;
     for (let i = 0; i < n; i++) { const f = 1 + (top - 1) * (n === 1 ? 0.5 : i / (n - 1)); this.box(x, y + (h / n) * i, z, w * f, h / n, d * f, k, rx, rz, y + h / 2); } return this;
   }
-  /** Block with a smaller block on top. */
   o(x: number, y: number, z: number, w: number, h: number, d: number, k: string, _full = 0, _rx = 0, _rz = 0): this { if (h < 0.22) this.box(x, y, z, w * 0.92, h, d * 0.92, k); else { this.box(x, y, z, w * 0.95, h * 0.84, d * 0.95, k); this.box(x, y + h * 0.84, z, w * 0.74, h * 0.16, d * 0.74, k); } return this; }
-  /** Something worn over the whole head: closed above the forehead, open in front of the face. */
   shell(y: number, z: number, w: number, h: number, d: number, k: string, line = 0.44): this { const b = z - d / 2, back = 0.02; this.box(0, y, (b + back) / 2, w, line - y, back - b, k); this.box(0, line, z, w, y + h - 0.07 - line, d, k); this.box(0, y + h - 0.07, z, w * 0.8, 0.07, d * 0.8, k); return this; }
-  /** Old style boxes: minimum corner first. */
   boxes(list: [number, number, number, number, number, number, string][], bevel = 0.2): this { for (const [x, y, z, w, h, d, k] of list) this.p(x + w / 2, y, z + d / 2, w, h, d, k, bevel); return this; }
   geometry(): THREE.BufferGeometry { return this.b.geometry(); }
 }
 
-/* ---------- heads ---------- */
 export const INK = '#2a1f30';
-/** Head without hair. The face is flat at z = 0.28, eyes sit at x = 0.14, the crown at y = 0.56. */
 export function skull(k: Clay, skin: string, ears = true) {
   k.p(0, 0, 0, 0.62, 0.56, 0.55, skin);
   if (ears) k.two(0.325, 0.15, -0.03, 0.11, 0.16, 0.13, skin, 0.35).two(0.365, 0.185, -0.01, 0.05, 0.08, 0.07, mix(skin, '#d8573f', 0.3), 0.3);
   k.p(0, 0.155, 0.285, 0.075, 0.055, 0.05, mix(skin, '#8a4a38', 0.22), 0.35);
 }
-/** Eyes, brows and a small smile. */
 export function eyes(k: Clay, kind: string, iris: string, brow: string, skin: string) {
   const I = 0.135, W = mix('#d9d4cc', skin, 0.25), lid = dk(skin, 0.42); let B = 0.325, tilt = -0.04, thick = 0.042;
   const eye = (w: number, h: number, y = 0.19, white = true) => { k.two(I, y, 0.272, w, h, 0.05, white ? W : INK, 0.15).two(I - 0.006, y, 0.284, Math.min(w * 0.58, 0.075), h, 0.045, dk(iris, 0.18), 0.1).two(I - 0.006, y, 0.29, 0.034, h * 0.72, 0.042, INK, 0.1).two(I, y + h, 0.28, w + 0.018, 0.03, 0.055, lid, 0.15); };
@@ -74,12 +57,11 @@ export function eyes(k: Clay, kind: string, iris: string, brow: string, skin: st
     case 'sharp': eye(0.135, 0.062, 0.19); k.two(I + 0.055, 0.25, 0.28, 0.07, 0.03, 0.05, INK, 0.15, 1, 1, 0, 0.35); tilt = 0.24; B = 0.3; thick = 0.048; break;
     case 'lash': eye(0.125, 0.085, 0.18); k.two(I + 0.07, 0.262, 0.272, 0.06, 0.028, 0.05, INK, 0.15, 1, 1, 0, 0.45); tilt = -0.14; B = 0.34; thick = 0.032; break;
     case 'starry': eye(0.13, 0.095, 0.175); k.two(I + 0.018, 0.235, 0.3, 0.026, 0.026, 0.04, '#e8e4da', 0.1); B = 0.34; break;
-    case 'smile': k.two(I, 0.2, 0.275, 0.12, 0.034, 0.05, INK, 0.2, 1, 1, 0, 0.08); B = 0.3; tilt = -0.12; break; // old people
+    case 'smile': k.two(I, 0.2, 0.275, 0.12, 0.034, 0.05, INK, 0.2, 1, 1, 0, 0.08); B = 0.3; tilt = -0.12; break;
     default: eye(0.125, 0.078, 0.183);
   }
   if (brow) k.two(I + 0.005, B, 0.278, 0.145, thick, 0.05, brow, 0.15, 1, 1, 0, tilt); k.p(0, 0.072, 0.274, 0.125, 0.024, 0.03, mix(skin, '#5a2f30', 0.6), 0.2);
 }
-/** Closed eyelids, shown for a blink. */
 export function lids(k: Clay, skin: string) { k.two(0.135, 0.17, 0.292, 0.15, 0.11, 0.05, skin, 0.15).two(0.135, 0.18, 0.3, 0.14, 0.026, 0.05, dk(skin, 0.45), 0.15); }
 
 export function faceDetail(k: Clay, kind: string, skin: string, hair: string, trim: string) {
@@ -95,15 +77,11 @@ export function faceDetail(k: Clay, kind: string, skin: string, hair: string, tr
   }
 }
 
-/* ---------- hair ---------- */
-/** cap = volume above the hat line, side = temples and neck, fringe = over the forehead, tail = whatever hangs down, keep = never hidden. */
 export type HairLayer = 'cap' | 'side' | 'fringe' | 'tail' | 'keep';
-/** r = half width at the forehead, top = height of the crown: open hats are sized by these. */
 export const HAIR_FIT: Record<string, { r: number; top: number }> = { afro: { r: 0.5, top: 0.9 }, curly: { r: 0.41, top: 0.7 }, bald: { r: 0.31, top: 0.56 }, mohawk: { r: 0.32, top: 0.58 }, undercut: { r: 0.36, top: 0.68 }, hijab: { r: 0.355, top: 0.63 }, long: { r: 0.37, top: 0.64 } };
 export function hair(k: Clay, style: string, h: string, tie: string, on: (l: HairLayer) => boolean) {
   const H = dk(h, 0.16), L = tone(h, 0.075), cap = on('cap'), side = on('side'), fr = on('fringe'), tail = on('tail');
   const dome = (w = 0.7, t = 0.27, d = 0.67) => { if (cap) k.shell(0.2, -0.03, w, t + 0.2, d, h).o(-0.1, 0.4 + t - 0.09, -0.02, w * 0.42, 0.09, d * 0.2, L, 0.55, 0.1, 0.12); };
-  // clumps of hair that fall from the crown, drawn in three shades
   const locks = (n: number, r: number, y: number, len: number, turn = 0.3, gap = 0) => { if (cap) for (let i = 0; i < n; i++) { const a = turn + (i / n) * Math.PI * 2, s = Math.sin(a), c = Math.cos(a); if (c > 1 - gap) continue; k.p(s * r, y - (i % 2) * 0.03, c * r * 0.94 - 0.03, 0.25, len, 0.17, i % 3 === 1 ? H : i % 3 ? L : h, 0.36, 0.7, 0.4, -c * 0.62, s * 0.62); } };
   const nape = (y = 0.02) => { if (side) k.p(0, y, -0.2, 0.66, 0.46 - y, 0.3, H, 0.35, 1, 0.86).two(0.315, 0.2, 0.05, 0.08, 0.24, 0.17, h, 0.35, 1, 0.6); };
   switch (style) {
@@ -137,14 +115,12 @@ export function hair(k: Clay, style: string, h: string, tie: string, on: (l: Hai
     case 'twin':
       dome(0.69, 0.25, 0.66); nape(0.1); if (cap) k.p(0, 0.6, -0.04, 0.035, 0.03, 0.5, dk(h, 0.5), 0.2); if (fr) k.p(-0.2, 0.34, 0.255, 0.22, 0.18, 0.13, h, 0.35, 1, 0.5, 0, -0.2).p(0, 0.37, 0.28, 0.2, 0.14, 0.12, L, 0.35, 1, 0.5).p(0.2, 0.34, 0.255, 0.22, 0.18, 0.13, h, 0.35, 1, 0.5, 0, 0.2);
       if (tail) k.two(0.38, 0.34, -0.1, 0.1, 0.16, 0.16, tie, 0.35).two(0.49, 0.24, -0.11, 0.24, 0.28, 0.25, h, 0.42).two(0.55, -0.02, -0.11, 0.22, 0.34, 0.22, L, 0.42, 1, 0.9).two(0.57, -0.24, -0.1, 0.18, 0.3, 0.18, h, 0.4, 1, 0.3); return;
-    case 'hijab': // cloth, not hair: it never hides and never shows a strand
+    case 'hijab':
       k.shell(0.18, -0.03, 0.708, 0.47, 0.672, h).p(0, -0.05, -0.18, 0.7, 0.5, 0.36, h, 0.36, 1, 0.95).two(0.32, -0.06, 0.05, 0.13, 0.5, 0.38, h, 0.36).p(0, -0.205, 0.055, 0.56, 0.16, 0.28, h, 0.4, 1, 1.06).p(0, 0.44, 0.265, 0.54, 0.07, 0.09, L, 0.35)
         .p(0.05, -0.31, 0.07, 0.52, 0.16, 0.38, H, 0.4, 0.9, 1.05, 0, 0.12).p(0, -0.2, -0.2, 0.6, 0.24, 0.24, H, 0.4, 1, 1.02).p(-0.24, -0.02, 0.27, 0.07, 0.07, 0.05, tie, 0.35).o(-0.12, 0.575, -0.04, 0.3, 0.08, 0.2, L, 0.55, 0.05, 0.12); return;
   }
 }
 
-/* ---------- hats ---------- */
-/** Which hair still shows under a hat. */
 export const HAT_HAIR: Record<string, HairLayer[]> = { none: ['cap', 'side', 'fringe', 'tail'], flowers: ['cap', 'side', 'fringe', 'tail'], crown: ['cap', 'side', 'fringe', 'tail'], straw: ['side', 'tail'], wizard: ['side', 'tail'], explorer: ['side', 'tail'], beret: ['side', 'tail'], hood: [], cat: [], helm: ['tail'], bandana: ['side', 'tail'] };
 export function hat(k: Clay, kind: string, q: string, band: string, style = 'short', hairC = '') {
   const Q = dk(q, 0.24), L = lt(q, 0.25), F = HAIR_FIT[style] ?? { r: 0.36, top: 0.62 };
@@ -163,21 +139,18 @@ export function hat(k: Clay, kind: string, q: string, band: string, style = 'sho
   }
 }
 
-/* ---------- clothes. The torso stands on the hips (y = 0) and ends at the neck (0.42) ---------- */
 type Sleeve = { k: 'long' | 'wide' | 'puff' | 'rolled' | 'bracer'; c: string; trim: string };
 const CREAM = '#f2e4c8';
 export function sleeveOf(l: Look): Sleeve {
   const c = l.topColor, t = l.trimColor;
   switch (l.top) { case 'robe': return { k: 'wide', c, trim: t }; case 'dress': return { k: 'puff', c, trim: t }; case 'vest': return { k: 'rolled', c: t, trim: dk(t, 0.15) }; case 'jerkin': return { k: 'bracer', c: dk(c, 0.35), trim: t }; case 'overalls': return { k: 'rolled', c: t, trim: lt(t, 0.3) }; case 'sweater': return { k: 'long', c, trim: dk(c, 0.2) }; default: return { k: 'long', c, trim: t }; }
 }
-/** What armour covers, so that clothes underneath stay away. */
 export interface Covered { chest?: boolean; legs?: boolean; feet?: boolean }
-/** Clothes from neck to hips. With a chestplate only the neck and the hips are left, with leggings nothing hangs below the belt. */
 export function torso(k: Clay, l: Look, on: Covered = {}) {
   const c = l.topColor, D = dk(c, 0.22), L = lt(c, 0.18), t = l.trimColor, T = dk(t, 0.2), body = (q = c, w = 0.47, d = 0.33) => k.p(0, -0.03, 0, w, 0.45, d, q, 0.34, 0.78);
   k.p(0, 0.34, 0, 0.2, 0.13, 0.19, dk(l.skin, 0.12), 0.3);
   if (on.legs) { if (on.chest) return; } else if (l.legs === 'skirt') { const s = l.legsColor; k.c(0, -0.25, 0, 0.33, 0.28, 0.27, s, 0.68, 10).c(0, -0.26, 0, 0.342, 0.05, 0.282, dk(s, 0.3), 0.99, 10); for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.283; k.p(Math.sin(a) * 0.285, -0.22, Math.cos(a) * 0.23, 0.06, 0.18, 0.06, lt(s, 0.2), 0.3); } }
-  else k.p(0, -0.1, 0, 0.37, 0.13, 0.27, l.top === 'overalls' ? c : l.legsColor, 0.3); // hips
+  else k.p(0, -0.1, 0, 0.37, 0.13, 0.27, l.top === 'overalls' ? c : l.legsColor, 0.3);
   if (on.chest) return; const low = !on.legs;
   switch (l.top) {
     case 'hoodie':
@@ -201,11 +174,10 @@ export function torso(k: Clay, l: Look, on: Covered = {}) {
       body(c, 0.47, 0.33); k.p(0, -0.08, 0, 0.47, 0.08, 0.34, t, 0.3); k.p(0, 0.18, -0.165, 0.44, 0.23, 0.07, t, 0.25).p(0, 0.205, -0.195, 0.36, 0.035, 0.03, CREAM, 0.2).two(0.16, 0.31, 0.0, 0.14, 0.09, 0.32, t, 0.3).two(0.09, 0.2, 0.15, 0.13, 0.22, 0.06, t, 0.25, 1.1, 0.4, -0.1, -0.32).p(0, 0.17, 0.18, 0.09, 0.08, 0.06, '#e2574a', 0.35).two(0.05, 0.05, 0.185, 0.08, 0.15, 0.045, '#e2574a', 0.3, 0.6, 1.1, 0, 0.25); break;
     case 'overalls':
       body(t, 0.47, 0.33); if (low) k.p(0, -0.12, 0, 0.5, 0.26, 0.37, c, 0.35, 0.94); else k.p(0, 0.0, 0, 0.485, 0.14, 0.36, c); k.p(0, 0.08, 0.145, 0.3, 0.2, 0.07, c, 0.25, 0.9).two(0.12, 0.2, 0.135, 0.075, 0.2, 0.06, D, 0.25).two(0.12, 0.33, 0, 0.075, 0.08, 0.3, D, 0.25).two(0.12, 0.08, -0.15, 0.075, 0.3, 0.05, D, 0.25, 1, 1, 0, 0.2).two(0.12, 0.22, 0.175, 0.055, 0.055, 0.03, '#b89a5c', 0.3).p(0, 0.09, 0.185, 0.16, 0.1, 0.03, D, 0.25); k.p(0, 0.33, 0, 0.29, 0.09, 0.26, lt(t, 0.3), 0.35); break;
-    default: // tunic
+    default:
       body(c, 0.47, 0.33); if (low) k.c(0, -0.19, 0, 0.31, 0.24, 0.24, c, 0.74, 10).c(0, -0.2, 0, 0.32, 0.055, 0.25, t, 0.98, 10).c(0, 0.0, 0, 0.247, 0.075, 0.185, '#7a4a30', 0.97).p(0.03, -0.01, 0.18, 0.1, 0.1, 0.05, '#b89a5c', 0.25).p(0.13, -0.13, 0.2, 0.06, 0.15, 0.05, '#7a4a30', 0.3, 1, 0.8, -0.2); k.p(0, 0.18, 0.155, 0.055, 0.17, 0.05, t, 0.2).p(0, 0.31, 0, 0.34, 0.075, 0.28, t, 0.35).p(0, 0.13, 0.155, 0.12, 0.04, 0.05, t, 0.2); break;
   }
 }
-/** Arm and mitten; s = -1 for the right arm. v = null: armour brings its own sleeve. */
 export function arm(k: Clay, skin: string, v: Sleeve | null, s: number) {
   const c = v?.c ?? skin, D = dk(c, 0.16);
   if (v) switch (v.k) {
@@ -217,10 +189,9 @@ export function arm(k: Clay, skin: string, v: Sleeve | null, s: number) {
   }
   k.p(0, -0.45, 0.01, 0.165, 0.155, 0.17, skin, 0.4).p(-s * 0.06, -0.4, 0.085, 0.07, 0.085, 0.07, mix(skin, '#d8573f', 0.12), 0.35);
 }
-/** Leg and shoe; the hip is y = 0, the sole y = -0.49. */
 export function leg(k: Clay, l: Pick<Look, 'legs' | 'legsColor' | 'shoes' | 'shoesColor' | 'skin'>, cover: Covered | false = false, up = 0) {
   const on = cover || {};
-  k.oy = up; // up = how much shorter than the hero's
+  k.oy = up;
   const c = l.legsColor, D = dk(c, 0.2), s = l.shoesColor, S = dk(s, 0.4), L = lt(s, 0.28), skin = l.skin;
   if (!on.legs) switch (l.legs) {
     case 'shorts': k.p(0, -0.19, 0, 0.215, 0.24, 0.23, c, 0.32, 0.88, 1.03).p(0, -0.2, 0, 0.23, 0.05, 0.245, lt(c, 0.25), 0.3).p(0, -0.36, 0, 0.125, 0.22, 0.14, skin, 0.35); break;
@@ -231,7 +202,7 @@ export function leg(k: Clay, l: Pick<Look, 'legs' | 'legsColor' | 'shoes' | 'sho
     default: k.p(0, -0.34, 0, 0.185, 0.38, 0.205, c, 0.35, 1.02, 0.95).p(0, -0.3, 0, 0.2, 0.05, 0.215, D, 0.3);
   }
   if (on.feet) { if (!on.legs && (l.legs === 'shorts' || l.legs === 'skirt' || l.legs === 'baggy')) k.p(0, -0.42, 0, 0.15, 0.2, 0.165, l.legs === 'skirt' ? CREAM : l.legs === 'baggy' ? D : skin); k.oy = 0; return; }
-  k.oy = up - 0.05; // the shoes stand a little lower than the trousers were cut for
+  k.oy = up - 0.05;
   switch (l.shoes) {
     case 'tall': k.p(0, -0.44, 0.035, 0.205, 0.16, 0.32, s, 0.38, 0.92).p(0, -0.33, 0, 0.2, 0.2, 0.22, s, 0.35, 1.1, 1).p(0, -0.18, 0, 0.245, 0.07, 0.265, L, 0.35).p(0, -0.45, 0.035, 0.215, 0.05, 0.33, S, 0.3).p(0, -0.31, 0.115, 0.12, 0.05, 0.03, '#b89a5c', 0.3); break;
     case 'sandals': k.p(0, -0.44, 0.03, 0.2, 0.06, 0.31, S, 0.3).p(0, -0.4, 0.03, 0.17, 0.09, 0.27, skin, 0.4).p(0, -0.4, 0.09, 0.19, 0.1, 0.06, s, 0.3).p(0, -0.34, -0.02, 0.17, 0.05, 0.18, s, 0.3).p(0, -0.27, 0, 0.16, 0.04, 0.175, s, 0.3); break;
@@ -242,11 +213,9 @@ export function leg(k: Clay, l: Pick<Look, 'legs' | 'legsColor' | 'shoes' | 'sho
   }
 }
 
-/* ---------- on the back ---------- */
 const strap = (k: Clay, q: string, s = 1, out = 0) => { for (const z of [0.18 + out, -0.18 - out]) k.p(0, -0.03, z, 0.07, 0.52, 0.05, q, 0.25, 1, 1, 0, s * 0.72); };
-/** The part of a back item that sits still on the torso. */
 export function backItem(k: Clay, kind: string, q: string, suit = false) {
-  const D = dk(q, 0.25), L = lt(q, 0.28), z = suit ? -0.07 : 0, o = -z, S = suit ? 1.18 : 1; // over a chestplate everything sits further out
+  const D = dk(q, 0.25), L = lt(q, 0.28), z = suit ? -0.07 : 0, o = -z, S = suit ? 1.18 : 1;
   switch (kind) {
     case 'satchel': strap(k, D, 1, o); k.ox = o * 0.8; k.p(0.29, -0.17, -0.03, 0.15, 0.25, 0.32, q, 0.35).p(0.315, -0.04, -0.03, 0.13, 0.15, 0.34, D, 0.35).p(0.385, -0.08, -0.03, 0.03, 0.08, 0.08, '#b89a5c', 0.3).p(0.27, 0.06, -0.12, 0.09, 0.09, 0.06, '#fff3d8', 0.3); k.ox = 0; break;
     case 'scarf': k.oy = suit ? 0.05 : 0; k.c(0, 0.24, -0.015, 0.265 * S, 0.13, 0.215 * S, q, 0.84).c(0, 0.33, -0.03, 0.215 * S, 0.06, 0.165 * S, L, 0.9); k.oz = o; k.p(0.1, 0.16, 0.185, 0.13, 0.12, 0.09, D, 0.4).p(0.11, 0.0, 0.215, 0.13, 0.22, 0.05, q, 0.3, 0.8, 1.1, -0.06, 0.1).p(0.12, -0.02, 0.22, 0.14, 0.05, 0.05, L, 0.2); k.oy = k.oz = 0; break;
@@ -256,27 +225,22 @@ export function backItem(k: Clay, kind: string, q: string, suit = false) {
     case 'lantern': k.p(0, -0.02, -0.27 + z, 0.42, 0.36, 0.22, q, 0.36, 0.92).p(0, 0.2, -0.28 + z, 0.44, 0.15, 0.25, D, 0.38).p(0, 0.35, -0.26 + z, 0.52, 0.15, 0.16, CREAM, 0.45).two(0.17, 0.345, -0.26 + z, 0.05, 0.165, 0.175, D, 0.4).p(0, 0.02, -0.39 + z, 0.22, 0.16, 0.06, L, 0.3).two(0.13, 0.05, 0.165 + o, 0.07, 0.33, 0.05, D, 0.25).p(0.33, 0.0, -0.27 + z, 0.05, 0.46, 0.05, '#7a4a30', 0.2).p(0.4, 0.42, -0.27 + z, 0.2, 0.05, 0.05, '#7a4a30', 0.2).p(0.46, 0.18, -0.27 + z, 0.13, 0.17, 0.13, '*#ffcf6a', 0.3).p(0.46, 0.34, -0.27 + z, 0.17, 0.06, 0.17, '#4a3a3a', 0.3, 0.5).p(0.46, 0.14, -0.27 + z, 0.16, 0.05, 0.16, '#4a3a3a', 0.3); break;
   }
 }
-/** Loose ends that swing: hung from the neck, y = 0 at the shoulders. */
 export function scarfTail(k: Clay, q: string) { const D = dk(q, 0.2), L = lt(q, 0.35); k.p(0.02, -0.09, -0.12, 0.17, 0.09, 0.28, q, 0.35).p(0, -0.11, -0.35, 0.18, 0.08, 0.26, D, 0.35).p(0, -0.12, -0.53, 0.2, 0.08, 0.16, q, 0.3).p(0, -0.125, -0.63, 0.2, 0.08, 0.07, L, 0.3).p(-0.12, -0.12, -0.17, 0.12, 0.07, 0.3, D, 0.35).p(-0.13, -0.125, -0.34, 0.13, 0.07, 0.07, L, 0.3); }
 export function capeCloth(k: Clay, q: string, hem: string, len: number) {
   const D = dk(q, 0.2), w = len > 0.5 ? 1 : 0.9; k.p(0, -len, 0, 0.5 * w, len + 0.02, 0.09, q, 0.3, 0.82, 1.22);
   for (const x of [-0.2, 0, 0.2]) k.p(x * w, -len, -0.045, 0.09, len * 0.86, 0.06, x ? D : lt(q, 0.16), 0.3, 0.5, 1.2, 0, x * 0.35); k.p(0, -len - 0.025, -0.005, 0.62 * w, 0.065, 0.12, hem, 0.35);
 }
-/** One small wing, spreading to +x. */
 export function wing(k: Clay, q: string, s: number) { const D = dk(q, 0.18), L = lt(q, 0.4); k.p(s * 0.15, 0.03, 0, 0.3, 0.16, 0.07, q, 0.4, 1, 1, 0, s * 0.5).p(s * 0.31, 0.08, 0, 0.17, 0.26, 0.06, L, 0.4, 0.5, 1, 0, -s * 0.5).p(s * 0.24, -0.08, 0.005, 0.15, 0.24, 0.06, q, 0.4, 1, 0.5, 0, s * 0.55).p(s * 0.13, -0.12, 0.01, 0.13, 0.2, 0.06, D, 0.4, 1, 0.5, 0, s * 0.35).p(s * 0.38, 0.0, 0.0, 0.12, 0.22, 0.055, L, 0.4, 1, 0.4, 0, s * 0.8); }
 
-/* ---------- the hero, put together ---------- */
 export const DEFAULT_LOOK: Look = { skin: '#f0bf98', hair: 'messy', hairColor: '#4a3030', eyes: 'bright', eyeColor: '#6b4028', face: 'none', top: 'coat', topColor: '#3d4a52', trimColor: '#9a8a6c', legs: 'trousers', legsColor: '#4a423c', shoes: 'tall', shoesColor: '#4f382b', back: 'scarf', backColor: '#8a3f34', hat: 'none', hatColor: '#e2b45c' };
 export type Figure = Record<'torso' | 'head' | 'lids' | 'armL' | 'armR' | 'leg' | 'scarf' | 'cape' | 'wingL' | 'wingR', THREE.BufferGeometry | null>;
-/** With a helmet on, only hair that hangs down is left; caps let the sides out as well, hoods nothing at all. */
 export function headClay(l: Look, worn: Worn['head'] = null): Clay {
   const kit = kitOf(worn), k = new Clay(!!kit), hatK = kit ? (kit.hair === 'side' ? 'beret' : kit.hair === 'none' ? 'hood' : 'helm') : l.hat, show = HAT_HAIR[hatK] ?? ['side', 'fringe', 'tail'], cloth = l.hair === 'hijab', brow = cloth ? '' : l.hair === 'bald' ? dk(l.hairColor, 0.1) : dk(l.hairColor, 0.3);
   skull(k, l.skin, !cloth && (kit ? kit.hair === 'side' : hatK !== 'hood' && hatK !== 'cat')); eyes(k, l.eyes, l.eyeColor, brow, l.skin); faceDetail(k, l.face, l.skin, cloth ? '#4a3228' : l.hairColor, l.trimColor);
-  if (cloth && kit && !kit.hair) k.p(0, -0.05, -0.18, 0.69, 0.5, 0.36, l.hairColor).two(0.3, -0.06, 0.05, 0.11, 0.5, 0.36, l.hairColor).p(0, -0.205, 0.055, 0.56, 0.16, 0.28, l.hairColor).p(0.05, -0.31, 0.07, 0.5, 0.16, 0.36, dk(l.hairColor, 0.16)).p(-0.24, -0.02, 0.27, 0.07, 0.07, 0.05, l.trimColor); // the scarf, wound closer so that it fits below a helmet
+  if (cloth && kit && !kit.hair) k.p(0, -0.05, -0.18, 0.69, 0.5, 0.36, l.hairColor).two(0.3, -0.06, 0.05, 0.11, 0.5, 0.36, l.hairColor).p(0, -0.205, 0.055, 0.56, 0.16, 0.28, l.hairColor).p(0.05, -0.31, 0.07, 0.5, 0.16, 0.36, dk(l.hairColor, 0.16)).p(-0.24, -0.02, 0.27, 0.07, 0.07, 0.05, l.trimColor);
   else if (!(cloth && kit?.hair === 'none')) { k.oy = !kit ? 0 : l.hair === 'twin' ? -0.2 : l.hair === 'ponytail' ? -0.26 : 0; hair(k, l.hair, l.hairColor, l.trimColor, q => show.includes(q)); k.oy = 0; }
   if (kit) { if (kit.hair === 'side' && !cloth && l.hair !== 'bald' && l.hair !== 'mohawk') k.p(-0.15, 0.36, 0.25, 0.24, 0.11, 0.12, l.hairColor).p(0.13, 0.37, 0.255, 0.28, 0.1, 0.12, l.hairColor); kit.head(k); } else hat(k, l.hat, l.hatColor, l.trimColor, l.hair, l.hairColor); k.oy = 0; return k;
 }
-/** Every slot stands on its own: armour where a piece is worn, the player's clothes everywhere else. bare = the helmet is worn but not shown. */
 export function buildFigure(l: Look, worn: Worn = nothingOn(), bare = false): Figure {
   const make = (f: (k: Clay) => void, careful = false) => { const k = new Clay(careful); f(k); return k.empty ? null : k.geometry(); }, chest = kitOf(worn.chest), legs = kitOf(worn.legs), feet = kitOf(worn.feet), on: Covered = { chest: !!chest, legs: !!legs, feet: !!feet }, v = chest ? null : sleeveOf(l);
   const set = pieceOf(worn.chest)?.set, cape = set && SETS[set].cape, back = cape ? 'none' : l.back, side = (s: number) => make(k => { arm(k, chest?.glove ?? l.skin, v, s); chest?.arm(k, s); }, !!chest);

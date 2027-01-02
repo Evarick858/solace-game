@@ -1,16 +1,14 @@
-// The painted world for the minimap and the full map. Terrain is drawn once per chunk into region bitmaps, one pixel per block.
 import type { CaveSight } from './cavesight';
 import { CS, SEA, inAbyss, inEve } from './world';
 import { iconBitmap } from './icons';
 import type { Game, Structure } from './api';
 
-const RC = 8, RB = RC * CS; // chunks and blocks per region bitmap
+const RC = 8, RB = RC * CS;
 interface Region { x: CanvasRenderingContext2D; done: Uint8Array }
 const hex = (s: string) => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
 const LAND = { meadow: hex('#7db274'), forest: hex('#46906f'), desert: hex('#ecd08e'), snow: hex('#e6eef8'), blossom: hex('#eab6cc'), jungle: hex('#2fa052'), marsh: hex('#806a5a'), savanna: hex('#dda94e'), glowwood: hex('#5a4fa8'), crystal: hex('#b39cec'), ash: hex('#70626e'), grave: hex('#5f6f66') }, SAND = hex('#e3c88a'), WATER = hex('#3f8fb0'), DEEP = hex('#2a5f8c'), ROCK = hex('#8696b8');
 type Pt = { x: number; z: number };
 
-/* The twelve places of 4.0, drawn from small rectangles: colour, then x y width height in base 16. */
 const MARKS: Record<string, string> = {
   abyss: '2a1f66 22 cc, 120a28 33 aa, 5a3fd0 13 1a, 5a3fd0 e3 1a, 5a3fd0 31 a1, 5a3fd0 3e a1, ffe9a8 56 23, ffe9a8 96 23, 0a0514 66 13, 0a0514 96 13, a48cff 7a 22, a48cff 6c 41',
   kingdom: 'e9edf6 28 c6, e9edf6 15 39, e9edf6 c5 39, e9edf6 64 4a, 2f5cb0 13 32, 2f5cb0 c3 32, 2f5cb0 62 42, 2f5cb0 71 21, 5a3f3a 7b 23, ffcf4a 75 22, ffcf4a 28 c1, b9c4d8 1e e1',
@@ -27,7 +25,6 @@ const MARKS: Record<string, string> = {
   wreck: '3f8fb0 1d e2, 9fe0ee 3d 31, b67a56 28 45, 844b45 27 51, 844b45 2b 41, b67a56 98 44, b67a56 b7 33, 844b45 d5 22, 5a3f3a 41 17, f6ead4 52 42, e0705a 54 31, f6ead4 55 21',
   giantbones: 'f3eef2 13 65, dfd9e6 28 42, 2a2038 24 12, 2a2038 54 12, 2a2038 47 11, f3eef2 74 81, f3eef2 85 16, f3eef2 a5 17, f3eef2 c5 16, f3eef2 e5 14, dfd9e6 7c 11, dfd9e6 9d 11, dfd9e6 bc 11, eda24a 11 12, eda24a 61 12',
 };
-/** Puts them on the shared bitmaps, so the legend, the catalog and both maps show the same picture. */
 function paintMarks() {
   for (const [id, art] of Object.entries(MARKS)) {
     const x = iconBitmap(id).getContext('2d')!; x.clearRect(0, 0, 16, 16); const L = art.split(', ').map(q => { const [c, a, b] = q.split(' '); return [c, ...[...a, ...b].map(v => parseInt(v, 16))] as [string, number, number, number, number]; });
@@ -41,17 +38,13 @@ export class WorldMap {
   private big: { cv: HTMLCanvasElement; x: number; z: number; k: number; dirty: boolean; pick: (s: Structure | null, x: number, y: number) => void; yaw: number; dark: Map<string, number>; marks: [Structure, number, number][] } | null = null;
   constructor(private g: Game) { paintMarks(); }
 
-  /* ---------- what has been seen: 5x5 chunks packed into one number in save.flags ---------- */
   private bit(cx: number, cz: number): [string, number] { const a = Math.floor(cx / 5), b = Math.floor(cz / 5); return [`map:${a},${b}`, 1 << ((cz - b * 5) * 5 + cx - a * 5)]; }
   private seen(cx: number, cz: number) { const [k, b] = this.bit(cx, cz); return ((this.g.save.flags[k] ?? 0) & b) !== 0; }
-  /** From every lit beacon, not only the nearest few that the shader knows. */
   private dark(x: number, z: number) { if (this.g.ended || this.g.dreaming) return 0; let l = 1 - this.g.dark(x, z); for (const id of this.g.save.lit) { const s = this.found.get(id); if (s) { const t = Math.min(1, Math.max(0, (132 - Math.hypot(x - s.x, z - s.z)) / 9)); l = Math.max(l, t * t * (3 - 2 * t)); } } return 1 - l; }
   isLit(s: Structure) { return s.kind === 'beacon' && this.g.save.lit.includes(s.id); }
   known() { return [...this.found.values()]; }
-  /** The name of the place the hero stands in, if any. */
   near(list: Structure[]): string | null { const p = this.g.hero.pos; for (const s of list) if (s.kind !== 'beacon' && Math.hypot(s.x - p.x, s.z - p.z) < s.r + 3) return s.name; return null; }
 
-  /** Call every frame: marks the land around the hero and notices places. */
   follow(dt: number) {
     if (this.g.dreaming || inAbyss(this.g.hero.pos.x, this.g.hero.pos.z) || inEve(this.g.hero.pos.x, this.g.hero.pos.z)) return;
     const p = this.g.hero.pos, cx = Math.floor(p.x / CS), cz = Math.floor(p.z / CS), k = cx + ',' + cz, f = this.g.save.flags;
@@ -60,7 +53,6 @@ export class WorldMap {
   }
   private gather(list: Structure[]) { const s = this.g.save; for (const q of list) if (!this.found.has(q.id) && (s.seen.includes(q.id) || s.lit.includes(q.id))) this.found.set(q.id, q); }
 
-  /* ---------- terrain ---------- */
   private paint(cx: number, cz: number) {
     const rx = Math.floor(cx / RC), rz = Math.floor(cz / RC), k = rx + ',' + rz; let r = this.regions.get(k);
     if (!r) { const cv = document.createElement('canvas'); cv.width = cv.height = RB; r = { x: cv.getContext('2d')!, done: new Uint8Array(RC * RC) }; this.regions.set(k, r); }
@@ -72,12 +64,11 @@ export class WorldMap {
       let l = h < SEA ? 1 : 1 + Math.max(-0.26, Math.min(0.2, (h - up + (h - left)) * 0.1)); const n = ((X + a) * 7 + (Z + b) * 13 + (((X + a) * (Z + b)) & 5)) & 7; if ((bio === 'forest' || bio === 'jungle' || bio === 'glowwood') && h > SEA && n < 2) l *= 0.8; else if (n === 3) l *= 1.05; if (h >= SEA && (up < SEA || left < SEA)) l = 1.12;
       const o = (b * CS + a) * 4; for (let q = 0; q < 3; q++) d[o + q] = Math.min(255, c[q] * l); d[o + 3] = 255;
     }
-    if (inAbyss(X, Z)) for (let q = 0; q < CS * CS; q++) { let y = 40; const c = w.chunk(cx, cz); while (y > 7 && !c.blocks[y * 256 + q]) y--; for (let e = 0; e < 3; e++) d[q * 4 + e] = y > 7 ? [70, 58, 120][e] * (0.55 + (y - 7) * 0.05) : [11, 7, 24][e]; } // the rooms as they hang there
+    if (inAbyss(X, Z)) for (let q = 0; q < CS * CS; q++) { let y = 40; const c = w.chunk(cx, cz); while (y > 7 && !c.blocks[y * 256 + q]) y--; for (let e = 0; e < 3; e++) d[q * 4 + e] = y > 7 ? [70, 58, 120][e] * (0.55 + (y - 7) * 0.05) : [11, 7, 24][e]; }
     r.x.putImageData(im, i * CS, j * CS);
   }
   private painted(i: number, j: number) { const rx = Math.floor(i / RC), rz = Math.floor(j / RC), r = this.regions.get(rx + ',' + rz); return !!r && r.done[(j - rz * RC) * RC + i - rx * RC] === 1; }
-  /** Copies terrain and darkness into the flat, north-up buffer. Returns true when some land is still waiting to be painted. */
-  private compose(cx: number, cz: number, size: number, known: boolean, /** ms */ budget: number, cell: number, memo: Map<string, number> | null): boolean {
+  private compose(cx: number, cz: number, size: number, known: boolean, budget: number, cell: number, memo: Map<string, number> | null): boolean {
     const b = this.buf; if (b.width !== size) b.width = b.height = size; const x = b.getContext('2d')!; x.clearRect(0, 0, size, size); const x0 = Math.floor(cx - size / 2), z0 = Math.floor(cz - size / 2); let wait = false;
     const a0 = Math.floor(x0 / CS), a1 = Math.floor((x0 + size) / CS), b0 = Math.floor(z0 / CS), b1 = Math.floor((z0 + size) / CS), n = CS / cell;
     const todo: [number, number, number][] = [];
@@ -87,12 +78,11 @@ export class WorldMap {
       x.drawImage(r.x.canvas, (i - rx * RC) * CS, (j - rz * RC) * CS, CS, CS, i * CS - x0, j * CS - z0, CS, CS);
     }
     if (todo.length) { todo.sort((p, q) => p[0] - q[0]); const t0 = performance.now(); for (const [, i, j] of todo) { this.paint(i, j); if (performance.now() - t0 > budget) break; } wait = true; }
-    // the Dark, in soft purple steps
     for (let j = b0; j <= b1; j++) for (let i = a0; i <= a1; i++) {
       if (known && (!this.seen(i, j) || !this.painted(i, j))) continue;
       for (let q = 0; q < n; q++) for (let p = 0; p < n; p++) { const wx = i * CS + p * cell, wz = j * CS + q * cell, key = memo ? wx + ',' + wz : ''; let d = memo?.get(key); if (d === undefined) { d = Math.round(Math.max(0, Math.min(1, this.dark(wx + cell / 2, wz + cell / 2))) * 5) / 5; memo?.set(key, d); } if (d > 0) { x.fillStyle = `rgba(26,14,48,${d * 0.74})`; x.fillRect(wx - x0, wz - z0, cell, cell); } }
     }
-    if (known) { // the known world ends in a hand-drawn edge
+    if (known) {
       const px = (a: number, b: number, w: number, h: number, c: string) => { x.fillStyle = c; x.fillRect(a - x0, b - z0, w, h); };
       for (let j = b0; j <= b1; j++) for (let i = a0; i <= a1; i++) {
         if (!this.seen(i, j) || !this.painted(i, j)) continue; const X = i * CS, Z = j * CS;
@@ -107,7 +97,7 @@ export class WorldMap {
   drawMini(cv: HTMLCanvasElement, target: Pt | null, ping: (Pt & { icon?: string }) | null = null, cave: CaveSight | null = null) {
     const g = this.g, p = g.hero.pos, x = cv.getContext('2d')!, S = cv.width, Z = 2, yaw = g.view.yaw, c = Math.cos(yaw), s = Math.sin(yaw), R = S / 2; x.imageSmoothingEnabled = false;
     this.compose(p.x, p.z, 96, false, 3, 4, null); x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#0b1216'; x.fillRect(0, 0, S, S);
-    const x0 = Math.floor(p.x - 48), z0 = Math.floor(p.z - 48); x.setTransform(c * Z, s * Z, -s * Z, c * Z, R, R); if (cave && cave.on > 0.5) { // below ground: the tunnels you know, not the meadow above them
+    const x0 = Math.floor(p.x - 48), z0 = Math.floor(p.z - 48); x.setTransform(c * Z, s * Z, -s * Z, c * Z, R, R); if (cave && cave.on > 0.5) {
       const X = Math.floor(p.x), Zz = Math.floor(p.z); x.fillStyle = '#15121f'; x.fillRect(-S, -S, S * 2, S * 2); for (let j = -46; j <= 46; j++) for (let i = -46; i <= 46; i++) { const v = cave.knows(X + i, Zz + j); if (v < 0.25) continue; x.fillStyle = v > 0.6 ? '#8f86b4' : '#4d4768'; x.fillRect(X + i - p.x - 0.03, Zz + j - p.z - 0.03, 1.06, 1.06); }
     } else x.drawImage(this.buf, x0 - p.x, z0 - p.z); x.setTransform(1, 0, 0, 1, 0, 0);
     const at = (wx: number, wz: number, rim = false): [number, number, boolean] => { const dx = (wx - p.x) * Z, dz = (wz - p.z) * Z; let a = dx * c - dz * s, b = dx * s + dz * c; const m = Math.hypot(a, b), lim = R - 12, out = m > lim; if (out && rim) { a *= lim / m; b *= lim / m; } return [R + a, R + b, out]; };
@@ -121,12 +111,10 @@ export class WorldMap {
   }
   private dot(x: CanvasRenderingContext2D, a: number, b: number, c: string) { x.fillStyle = '#0b1216'; x.fillRect(Math.round(a) - 3, Math.round(b) - 3, 7, 7); x.fillStyle = c; x.fillRect(Math.round(a) - 2, Math.round(b) - 2, 5, 5); }
 
-  /* ---------- the full map ---------- */
   openBig(host: HTMLElement, pick: (s: Structure | null, x: number, y: number) => void, _target: Pt | null) {
     const g = this.g, cv = document.createElement('canvas'), p = g.hero.pos; cv.className = 'mapc'; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'Map of the land you have explored'); host.append(cv);
-    // places far away: ask the world once for the whole explored area
     let a = p.x, b = p.x, c = p.z, d = p.z; for (const k of Object.keys(g.save.flags)) if (k.startsWith('map:')) { const [i, j] = k.slice(4).split(',').map(Number), L = CS * 5; a = Math.min(a, i * L); b = Math.max(b, (i + 1) * L); c = Math.min(c, j * L); d = Math.max(d, (j + 1) * L); }
-    this.gather(g.world.structures?.((a + b) / 2, (c + d) / 2, Math.hypot(b - a, d - c) / 2 + 20) ?? []); if (g.save.seen.some(id => !this.found.has(id))) this.gather(g.world.structures?.(p.x, p.z, 520) ?? []); // places people told us about
+    this.gather(g.world.structures?.((a + b) / 2, (c + d) / 2, Math.hypot(b - a, d - c) / 2 + 20) ?? []); if (g.save.seen.some(id => !this.found.has(id))) this.gather(g.world.structures?.(p.x, p.z, 520) ?? []);
     this.gather((g.world as { landmarks?: () => Structure[] }).landmarks?.() ?? []);
     const m: NonNullable<WorldMap["big"]> = (this.big = { cv, x: p.x, z: p.z, k: 2, dirty: true, pick, yaw: g.view.yawTo ?? g.view.yaw, dark: new Map(), marks: [] }); this.resize();
     const pts = new Map<number, [number, number]>(); let moved = 0, pinch = 0;
@@ -140,8 +128,7 @@ export class WorldMap {
   closeBig() { this.big = null; }
   resize() { const m = this.big; if (!m) return; m.cv.width = Math.max(1, m.cv.clientWidth); m.cv.height = Math.max(1, m.cv.clientHeight); m.dirty = true; }
   zoom(d: number) { const m = this.big; if (!m) return; m.k = d < 0 && m.k <= 1 ? 0.5 : Math.min(5, Math.floor(m.k) + d); m.dirty = true; }
-  /** the widest look, for a circle from a bought map */ wide() { const m = this.big; if (m) { m.k = 0.5; m.dirty = true; } }
-  /** in screen pixels */
+  wide() { const m = this.big; if (m) { m.k = 0.5; m.dirty = true; } }
   pan(dx: number, dy: number) { const m = this.big; if (!m) return; const c = Math.cos(m.yaw), s = Math.sin(m.yaw); m.x += (dx * c + dy * s) / m.k; m.z += (-dx * s + dy * c) / m.k; m.dirty = true; }
   center(s: Pt | null) { const m = this.big; if (!m) return; m.x = s ? s.x : this.g.hero.pos.x; m.z = s ? s.z : this.g.hero.pos.z; m.dirty = true; }
   screen(wx: number, wz: number): [number, number] { const m = this.big!, dx = (wx - m.x) * m.k, dz = (wz - m.z) * m.k, c = Math.cos(m.yaw), s = Math.sin(m.yaw); return [m.cv.width / 2 + dx * c - dz * s, m.cv.height / 2 + dx * s + dz * c]; }
@@ -153,7 +140,6 @@ export class WorldMap {
     for (const n of this.g.npcs?.list?.() ?? []) if (this.seen(Math.floor(n.x / CS), Math.floor(n.z / CS))) { const [a, b] = this.screen(n.x, n.z); this.dot(x, a, b, '#8fbf6a'); }
     for (const q of this.g.ui.boats()) { const [a, b] = this.screen(q.x, q.z); this.mark(x, q.icon ?? 'sailboat', a, b, 2); }
     for (const q of this.g.ui.bodies()) { const [a, b] = this.screen(q.x, q.z); this.mark(x, 'skull', a, b, 2); }
-    // maps bought from Tally: a circle in red ink, or a mark; off the edge they wait at the rim
     for (const q of this.g.save.charts ?? []) { const [a, b] = this.screen(q.x, q.z), r = q.r * k; if (r) { x.save(); x.beginPath(); x.arc(a, b, r, 0, 7); x.fillStyle = '#c2402e1c'; x.fill(); x.setLineDash([9, 6]); x.lineWidth = 3; x.strokeStyle = '#b5352a'; x.stroke(); x.restore(); } const o = a + r < 20 || b + r < 20 || a - r > W - 20 || b - r > H - 20; this.mark(x, q.icon, o || !r ? Math.max(18, Math.min(W - 18, a)) : a, o || !r ? Math.max(18, Math.min(H - 18, b)) : Math.max(18, b - r), 2); }
     if (target) { const [a, b] = this.screen(target.x, target.z), q = 18; this.mark(x, 'quest', Math.max(q, Math.min(W - q, a)), Math.max(q, Math.min(H - q, b)) - (a === Math.max(q, Math.min(W - q, a)) ? 14 : 0), 2); }
     const [a, b] = this.screen(this.g.hero.pos.x, this.g.hero.pos.z); this.arrow(x, a, b, m.yaw, 2);

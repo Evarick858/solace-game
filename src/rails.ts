@@ -1,12 +1,10 @@
-// Rails of stone and crystal, and the trains that run on them. Lumi's light does the pulling: faster where a beacon has healed the land, and every lit beacon beside the line is a station.
 import * as THREE from 'three';
 import type { Game, ItemId, SaveState } from './api';
 import { Box, bodyMat, boxGeo } from './actors';
 import { CS, clamp, type Prop, type PropType } from './world';
 
 export type Car = 'lightcart' | 'wagon_seat' | 'wagon_chest' | 'wagon_pen';
-export interface Train { /** the rail under the first car, which end it came in by, and how far along */ x: number; y: number; z: number; a: number; t: number; cars: { k: Car; /** its box in save.chests */ id?: string; /** who rides in the pen */ pet?: SaveState['herd'][number] }[] }
-/** directions by quarter turn: +z, +x, -z, -x */
+export interface Train { x: number; y: number; z: number; a: number; t: number; cars: { k: Car; id?: string; pet?: SaveState['herd'][number] }[] }
 const DIR = [[0, 1], [1, 0], [0, -1], [-1, 0]] as const, RAILS = new Set(['rail', 'rail_bend', 'rail_slope']), GAP = 1.45, isRail = (p?: Prop): p is Prop => !!p && RAILS.has(p.type);
 type End = [dir: number, up: number]; type At = { p: Prop; a: number; t: number };
 const ends = (p: Prop): [End, End] => p.type === 'rail_slope' ? [[(p.rot + 2) & 3, 0], [p.rot & 3, 1]] : p.type === 'rail_bend' ? [[p.rot & 3, 0], [(p.rot + 1) & 3, 0]] : [[(p.rot & 1) + 2, 0], [p.rot & 1, 0]];
@@ -31,13 +29,10 @@ export class Rails {
   get list(): Train[] { return ((this.g.save as SaveState).trains ??= []); }
   private at(x: number, z: number, y: number): Prop | null { const w = this.g.world; for (const q of w.chunk(Math.floor(x / CS), Math.floor(z / CS)).props) if (q.x === x && q.z === z && q.y === y && isRail(q)) return q; return null; }
 
-  /* ---------- laying ---------- */
-  /** the rail that leads on from this end, and the end of it we arrive by */
   private link(p: Prop, e: End): [Prop, number] | null { const x = p.x + DIR[e[0]][0], z = p.z + DIR[e[0]][1], y = p.y + e[1]; for (const q of [this.at(x, z, y), this.at(x, z, y - 1)]) if (q) { const i = ends(q).findIndex(f => f[0] === ((e[0] + 2) & 3) && q.y + f[1] === y); if (i >= 0) return [q, i]; } return null; }
-  private shape(p: Prop, l: End[]): Prop { // l: one or two ends it has to have
+  private shape(p: Prop, l: End[]): Prop {
     let t: PropType = 'rail', r = p.rot; if (l.length === 2 && ((l[0][0] + l[1][0]) & 1)) { t = 'rail_bend'; r = ((l[0][0] + 1) & 3) === l[1][0] ? l[0][0] : l[1][0]; } else if (l.length) { const up = l.find(e => e[1]); if (up) { t = 'rail_slope'; r = up[0]; } else r = l[0][0] & 1; } if (p.type === t && p.rot === r) return p; this.g.world.removeProp(p); return this.g.world.addProp(t, p.x, p.y, p.z, r);
   }
-  /** A new rail joins its neighbours: at most two, straight ahead before corners, and up or down one step. */
   lay(x: number, y: number, z: number) {
     let p = this.at(x, z, y); if (!p) return; const open: { q: Prop; d: number; dy: number; keep: End[] }[] = [];
     for (let d = 0; d < 4; d++) for (const dy of [0, 1, -1]) { const q = this.at(x + DIR[d][0], z + DIR[d][1], y + dy); if (!q) continue; const keep = ends(q).filter(e => { const n = this.link(q, e); return n && n[0] !== p; }); if (keep.length > 1) continue; const back = (d + 2) & 3, corner = keep.length && ((keep[0][0] + back) & 1); if (keep.length && keep[0][0] === back) continue; if (corner && (dy || keep[0][1])) continue; if (dy === -1 && keep.length && keep[0][1]) continue; open.push({ q, d, dy, keep }); break; }
@@ -46,21 +41,16 @@ export class Rails {
     for (const t of this.list) if (!this.where(t)) this.settle(t);
   }
 
-  /* ---------- running along ---------- */
   private where(t: Train): At | null { const p = this.at(t.x, t.z, t.y); return p ? { p, a: t.a, t: t.t } : null; }
-  /** d further along (or back); null where the line ends */
   private walk(s: At, d: number): At | null { let { p, a, t } = s, left = d; for (let n = 0; n < 60; n++) { const l = long(p), to = t + left / l; if (to >= 0 && to <= 1) return { p, a, t: to }; if (to > 1) { const q = this.link(p, ends(p)[1 - a]); if (!q) return null; left -= (1 - t) * l; p = q[0]; a = q[1]; t = 0; } else { const q = this.link(p, ends(p)[a]); if (!q) return null; left += t * l; p = q[0]; a = 1 - q[1]; t = 1; } } return null; }
   private spot(s: At, out: THREE.Vector3): { yaw: number; pitch: number } {
     const e = ends(s.p), A = e[s.a], Z = e[1 - s.a], ax = DIR[A[0]][0] / 2, az = DIR[A[0]][1] / 2, bx = DIR[Z[0]][0] / 2, bz = DIR[Z[0]][1] / 2, t = s.t, X = s.p.x + 0.5, Y = s.p.y, Q = s.p.z + 0.5;
     if (s.p.type === 'rail_bend') { const q = t * Math.PI / 2, c = Math.cos(q), n = Math.sin(q), ox = ax + bx, oz = az + bz; out.set(X + ox - bx * c - ax * n, Y, Q + oz - bz * c - az * n); return { yaw: Math.atan2(bx * n - ax * c, bz * n - az * c), pitch: 0 }; }
     out.set(X + ax + (bx - ax) * t, Y + A[1] + (Z[1] - A[1]) * t, Q + az + (bz - az) * t); return { yaw: Math.atan2(bx - ax, bz - az), pitch: -Math.atan2(Z[1] - A[1], 1) };
   }
-  /** Every car must stand on rails. */
   private fits(s: At, n: number) { return !n || !!this.walk(s, -GAP * n); }
-  /** The line was changed under it: find the nearest rail. */
   private settle(t: Train) { let best: Prop | null = null, bd = 6; for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) for (let k = -2; k <= 2; k++) { const q = this.at(t.x + i, t.z + j, t.y + k), d = Math.hypot(i, j, k); if (q && d < bd) { bd = d; best = q; } } if (best) { t.x = best.x; t.y = best.y; t.z = best.z; t.a = 0; t.t = 0.5; } }
 
-  /* ---------- hands ---------- */
   isCar(id: string) { return isCar(id); }
   put(k: Car): boolean {
     const g = this.g, p = g.hero.pos; let best: Prop | null = null, bd = 3.4; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) for (let y = -1; y <= 1; y++) { const q = this.at(Math.floor(p.x) + i, Math.floor(p.z) + j, Math.floor(p.y + 0.05) + y); if (q) { const d = Math.hypot(q.x + 0.5 - p.x, q.z + 0.5 - p.z); if (d < bd) { bd = d; best = q; } } }
@@ -69,7 +59,6 @@ export class Rails {
     else { if (!near) return no('A wagon needs a light cart to follow.'); const s = this.where(near.t); if (near.t.cars.length >= 6) return no('Six is plenty. I am one small light.'); if (!s || !this.fits(s, near.t.cars.length)) { const f = s && this.ahead(near.t, near.t.cars.length); if (!f) return no('The line is too short behind it.'); } near.t.cars.push({ k, ...(k === 'wagon_chest' ? { id: 'train:' + Date.now().toString(36) } : {}) }); }
     if (!g.creative) g.take(k, 1); g.sfx('equip'); this.changed(); return true;
   }
-  /** Rolls forward until the whole train fits. */
   private ahead(t: Train, n: number) { const s = this.where(t)!; for (let d = 0.25; d < 12; d += 0.25) { const q = this.walk(s, d); if (!q) return false; if (this.fits(q, n)) { this.keep(t, q); return true; } } return false; }
   private keep(t: Train, s: At) { t.x = s.p.x; t.y = s.p.y; t.z = s.p.z; t.a = s.a; t.t = s.t; }
   private tmp = new THREE.Vector3();
@@ -82,7 +71,6 @@ export class Rails {
     return { label: c.k === 'lightcart' ? 'Drive the train' : 'Take a seat', go: () => { this.ride = n; this.v = 0; this.held = true; const h = g.hero; h.cancel(); h.swimming = h.gliding = false; h.vy = 0; h.push.set(0, 0, 0); h.seated = true; g.sfx('equip', 0.5); } };
   }
   private free(c: Train['cars'][number], x: number, y: number, z: number) { const r = c.pet!; delete c.pet; this.herd.land([[r[0], r[1], x, y, z, r[5], r[6], r[7]]]); }
-  /** moved: the hero is already somewhere else */
   off(moved = false) {
     if (!this.ride) return; const h = this.g.hero, w = this.g.world, p = h.pos; this.ride = null; this.v = 0; h.seated = false; if (moved) return;
     for (const r of [1.1, 1.5, 2]) for (let i = 0; i < 8; i++) { const a = h.yaw + Math.PI / 2 + i * Math.PI / 4 * (i & 1 ? 1 : -1), x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r, y = w.floorAt(x, p.y + 1, z); if (Math.abs(y - p.y) < 1.6 && !w.get(Math.floor(x), Math.floor(y), Math.floor(z)) && !w.get(Math.floor(x), Math.floor(y + 1), Math.floor(z)) && !this.at(Math.floor(x), Math.floor(z), Math.floor(y))) { h.pos.set(x, y, z); return; } }
@@ -103,6 +91,5 @@ export class Rails {
     }
     for (const [t, m] of this.shown) if (!this.list.includes(t)) { g.scene.remove(m.root); this.shown.delete(t); }
   }
-  /** Lumi sits in the lamp of the cart she pulls. */
   lamp(out: THREE.Vector3) { if (!this.ride) return false; const s = this.where(this.ride.t); if (!s) return false; const a = this.spot(s, out); out.x += Math.sin(a.yaw) * 1.1; out.z += Math.cos(a.yaw) * 1.1; out.y += 1.15; return true; }
 }

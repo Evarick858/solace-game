@@ -1,4 +1,3 @@
-// Behaviour checks for the UI bench: open dev/ui.html, then run  await import('/dev/ui-test.js').then(m => m.run())
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const key = code => { const e = new KeyboardEvent('keydown', { code, key: code.replace('Key', ''), bubbles: true, cancelable: true }); (document.activeElement || document.body).dispatchEvent(e); return e; };
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -29,7 +28,6 @@ export async function run() {
   let canvas = 0; $('#game').addEventListener('pointerdown', () => canvas++); $('.hot .slot').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); ok('presses on the UI never reach the canvas', canvas === 0); $$('.hot .slot')[3].click(); ok('hotbar click selects', g.save.inv.sel === 3);
   localStorage.removeItem('solace.volume'); return out;
 }
-/** Pairs of HUD pieces that overlap, and anything outside the screen or its window. */
 export function layout() {
   const bad = [], R = e => e.getBoundingClientRect(), vis = e => e.offsetParent !== null || getComputedStyle(e).position === 'fixed' ? getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none' && R(e).width > 0 : false;
   const win = document.querySelector('.win');
@@ -38,7 +36,6 @@ export function layout() {
     L.forEach(([a, e], i) => { const p = R(e); if (p.x < -.5 || p.y < -.5 || p.right > innerWidth + .5 || p.bottom > innerHeight + .5) bad.push(a + ' off screen'); for (const [b, f] of L.slice(i + 1)) { const q = R(f), x = Math.min(p.right, q.right) - Math.max(p.x, q.x), y = Math.min(p.bottom, q.bottom) - Math.max(p.y, q.y); if (x > 1 && y > 1) bad.push(`${a} x ${b} (${x | 0},${y | 0})`); } }); }
   return bad;
 }
-/** Loads the bench in frames of many sizes and collects layout problems. */
 export async function sizes() {
   const out = [];
   for (const [w, h, touch] of [[1280, 800, 0], [1024, 700, 0], [844, 390, 1], [932, 430, 1], [667, 375, 1], [390, 844, 1], [360, 640, 1], [430, 932, 1], [768, 1024, 1]]) {

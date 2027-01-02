@@ -1,4 +1,3 @@
-// Everything that comes out of the Dark: who appears, how it fights, and the rules of being hit.
 import * as THREE from 'three';
 import { H, HOME, clamp, inAbyss, inDream } from './world';
 import { Box, Unit, bodyMat } from './actors';
@@ -9,7 +8,6 @@ import { CORE_COLOR } from './api';
 import { DEAD_LOOK, DEAD_MIND, Horde, isDead, shamble } from './undead'; import { Ken, Senses } from './senses';
 import type { BossId, CoreId, EnemiesApi, EnemyId, Game, Hit, ItemId } from './api';
 
-/** One in a few comes back out of the Dark with something extra. */
 export type EliteId = 'swift' | 'molten' | 'frozen' | 'storm' | 'giant' | 'vampire';
 const ELITE: Record<EliteId, { color: string; dim: string; tint: [number, number, number]; core?: CoreId }> = {
   swift: { color: '#7dffb0', dim: '#2fae74', tint: [0.45, 1.35, 0.8] }, molten: { color: '#ff8a3c', dim: '#c8321e', tint: [1.6, 0.6, 0.2], core: 'ember' }, frozen: { color: '#8fe3ff', dim: '#3f8fd8', tint: [0.5, 1, 1.5], core: 'frost' },
@@ -27,20 +25,17 @@ const STAT: Record<EnemyId, { hp: number; dmg: number; r: number; h: number; spe
   bat: { hp: 5, dmg: 1, r: 0.34, h: 0.75, speed: 4, kb: 1.4, see: 10, gore: ['#5e4478', '#8d6fa8', '#46325c'] }, mimic: { hp: 18, dmg: 2, r: 0.46, h: 1.05, speed: 3.5, kb: 0.55, see: 2.2, gore: ['#a8683a', '#ffce5c', '#e0506a'] },
   bellback: { hp: 34, dmg: 2, r: 0.9, h: 2.5, speed: 1.2, kb: 0.05, see: 9, gore: ['#a9783c', '#d2a35a', '#5a4670', '#5f9c86'] },
   husk: { hp: 18, dmg: 2, r: 0.46, h: 1.85, speed: 1.9, kb: 0.45, see: 11, gore: ['#6b7290', '#969eba', '#434860', '#9fe0ff'] }, seer: { hp: 11, dmg: 1, r: 0.36, h: 1.6, speed: 2.5, kb: 1.1, see: 13, gore: ['#a8386a', '#cc5a86', '#7affd8', '#ffce5c'] },
-  /* 6.2: one blow each, and there is always another one. The knight walks a tenth faster, no more. */ undead: { hp: 3, dmg: 0.5, r: 0.3, h: 1.5, speed: 1.3, kb: 1.35, see: 17, gore: ['#93a889', '#e2dac6', '#5b4750'] }, undead_knight: { hp: 26, dmg: 2, r: 0.42, h: 1.95, speed: 1.43, kb: 0.35, see: 15, gore: ['#565260', '#85818d', '#a8213c', '#9ffbe8'] }, undead_giant: { hp: 95, dmg: 4, r: 1.05, h: 3.9, speed: 0.85, kb: 0.05, see: 20, gore: ['#93a889', '#70876f', '#5b4750', '#a2a89c'] },
+  undead: { hp: 3, dmg: 0.5, r: 0.3, h: 1.5, speed: 1.3, kb: 1.35, see: 17, gore: ['#93a889', '#e2dac6', '#5b4750'] }, undead_knight: { hp: 26, dmg: 2, r: 0.42, h: 1.95, speed: 1.43, kb: 0.35, see: 15, gore: ['#565260', '#85818d', '#a8213c', '#9ffbe8'] }, undead_giant: { hp: 95, dmg: 4, r: 1.05, h: 3.9, speed: 0.85, kb: 0.05, see: 20, gore: ['#93a889', '#70876f', '#5b4750', '#a2a89c'] },
 };
-/** By tier: hp factor and extra damage. The hero has 10 half hearts at the start, 24 and half damage from armour at the end.
- *  The factors climb a little slower than weapons do (x1.45 per tier), so a light foe stays at 3-5 blows, a middling one at 6-8, a heavy one at 9-11, wherever you are. Distance adds nothing beyond the tier. */
 const HP = [1, 1, 1.4, 1.9, 2.5, 3.2], BITE = [0, 0, 0.5, 1, 1.5, 2];
-/** The first tier of land in which a kind walks about by itself: light ones near home, giants only far out. */
 const FROM: Partial<Record<EnemyId, number>> = { bandit: 2, scorpion: 2, frostling: 2, seer: 2, orc: 2, husk: 2, mimic: 2, golem: 3, bellback: 3 };
-const POOL: Record<string, [EnemyId, number, number][]> = { // who, weight, from tier
+const POOL: Record<string, [EnemyId, number, number][]> = {
   jungle: [['spider', 4, 1], ['orc', 2.5, 1], ['scorpion', 2, 1], ['bat', 2, 1], ['seer', 1.5, 2], ['mimic', 0.4, 2]], marsh: [['slime', 4, 1], ['wisp', 3, 1], ['spider', 2, 1], ['husk', 1.8, 2], ['seer', 1.5, 2]], savanna: [['scorpion', 3, 1], ['bandit', 4, 1], ['orc', 2.5, 1], ['skeleton', 2, 1], ['husk', 1.5, 3]], glowwood: [['wisp', 4, 1], ['slime', 3, 1], ['bat', 3, 1], ['seer', 2, 1], ['shade', 2, 1], ['mimic', 0.4, 2]], crystal: [['bellback', 1.2, 2], ['golem', 3, 1], ['wisp', 3, 1], ['frostling', 3, 1], ['seer', 1.6, 2], ['husk', 1.6, 2]], ash: [['bellback', 1.2, 2], ['golem', 3, 1], ['skeleton', 3, 1], ['husk', 2.4, 1], ['scorpion', 2, 1], ['orc', 2, 1], ['seer', 1.2, 2]],
   grave: [['undead', 6, 1], ['undead_knight', 1, 1]],
   meadow: [['slime', 6, 1], ['shade', 3, 1], ['bandit', 2.5, 2], ['spider', 1.5, 1], ['orc', 1.5, 3], ['husk', 1.8, 3], ['mimic', 0.3, 2]], forest: [['spider', 4, 1], ['slime', 3, 1], ['wisp', 2, 1], ['orc', 2.5, 2], ['shade', 2, 1], ['bat', 3, 1], ['seer', 1.3, 2], ['mimic', 0.3, 2]],
   desert: [['scorpion', 5, 1], ['bandit', 3, 1], ['skeleton', 3, 1], ['golem', 1.2, 2], ['slime', 1, 1], ['seer', 1.3, 2], ['mimic', 0.3, 2]], snow: [['frostling', 5, 1], ['wisp', 2, 1], ['skeleton', 2, 1], ['golem', 1.4, 2], ['shade', 2, 1], ['husk', 1.8, 3], ['seer', 1.2, 2], ['mimic', 0.3, 2]], blossom: [['slime', 5, 1], ['wisp', 3, 1], ['shade', 2, 1], ['spider', 2, 1], ['seer', 1.5, 2], ['husk', 1.5, 3], ['mimic', 0.3, 2]], under: [['bellback', 0.8, 2], ['skeleton', 4, 1], ['spider', 3.5, 1], ['golem', 1.3, 2], ['slime', 2, 1], ['wisp', 2, 1], ['bat', 3, 1], ['husk', 1.8, 3], ['seer', 1.1, 2], ['mimic', 0.6, 2]],
 };
-const LOOT: Record<EnemyId, [ItemId, number, number, number][]> = { // item, chance, min, max
+const LOOT: Record<EnemyId, [ItemId, number, number, number][]> = {
   slime: [['gel', 1, 1, 2]], shade: [['shadow_dust', 1, 1, 2]], skeleton: [['bone', 1, 1, 2], ['arrow', 0.45, 2, 4]], spider: [['silk', 1, 1, 2], ['fiber', 0.5, 1, 2]], bandit: [['coin', 1, 3, 6], ['arrow', 0.2, 2, 4], ['apple', 0.2, 1, 1]],
   golem: [['stone_heart', 0.4, 1, 1], ['stone', 1, 2, 4], ['iron', 0.5, 1, 2], ['copper', 0.5, 1, 2]], wisp: [['shadow_dust', 0.7, 1, 1], ['light_shard', 0.4, 1, 1]], orc: [['meat', 0.6, 1, 2], ['horn', 0.5, 1, 1], ['hide', 0.5, 1, 1], ['coin', 0.8, 2, 4]], scorpion: [['stinger', 0.85, 1, 1], ['shadow_dust', 0.4, 1, 1], ['fiber', 0.6, 1, 2]], frostling: [['frost_heart', 0.4, 1, 1], ['light_shard', 0.2, 1, 1], ['shadow_dust', 0.6, 1, 1]],
   bat: [['wing', 0.65, 1, 1], ['shadow_dust', 0.3, 1, 1]], mimic: [['coin', 1, 12, 20], ['light_shard', 0.55, 1, 2], ['iron', 0.6, 2, 4], ['diamond', 0.12, 1, 1]], bellback: [['iron', 1, 2, 3], ['coin', 0.8, 5, 9], ['diamond', 0.1, 1, 1]], husk: [['iron', 0.7, 1, 2], ['coin', 0.8, 3, 6], ['shadow_dust', 0.5, 1, 2]], seer: [['shadow_dust', 1, 1, 2], ['light_shard', 0.4, 1, 1], ['coin', 0.5, 2, 5]],
@@ -51,23 +46,20 @@ const SLIME: Record<string, string[]> = { meadow: ['#4fc39a', '#7fe3b8', '#3aa78
 
 type P = Record<string, THREE.Group>;
 export class Foe extends Unit {
-  /** what it knows about the hero */ readonly ken = new Ken();
-  /** came up at night on healed land: gone again by morning */ nightly = false;
-  /** Bellback: which shockwaves have already landed, and whether it has hidden yet */ hits = 0; tolled = false;
-  p: P = {}; state = 'hunt'; st = 0; wait = rnd(0.6); t = rnd(9); dmg = 1; speed = 3; born = 0.45; dying = 0; fading = 0; awake = false; called = false; size = 1; tier = 1; mk: Mark | null = null; /** more warnings of the same move */ mks: Mark[] = []; elite: EliteId | null = null; /** seconds until its elite trick is ready */ power = 1.5; /** a slime on a walk: seconds until the next hop */ hop = 0; /** standing still for a stomp */ hold = 0; met = false; /** seconds in which it cannot be stunned again */ immune = 0; /** half damage while above 0 */ warded = 0; ward: Foe | null = null; /** things of it that live in the world, not on its body */ extras: THREE.Object3D[] = []; aim = 0; tx = 0; tz = 0; n = 0; side = 1; sideT = 0; bumped = false; bar: THREE.Group | null = null; hurtT = 0; burnDmg = 1; burnT = 0; sq = 0; tone = 'meadow'; shine = 1;
-  /** 6.2, the dead: how far it has climbed out (1 = standing), how long that takes, its own way of being lost, the tone of its skin, one arm short */ up = 1; slowUp = 1; aimless = 0; hue = new THREE.Color(1, 1, 1); lame = false;
+  readonly ken = new Ken();
+  nightly = false;
+  hits = 0; tolled = false;
+  p: P = {}; state = 'hunt'; st = 0; wait = rnd(0.6); t = rnd(9); dmg = 1; speed = 3; born = 0.45; dying = 0; fading = 0; awake = false; called = false; size = 1; tier = 1; mk: Mark | null = null; mks: Mark[] = []; elite: EliteId | null = null; power = 1.5; hop = 0; hold = 0; met = false; immune = 0; warded = 0; ward: Foe | null = null; extras: THREE.Object3D[] = []; aim = 0; tx = 0; tz = 0; n = 0; side = 1; sideT = 0; bumped = false; bar: THREE.Group | null = null; hurtT = 0; burnDmg = 1; burnT = 0; sq = 0; tone = 'meadow'; shine = 1;
+  up = 1; slowUp = 1; aimless = 0; hue = new THREE.Color(1, 1, 1); lame = false;
   constructor(public id: EnemyId, tone: string, size = 1) {
     super(); const s = STAT[id]; this.tone = tone; this.size = size; this.r = s.r * size; this.h = s.h * size; this.speed = s.speed; this.kbMul = s.kb; this.flies = id === 'shade' || id === 'wisp' || id === 'bat' || id === 'seer'; LOOK[id](this, this.p); this.root.scale.setScalar(size); this.mat.u.uFade.value = 0; this.crush = id === 'undead_giant';
   }
   go(s: string) { this.state = s; this.st = 0; }
   drop() { this.mk?.cancel(); this.mk = null; for (const m of this.mks) m.cancel(); this.mks.length = 0; }
-  /** A chest, as far as anybody can tell. */
   get asleep() { return this.id === 'mimic' && !this.awake; }
-  /** Bandits and husks hide behind their shields until someone hits hard. */
-  guard(dmg: number, h: Hit): number { if (this.id === 'undead_knight') return (h as HitX).heavy || this.stun > 0 ? dmg : dmg * 0.75; /* plate */ if (this.id === 'bellback' && this.state === 'hide') return 0; if ((this.id !== 'bandit' && this.id !== 'husk') || (this.state !== 'guard' && !(this.id === 'husk' && this.state === 'wind')) || this.stun > 0 || (h as HitX).heavy) return dmg; return h.dirX * Math.sin(this.yaw) + h.dirZ * Math.cos(this.yaw) < -0.2 ? 0 : dmg; }
+  guard(dmg: number, h: Hit): number { if (this.id === 'undead_knight') return (h as HitX).heavy || this.stun > 0 ? dmg : dmg * 0.75; if (this.id === 'bellback' && this.state === 'hide') return 0; if ((this.id !== 'bandit' && this.id !== 'husk') || (this.state !== 'guard' && !(this.id === 'husk' && this.state === 'wind')) || this.stun > 0 || (h as HitX).heavy) return dmg; return h.dirX * Math.sin(this.yaw) + h.dirZ * Math.cos(this.yaw) < -0.2 ? 0 : dmg; }
 }
 
-/* ---------- shapes ---------- */
 const LOOK: Record<EnemyId, (f: Foe, p: P) => void> = { ...DEAD_LOOK,
   slime(f, p) {
     const [m, l, d, w] = SLIME[f.tone] || SLIME.meadow;
@@ -127,7 +119,7 @@ const LOOK: Record<EnemyId, (f: Foe, p: P) => void> = { ...DEAD_LOOK,
     p.b = f.joint([[-0.17, -0.17, -0.18, 0.34, 0.34, 0.36, '#5e4478'], [-0.13, -0.19, 0.0, 0.26, 0.22, 0.2, '#8d6fa8'], [-0.2, 0.12, -0.04, 0.12, 0.2, 0.09, '#46325c'], [0.08, 0.12, -0.04, 0.12, 0.2, 0.09, '#46325c'], [-0.17, 0.15, 0.03, 0.06, 0.12, 0.03, '#e08aa8'], [0.11, 0.15, 0.03, 0.06, 0.12, 0.03, '#e08aa8'], [-0.14, 0.0, 0.18, 0.1, 0.1, 0.03, '*#ffd040'], [0.04, 0.0, 0.18, 0.1, 0.1, 0.03, '*#ffd040'], [-0.08, -0.16, 0.19, 0.04, 0.09, 0.03, '#fffaf0'], [0.04, -0.16, 0.19, 0.04, 0.09, 0.03, '#fffaf0'], [-0.1, -0.27, -0.06, 0.06, 0.12, 0.06, '#2c1e3a'], [0.04, -0.27, -0.06, 0.06, 0.12, 0.06, '#2c1e3a']], 0, 0.35, 0, f.root, 'bat');
     for (const s of [1, -1]) { const g = f.joint([[0, 0, 0.08, 0.36, 0.06, 0.07, '#46325c'], [0.02, 0.0, -0.22, 0.34, 0.035, 0.3, '#7b5a96']], s * 0.14, 0.08, 0, p.b, 'batw'); g.scale.x = s; p[s > 0 ? 'l' : 'r'] = g; p[s > 0 ? 'l2' : 'r2'] = f.joint([[0, 0, 0.06, 0.34, 0.06, 0.07, '#46325c'], [0, 0.0, -0.2, 0.14, 0.035, 0.27, '#9270b0'], [0.14, 0.0, -0.12, 0.13, 0.035, 0.19, '#7b5a96'], [0.3, 0.02, 0.05, 0.07, 0.09, 0.12, '#efe6d2']], 0.36, 0, 0, g, 'batv'); } p.b.scale.setScalar(1.2);
   },
-  mimic(f, p) { // to the last nail a chest, until it is not
+  mimic(f, p) {
     const W = '#a8683a', D = '#7c4929', G = '#ffce5c', T = '#fffaf0';
     const teeth = (y: number, h: number): Box[] => [-0.3, -0.16, 0.05, 0.19].map(x => [x, y, 0.19, 0.1, h, 0.08, T] as Box);
     p.b = f.joint([[-0.42, 0, -0.3, 0.84, 0.4, 0.6, W], [-0.45, 0, -0.34, 0.12, 0.42, 0.68, G], [0.33, 0, -0.34, 0.12, 0.42, 0.68, G], [-0.33, 0.39, -0.25, 0.66, 0.025, 0.42, '#5a1432'], [-0.42, 0.39, 0.2, 0.84, 0.03, 0.1, D], ...teeth(0.4, 0.15)], 0, 0, 0, f.root, 'mim');
@@ -166,12 +158,10 @@ const LOOK: Record<EnemyId, (f: Foe, p: P) => void> = { ...DEAD_LOOK,
     p.h = f.joint([[-0.29, 0, -0.28, 0.58, 0.46, 0.5, M], [-0.24, 0.42, -0.26, 0.48, 0.14, 0.42, L], [-0.13, 0.54, -0.34, 0.26, 0.14, 0.32, M], [-0.07, 0.6, -0.5, 0.14, 0.12, 0.22, D], [-0.22, 0.04, 0.2, 0.44, 0.34, 0.04, '#12081a'], [-0.3, -0.02, 0.19, 0.09, 0.46, 0.09, G], [0.21, -0.02, 0.19, 0.09, 0.46, 0.09, G], [-0.22, 0.37, 0.19, 0.44, 0.07, 0.09, G], [-0.07, 0.08, 0.235, 0.14, 0.26, 0.03, E], [-0.13, 0.15, 0.23, 0.26, 0.12, 0.03, E], [-0.03, 0.13, 0.26, 0.06, 0.16, 0.02, '#12081a']], 0, 0.88, 0.02, f.root, 'seeh');
     const arm: Box[] = [[-0.1, -0.3, -0.11, 0.2, 0.34, 0.22, M], [-0.15, -0.46, -0.16, 0.3, 0.18, 0.34, L], [-0.16, -0.48, -0.17, 0.32, 0.05, 0.36, G], [-0.05, -0.56, -0.05, 0.1, 0.1, 0.12, '#cbb6e8']]; p.l = f.joint(arm, 0.37, 0.84, 0, f.root, 'seea'); p.r = f.joint(arm, -0.37, 0.84, 0, f.root, 'seea');
     p.w = f.joint([[-0.035, -0.62, -0.035, 0.07, 1.4, 0.07, '#5b3a29'], [-0.2, 0.76, -0.05, 0.08, 0.32, 0.1, G], [0.12, 0.76, -0.05, 0.08, 0.32, 0.1, G], [-0.2, 0.72, -0.05, 0.4, 0.07, 0.1, G], [-0.2, 1.06, -0.05, 0.14, 0.07, 0.1, G], [0.06, 1.06, -0.05, 0.14, 0.07, 0.1, G], [-0.09, 0.84, -0.09, 0.18, 0.18, 0.18, E], [-0.05, 0.8, -0.05, 0.1, 0.26, 0.1, E]], 0, -0.5, 0.04, p.r, 'seew');
-    // the ward it holds over a friend: a turning cage of light and the thread that feeds it. They live in the world, not on its body.
     const cage = new THREE.Group(), plates: Box[] = []; for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU, x = Math.cos(a), z = Math.sin(a), lo = i % 2 ? 0.1 : 0.55; plates.push([x - 0.07, lo, z - 0.07, 0.14, 0.38, 0.14, E], [x - 0.04, lo + 0.45, z - 0.04, 0.08, 0.1, 0.08, '*#e6fff6']); } p.q = f.joint(plates, 0, 0, 0, cage, 'ward'); const thread = new THREE.Group(); p.z = f.joint([[-0.5, -0.5, 0, 1, 1, 1, E]], 0, 0, 0, thread, 'thread'); f.extras.push(cage, thread); cage.visible = thread.visible = false; for (const g of [p.q, p.z]) g.children[0].castShadow = false;
   },
 };
 
-/* ---------- minds: what each does once it has seen the hero. d = distance, a = direction to the hero ---------- */
 type Mind = (f: Foe, E: Enemies, dt: number, d: number, a: number) => void;
 const stride = (f: Foe, k: number, amp = 0.8) => { const s = Math.sin(f.t * k) * Math.min(1, Math.hypot(f.vx, f.vz) / 1.5) * amp; if (f.p.a) f.p.a.rotation.x = s; if (f.p.c) f.p.c.rotation.x = -s; return s; };
 const MIND: Record<EnemyId, Mind> = { ...DEAD_MIND,
@@ -184,7 +174,6 @@ const MIND: Record<EnemyId, Mind> = { ...DEAD_MIND,
   },
   shade(f, E, dt, d, a) {
     f.pos.y += (E.g.world.floorAt(f.pos.x, f.pos.y + 1.2, f.pos.z) + 0.18 + Math.sin(f.t * 2.5) * 0.12 - f.pos.y) * Math.min(1, dt * 6); const p = f.p, L = E.g.lumi?.root.position;
-    // Lumi's glow eats at them
     if (L && Math.hypot(L.x - f.pos.x, L.z - f.pos.z) < 2.6 && f.state !== 'gone') { f.shine = 0.55; f.wait += dt; if (f.wait > 0.9) { f.wait = 0; E.wound(f, 1, '#8fe3ff'); E.g.bits.sparkle?.(f.pos.x, f.pos.y + 1, f.pos.z, ['#8fe3ff', '#d8f7ff'], 5, 1.5); if (f.dying) return; } } else f.shine = Math.min(1, f.shine + dt);
     p.t.rotation.x = 0.35 + Math.sin(f.t * 4) * 0.12; p.b.rotation.x = 0.12;
     if (f.state === 'wind') { f.vx = f.vz = 0; const u = Math.min(1, f.st / 0.4); p.l.rotation.set(-2.6 * u, 0, 0.5 * u); p.r.rotation.set(-2.6 * u, 0, -0.5 * u); p.b.rotation.x = -0.25 * u; if (f.st > 0.62) { f.go('claw'); f.vx = Math.sin(f.aim) * 7; f.vz = Math.cos(f.aim) * 7; E.fx.slash(f.pos.x, f.pos.y + 0.8, f.pos.z, f.aim, 2, 0.6, 2.2, 1, 0.26, ['#f6d9ff', '#a45cff', '#3a1470'], 0.3); E.fx.slash(f.pos.x, f.pos.y + 0.8, f.pos.z, f.aim, 2, 0.6, 2.2, -1, 0.26, ['#f6d9ff', '#a45cff', '#3a1470'], 0.3); E.g.sfx('swing', 0.5, f.pos.x, f.pos.z); E.cone(f, f.aim, 2.2, 1.0, f.dmg, 6); } return; }
@@ -214,7 +203,7 @@ const MIND: Record<EnemyId, Mind> = { ...DEAD_MIND,
     if (f.state === 'wind') { f.vx = f.vz = 0; const u = Math.min(1, f.st / 0.3); p.r.rotation.set(-1.4, 0, 0); p.r.rotation.y = -1.9 * u; p.b.rotation.y = -0.5 * u; p.l.rotation.x = 0.3; if (f.st > 0.48) { f.go('cut'); f.n++; f.vx = Math.sin(f.aim) * 8; f.vz = Math.cos(f.aim) * 8; E.fx.slash(f.pos.x + Math.sin(f.aim) * 0.7, f.pos.y + 0.8, f.pos.z + Math.cos(f.aim) * 0.7, f.aim, 2.4, 0.6, 2.1, f.n % 2 ? 1 : -1, 0.24, ['#ffffff', '#ff9a8a', '#a02a2a'], 0.15); E.g.sfx('fx:blade_0', 0.6, f.pos.x, f.pos.z); E.cone(f, f.aim, 2.7, 1.0, f.dmg, 7); } return; }
     if (f.state === 'cut') { f.vx *= Math.exp(-dt * 7); f.vz *= Math.exp(-dt * 7); p.r.rotation.y = Math.min(1.3, -1.9 + f.st * 26); p.b.rotation.y = 0.5; if (f.st > 0.34) { if (f.n < 2 && d < 3) { f.aim = a; f.go('wind'); f.st = 0.12; f.mk = E.fx.mark('cone', f.pos.x, f.pos.y, f.pos.z, a, 2.7, 1.0, 0.36); } else { f.wait = rnd(2.6, 1.4); f.n = 0; f.go('tired'); } } return; }
     if (f.state === 'tired') { f.vx = f.vz = 0; p.b.rotation.x = 0.35 + Math.sin(f.t * 9) * 0.05; p.r.rotation.set(-0.2, 0, 0); p.l.rotation.set(0, 0, 0); if (f.st > 0.8) f.go('guard'); return; }
-    f.state = 'guard'; p.r.rotation.set(-0.7 + s * 0.2, -0.4, 0); p.l.rotation.set(-1.35, -0.45, 0); f.wait -= dt; // shield up, circling
+    f.state = 'guard'; p.r.rotation.set(-0.7 + s * 0.2, -0.4, 0); p.l.rotation.set(-1.35, -0.45, 0); f.wait -= dt;
     if (d < 3.2 && f.wait <= 0 && E.token(f)) { f.aim = a; f.go('wind'); f.mk = E.fx.mark('cone', f.pos.x, f.pos.y, f.pos.z, a, 2.7, 1.0, 0.48); E.g.sfx('foe:bandit_growl', 0.5, f.pos.x, f.pos.z); return; } if (d > 3.6) E.walk(f, a, f.speed, dt); else if (d < 2.2 && f.wait > 0) E.walk(f, a + Math.PI, f.speed * 0.8, dt); else E.walk(f, a + 1.5 * f.side, f.speed * 0.6, dt); if (Math.random() < dt * 0.5 || f.bumped) f.side *= -1;
   },
   golem(f, E, dt, d, a) {
@@ -274,13 +263,11 @@ const MIND: Record<EnemyId, Mind> = { ...DEAD_MIND,
   bellback(f, E, dt, d, a) {
     const p = f.p, g = E.g, x = f.pos.x, y = f.pos.y, z = f.pos.z, P = Math.PI * 2, W = ['#ffffff', '#8fe3ff', '#3f8fd8'], Y = ['#fff3c8', '#ffce5c', '#a9783c'], R = () => Math.random() - 0.5, at = () => Math.random();
     const dot = (X: number, Yy: number, Z: number, c: string, life: number, size: number, vx = 0, vy = 0, vz = 0, gr = 0) => g.bits.spark?.(X, Yy, Z, vx, vy, vz, c, life, size, gr);
-    // a shockwave made of square pixels that walks outward: jump over it
     const wave = (from: number, to: number, age: number, speed: number, bit: number, cols: string[]) => { const r = from + age * speed; if (age < 0 || r > to) return; if (Math.floor(age * 16) !== Math.floor((age - dt) * 16)) for (let i = 0; i < 40; i++) { const q = (i / 40) * P + bit, X = x + Math.sin(q) * r, Z = z + Math.cos(q) * r, h = g.world.floorAt(X, y + 1.2, Z); if (Math.abs(h - y) > 1.6) continue; dot(X, h + 0.18, Z, cols[i % 2 + 1], 0.22, 0.34); if (i % 2) dot(X, h + 0.52, Z, cols[0], 0.2, 0.18); } if (!(f.hits & (1 << bit)) && Math.abs(d - r) < 0.45 && g.hero.pos.y - y < 0.4 && E.hitHero(f.dmg, x, z, 9, y)) f.hits |= 1 << bit; };
-    // little pixel music note that floats up in one piece
     const note = (X: number, Yy: number, Z: number, c: string) => { const vx = R() * 1.6, vz = R() * 1.6; for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1], [1, 2], [1, 3], [1, 4], [2, 4], [3, 3]]) dot(X + i * 0.085, Yy + j * 0.085, Z, c, 0.9, 0.085, vx, 1.3, vz); };
     const mace = () => { const v = f.pos.clone().set(0, -1.1, 0.98); p.r.localToWorld(v); return v; };
     let lean = 0.12, armR = 0, armL = 0, outR = -0.12, outL = 0.12, yawR = 0, twist = 0, sink = 0, walk = 0, shakeBell = 0;
-    if (f.state === 'wind') { // overhead slam: the mace drinks light first
+    if (f.state === 'wind') {
       f.vx = f.vz = 0; const u = Math.min(1, f.st / 0.85), e = u * u * (3 - 2 * u); armR = -2.75 * e; armL = -1.7 * e; lean = 0.12 - 0.34 * e; shakeBell = u * 0.05;
       const m = mace(); for (let k = 0; k < 2; k++) if (at() < dt * 40) { const ox = R() * 2.4, oy = R() * 2, oz = R() * 2.4; dot(m.x + ox, m.y + oy, m.z + oz, W[k + 1], 0.22, 0.16, -ox / 0.22, -oy / 0.22, -oz / 0.22); } dot(m.x, m.y, m.z, at() < 0.5 ? W[0] : W[1], 0.1, 0.3 + u * 0.55);
       if (f.st > 1.15) { f.go('slam'); f.n = 0; f.hits = 0; f.tx = x + Math.sin(f.aim) * 1.5; f.tz = z + Math.cos(f.aim) * 1.5; }
@@ -290,7 +277,7 @@ const MIND: Record<EnemyId, Mind> = { ...DEAD_MIND,
         g.bits.burst(f.tx, y + 0.3, f.tz, ['#8a5f43', '#6d7183', '#cbbf9a'], 26, 6); for (let i = 0; i < 16; i++) { const q = (i / 16) * P, v = i % 2 ? 7 : 4.5; dot(f.tx, y + 0.3, f.tz, Y[i % 3], 0.34, i % 2 ? 0.16 : 0.24, Math.sin(q) * v, 2.2, Math.cos(q) * v, 11); } for (let j = 0; j < 7; j++) dot(f.tx, y + 0.2 + j * 0.3, f.tz, W[j % 2], 0.2 + j * 0.02, 0.34 - j * 0.03); }
       if (f.n) wave(1.4, 7.8, f.st - 0.14, 9, 0, W);
       if (f.st > 1.5) { f.wait = 1 + at(); f.go('hunt'); }
-    } else if (f.state === 'aim') { // sweep, winding back
+    } else if (f.state === 'aim') {
       f.vx = f.vz = 0; const u = Math.min(1, f.st / 0.45); armR = -1.25 * u; yawR = -1.7 * u; twist = -0.55 * u; armL = -0.6 * u; outL = 0.5;
       const m = mace(); if (at() < dt * 30) dot(m.x + R() * 0.6, m.y + R() * 0.6, m.z + R() * 0.6, Y[0], 0.25, 0.09, 0, 1, 0);
       if (f.st > 0.65) { f.go('claw'); f.n = 0; g.sfx('heavy', 0.8, x, z); g.sfx('swing', 1, x, z); }
@@ -299,12 +286,12 @@ const MIND: Record<EnemyId, Mind> = { ...DEAD_MIND,
       if (f.st < 0.26) for (let i = 0; i < 9; i++) { const q = f.aim - 1.7 + 3.3 * Math.max(0, k - i * 0.028); for (let j = 0; j < 3; j++) { const r = 3.95 - j * 0.5; dot(x + Math.sin(q) * r, y + 0.85 + j * 0.05, z + Math.cos(q) * r, Y[j], 0.24 - j * 0.03, 0.27 - j * 0.05 - i * 0.016); } }
       if (!f.n && f.st > 0.1) { f.n = 1; E.cone(f, f.aim, 4.2, 1.7, f.dmg, 13); g.shake(0.2); }
       if (f.st > 0.8) { f.wait = 0.9 + at(); f.go('hunt'); }
-    } else if (f.state === 'hide') { // under the bell: nothing gets in, three tolls get out
+    } else if (f.state === 'hide') {
       f.vx = f.vz = 0; sink = Math.min(1, f.st * 3.5, Math.max(0, (3.6 - f.st) * 3)); 
       if (f.st > 0.3 && !f.n) { f.n = 1; g.shake(0.3); g.sfx('boss_slam', 0.7, x, z); g.bits.burst(x, y + 0.2, z, ['#cbbf9a', '#8a5f43'], 22, 4.5); }
       for (let i = 0; i < 3; i++) { const t0 = 0.9 + i * 0.7; if (f.st >= t0 && f.st - dt < t0) { g.sfx('foe:bellback_toll', 0.9, x, z); g.shake(0.22); for (let k = 0; k < 3; k++) note(x + R() * 1.4, y + 1.9, z + R() * 1.4, k % 2 ? W[1] : Y[1]); } const age = f.st - t0; if (age >= 0 && age < 0.25) shakeBell = 0.16 * (1 - age * 4); wave(1.1, 9, age, 6.5, i, i % 2 ? Y : W); }
       if (f.st > 3.6) { f.go('tired'); g.sfx('land', 0.7, x, z); }
-    } else if (f.state === 'tired') { // wide open
+    } else if (f.state === 'tired') {
       f.vx = f.vz = 0; lean = -0.1 + Math.sin(f.t * 5) * 0.04; armR = 0.15; outR = -0.6; outL = 0.6; if (at() < dt * 12) dot(x + Math.sin(f.yaw) * 0.75 + R() * 0.3, y + 1.15, z + Math.cos(f.yaw) * 0.75 + R() * 0.3, W[1], 0.5, 0.1, 0, 0.9, 0);
       if (f.st > 2.2) { f.wait = 0.6; f.go('hunt'); }
     } else {
@@ -340,13 +327,11 @@ const MIND: Record<EnemyId, Mind> = { ...DEAD_MIND,
     E.walk(f, d > 7.6 ? a + 0.3 * f.side : d < 5.4 ? a + Math.PI - 0.6 * f.side : a + (Math.PI / 2) * f.side, f.speed * (d < 2.6 ? 0.55 : d < 4 ? 1.1 : 0.8), dt); if (Math.random() < dt * 0.3 || f.bumped) f.side *= -1;
   },
 };
-/** The husk drops its shield and points. */
 const LUNGE = (f: Foe, E: Enemies, a: number) => { f.aim = a; f.go('aim'); f.mk = E.fx.mark('line', f.pos.x, f.pos.y, f.pos.z, a, 8.8, 1.3, 1); E.g.sfx('foe:husk_growl', 0.7, f.pos.x, f.pos.z); };
 const WINDUPS = new Set(['wind', 'aim', 'cast', 'spit', 'club', 'rush', 'claw', 'leap', 'cut', 'slam', 'rise', 'bash', 'lash']);
 
-/* ================= the director ================= */
 export class Enemies implements EnemiesApi {
-  readonly fx: Fx; foes: Foe[] = []; readonly horde = new Horde(this); private chief: Boss | null = null; /** seconds of web or frost on the hero; game.ts halves the walking speed meanwhile */ slow = 0; /** 0..1: how hard the Dark presses in, healed land or not */ siege = 0; /** true: nothing comes by itself */ quiet = false; private actor: Foe | null = null; private tasks: { t: number; f: () => void }[] = []; private fires: { x: number; y: number; z: number; t: number }[] = []; private fireT = 0; private soulRoom = 1.2; private ghostMats = new Map<EliteId, ReturnType<typeof bodyMat>>(); private haloMats = new Map<string, THREE.MeshBasicMaterial>(); private next = 2; private soul = 0; private barGeo = new THREE.PlaneGeometry(1, 1); private barBack = new THREE.MeshBasicMaterial({ color: '#1b1a2b', depthTest: false, transparent: true }); private barFill = new THREE.MeshBasicMaterial({ color: '#ff5a4a', depthTest: false, transparent: true });
+  readonly fx: Fx; foes: Foe[] = []; readonly horde = new Horde(this); private chief: Boss | null = null; slow = 0; siege = 0; quiet = false; private actor: Foe | null = null; private tasks: { t: number; f: () => void }[] = []; private fires: { x: number; y: number; z: number; t: number }[] = []; private fireT = 0; private soulRoom = 1.2; private ghostMats = new Map<EliteId, ReturnType<typeof bodyMat>>(); private haloMats = new Map<string, THREE.MeshBasicMaterial>(); private next = 2; private soul = 0; private barGeo = new THREE.PlaneGeometry(1, 1); private barBack = new THREE.MeshBasicMaterial({ color: '#1b1a2b', depthTest: false, transparent: true }); private barFill = new THREE.MeshBasicMaterial({ color: '#ff5a4a', depthTest: false, transparent: true });
   constructor(readonly g: Game) { this.fx = new Fx(g.scene, g.world, () => g.view?.camera); }
 
   get count() { let n = 0; for (const f of this.foes) if (!f.dying && !f.fading) n++; return n; }
@@ -357,17 +342,15 @@ export class Enemies implements EnemiesApi {
     const b = this.chief; if (b && !b.dead && !b.hidden) for (const o of b.orbs) { const d = Math.hypot(o.x - x, o.z - z) - o.r; if (d < bd) { bd = d; best = o; } }
     return best ? { x: best.x, y: best.y, z: best.z } : null;
   }
-  /** the one foe every blow goes to, until it falls */ focus: Unit | null = null; /** blows look for the nearest foe by themselves */ auto = false; private tapped: Unit | null = null; private tappedT = 0; private last: Unit | null = null;
+  focus: Unit | null = null; auto = false; private tapped: Unit | null = null; private tappedT = 0; private last: Unit | null = null;
   private up(u: Unit | null): u is Unit { return !!u && (u instanceof Foe ? !u.dying && !u.fading && this.foes.includes(u) : u === this.chief && !u.dead); }
-  /** the part of it that is closest to a point: a dragon has more than one */ private spot(u: Unit, x: number, z: number) { if (u instanceof Foe) return u.pos; let b = u.orbs[0], d = 1e9; for (const o of u.orbs) { const q = Math.hypot(o.x - x, o.z - z) - o.r; if (q < d) { d = q; b = o; } } return b; }
-  /** keep to this one; null lets go */ lock(u: Unit | null) { this.focus = u; this.tapped = null; }
-  /** a finger on a foe: this one first, for a moment */ tap(u: Unit) { this.tapped = u; this.tappedT = 0.9; }
-  /** the foe under a finger or the mouse */
+  private spot(u: Unit, x: number, z: number) { if (u instanceof Foe) return u.pos; let b = u.orbs[0], d = 1e9; for (const o of u.orbs) { const q = Math.hypot(o.x - x, o.z - z) - o.r; if (q < d) { d = q; b = o; } } return b; }
+  lock(u: Unit | null) { this.focus = u; this.tapped = null; }
+  tap(u: Unit) { this.tapped = u; this.tappedT = 0.9; }
   under(sx: number, sy: number, near: number, project: (x: number, y: number, z: number) => readonly [number, number]): Unit | null {
     let best: Unit | null = null; const look = (u: Unit, p: { x: number; y: number; z: number }, high: number) => { for (const h of [0.2, high * 0.5, high]) { const [a, b] = project(p.x, p.y + h, p.z), d = Math.hypot(a - sx, b - sy); if (d < near) { near = d; best = u; } } };
     for (const f of this.foes) if (!f.dying && !f.fading && !f.hidden) look(f, f.pos, 1.2); const b = this.chief; if (b && !b.dead) { look(b, b.pos, 2.6); if (!b.hidden) for (const o of b.orbs) look(b, o, 1.6); } return best;
   }
-  /** Who the next blow is for: the locked one, the one just tapped, or the nearest that can be seen. Two that are equally close do not take turns. */
   pick(x: number, z: number, r: number): Unit | null {
     for (const u of [this.focus, this.tapped]) if (u && !u.hidden && Math.hypot(u.pos.x - x, u.pos.z - z) < 24) return u;
     const y = this.g.hero.pos.y; let best: Unit | null = null, bd = r; for (const f of this.foes) { if (f.dying || f.fading || f.hidden) continue; const d = Math.hypot(f.pos.x - x, f.pos.z - z); if (d > r || (f.asleep && d > 2.4) || Math.abs(f.pos.y - y) > (f.flies ? 7 : 4)) continue; const k = d - (f === this.last ? 0.7 : 0); if (k < bd && (d < 2.6 || this.sees(f))) { bd = k; best = f; } }
@@ -375,9 +358,7 @@ export class Enemies implements EnemiesApi {
   }
   aimAt(x: number, z: number, r: number) { const u = this.pick(x, z, r); if (!u) return null; const p = this.spot(u, x, z); return { x: p.x, y: p.y, z: p.z }; }
   private watch(dt: number) { const h = this.g.hero.pos; if ((this.tappedT -= dt) <= 0 || !this.up(this.tapped)) this.tapped = null; if (this.focus && (!this.up(this.focus) || Math.hypot(this.focus.pos.x - h.x, this.focus.pos.z - h.z) > 30 || this.g.hp <= 0)) this.focus = null; if (this.last && !this.up(this.last)) this.last = null; }
-  /** Everything fades away. A running boss stays, unless the hero has fallen. */
   clear() { for (const f of this.foes) if (!f.dying) { f.drop(); f.fading = f.fading || 0.6; } this.fx.clearShots(); this.calm(); this.slow = 0; if (this.chief && !this.chief.dead && this.g.hp <= 0) this.dismiss(); }
-  /** Forget every blast and puddle still to come. */
   calm() { this.tasks.length = 0; this.fires.length = 0; }
   after(t: number, f: () => void) { this.tasks.push({ t, f }); }
   dismiss() { const b = this.chief; if (!b) return; b.cleanup(); this.g.scene.remove(b.root); this.chief = null; this.fx.clearShots(); this.fx.clearMarks(); this.g.ui.bossBar(null); }
@@ -385,15 +366,12 @@ export class Enemies implements EnemiesApi {
 
   spawn(id: EnemyId, x: number, z: number, y?: number) { this.make(id, x, y ?? this.g.world.floorAt(x, Math.min(H, this.g.hero.pos.y + 6), z), z, true); }
   private tierAt(x: number, z: number): number { const w = this.g.world as unknown as { beaconFor?: (x: number, z: number) => { tier?: number } | null }; let t: number | undefined; if (this.g.world.gen > 10 && !inAbyss(x, z) && !inDream(x, z)) return this.g.world.zone(x, z); try { t = w.beaconFor?.(x, z)?.tier; } catch { t = undefined; } return clamp(Math.round(t ?? 1 + Math.hypot(x, z) / 110), 1, 5); }
-  /** For arenas, blood moons and tests. */
   spawnElite(id: EnemyId, x: number, z: number, elite: EliteId = pick(KINDS), tier?: number): Foe { return this.make(id, x, this.g.world.floorAt(x, Math.min(H, this.g.hero.pos.y + 6), z), z, true, 1, tier, elite); }
   make(id: EnemyId, x: number, y: number, z: number, called: boolean, size = 1, tier = this.tierAt(x, z), elite: EliteId | null = null): Foe {
     if (size < 1 || id === 'undead' || id === 'undead_giant') elite = null; if (elite === 'giant') size *= 1.45;
     const w = this.g.world, f = new Foe(id, this.g.underground > 0.5 ? 'under' : w.biome(Math.floor(x), Math.floor(z)), size), s = STAT[id]; f.tier = tier; f.max = f.hp = Math.max(1, Math.round(s.hp * HP[clamp(tier, 1, 5)] * (size < 1 ? 0.4 : 1) * (elite ? (elite === 'giant' ? 2.7 : 2.1) : 1))); f.dmg = s.dmg + Math.min(2, BITE[clamp(tier, 1, 5)] + (elite && tier > 1 ? 1 : 0)); if (isDead(id)) f.dmg = s.dmg * (1 + BITE[clamp(tier, 1, 5)] * (id === 'undead' ? 0.5 : 0.25)) + (elite ? 1 : 0); if (id === 'undead') this.horde.strip(f); f.called = called; f.awake = called && id !== 'mimic'; if (f.awake) this.senses.tell(f); if (elite) this.crown(f, elite); f.place(x, y, z); f.yaw = id === 'mimic' ? Math.round(Math.atan2(this.g.hero.pos.x - x, this.g.hero.pos.z - z) / (Math.PI / 2)) * (Math.PI / 2) : rnd(TAU); f.root.position.copy(f.pos); for (const o of f.extras) this.g.scene.add(o); this.foes.push(f); this.g.scene.add(f.root); return f;
   }
 
-  /* ---------- helpers for minds and bosses ---------- */
-  /** Hurt the hero, unless they are rolling right through it. `ground`: a puddle that just lies there, so dodging it is nothing to be proud of. */
   hitHero(dmg: number, x: number, z: number, kb = 7, y?: number, tall = 2.4, ground = false): boolean {
     const h = this.g.hero; if (this.g.hp <= 0) return false; if (y !== undefined && (h.pos.y > y + tall || h.pos.y < y - 1.6)) return false;
     if (h.rolling > 0) { if (!ground) h.onDodge?.(); return false; } if (h.inv > 0) return false; this.g.hurtHero(dmg, x, z, kb); if (this.actor?.elite) this.fed(this.actor); return true;
@@ -402,15 +380,12 @@ export class Enemies implements EnemiesApi {
   circle(x: number, z: number, r: number, dmg: number, kb: number, y?: number) { return Math.hypot(this.hx - x, this.hz - z) < r + 0.15 && this.hitHero(dmg, x, z, kb, y); }
   cone(f: Unit, yaw: number, r: number, half: number, dmg: number, kb: number, y = f.pos.y) { const dx = this.hx - f.pos.x, dz = this.hz - f.pos.z, d = Math.hypot(dx, dz), a = Math.atan2(dx, dz) - yaw; return d < r + 0.15 && (d < Math.min(f.r + 0.4, 0.9) || Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < half + 0.3 / Math.max(d, 1.5)) && this.hitHero(dmg, f.pos.x, f.pos.z, kb, y); }
   line(x: number, z: number, yaw: number, len: number, w: number, dmg: number, kb: number, y?: number) { const dx = this.hx - x, dz = this.hz - z, s = Math.sin(yaw), c = Math.cos(yaw), al = dx * s + dz * c; return al > -0.2 && al < len + 0.15 && Math.abs(dx * c - dz * s) < w / 2 + 0.2 && this.hitHero(dmg, x, z, kb, y); }
-  /** Not everyone may attack at once. */
   token(f: Foe): boolean { let n = 0; for (const o of this.foes) if (o !== f && !o.dying && WINDUPS.has(o.state)) n++; return n < (this.chief ? 1 : f.tier > 3 ? 4 : 3) && this.g.hp > 0; }
   sees(f: Unit): boolean { const w = this.g.world, h = this.g.hero.pos, n = Math.ceil(Math.hypot(h.x - f.pos.x, h.z - f.pos.z)); for (let i = 1; i < n; i++) { const k = i / n; if (w.get(Math.floor(f.pos.x + (h.x - f.pos.x) * k), Math.floor(f.pos.y + (h.y - f.pos.y) * k + 0.8), Math.floor(f.pos.z + (h.z - f.pos.z) * k))) return false; } return true; }
-  /** Walk in a direction, sidestepping whatever is in the way. */
   walk(f: Foe, yaw: number, speed: number, dt: number) {
     if (f.ken.see && speed > 0) { const p = this.g.hero.pos, off = yaw - Math.atan2(p.x - f.pos.x, p.z - f.pos.z), o = Math.atan2(Math.sin(off), Math.cos(off)); if (Math.abs(o) < 1.1 && Math.hypot(p.x - f.pos.x, p.z - f.pos.z) > 1.3) { const q = this.senses.toward(f, dt); if (q === null) speed = 0; else if (!f.ken.straight) { const k = Math.min(1, dt * 8), y = q + o * 0.15; f.vx += (Math.sin(y) * speed - f.vx) * k; f.vz += (Math.cos(y) * speed - f.vz) * k; return; } } }
     if (f.bumped && f.sideT <= 0) { f.sideT = 0.7; f.side = Math.random() < 0.5 ? 1 : -1; } f.sideT -= dt; const y = f.sideT > 0 ? yaw + f.side * 1.2 : yaw, k = Math.min(1, dt * 8); f.vx += (Math.sin(y) * speed - f.vx) * k; f.vz += (Math.cos(y) * speed - f.vz) * k; }
 
-  /** Going somewhere without a fight in mind, each after its own fashion. */
   amble(f: Foe, yaw: number, speed: number, dt: number) {
     if (f.flies) f.pos.y += (this.g.world.floorAt(f.pos.x, f.pos.y + 1.2, f.pos.z) + 0.5 - f.pos.y) * Math.min(1, dt * 4);
     if (f.id === 'slime') { if (!f.grounded) return; f.vx *= 0.75; f.vz *= 0.75; f.hop -= dt; f.face(yaw, dt, 5); if (f.hop <= 0 && speed) { f.yaw = yaw; f.vx = Math.sin(yaw) * speed; f.vz = Math.cos(yaw) * speed; f.vy = 5.4; f.grounded = false; f.hop = rnd(0.6, 0.3); } return; }
@@ -418,7 +393,6 @@ export class Enemies implements EnemiesApi {
   }
   readonly senses = new Senses(this);
 
-  /* ---------- elites ---------- */
   private hue(color: string) { let m = this.haloMats.get(color); if (!m) this.haloMats.set(color, m = new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true })); return m; }
   private crown(f: Foe, elite: EliteId) {
     const E = ELITE[elite], R = STAT[f.id].r + 0.38, boxes: Box[] = []; f.elite = elite; if (elite === 'swift') f.speed *= 1.4; if (elite === 'giant') { f.speed *= 0.85; f.kbMul *= 0.5; }
@@ -426,7 +400,6 @@ export class Enemies implements EnemiesApi {
     if (elite === 'swift') { let m = this.ghostMats.get(elite); if (!m) { this.ghostMats.set(elite, m = bodyMat()); m.u.uTint.value.set(0.5, 1.5, 0.9, 0.95); m.u.uFade.value = 0.42; } for (let i = 0; i < 3; i++) { const g = f.root.clone(true); g.traverse(o => { if (o instanceof THREE.Mesh) { o.material = m!; o.castShadow = false; } }); g.visible = false; f.extras.push(g); } }
   }
   private meet(f: Foe) { const E = ELITE[f.elite!], p = f.pos; f.met = true; this.fx.word('!', p.x, f.visY + f.h + 1.5, p.z, E.color, 2); this.fx.ring(p.x, p.y + 0.15, p.z, 0.3, 3.4, 0.9, 0.55, ['#ffffff', E.color, E.dim]); this.g.sfx(`foe:${f.id}_growl`, 1.2, p.x, p.z); this.g.sfx('horn', 0.25, p.x, p.z); this.g.shake(0.12); f.wait = Math.max(f.wait, 0.6); }
-  /** The elite's own blows have landed on the hero. */
   private fed(f: Foe) { const p = f.pos, h = this.g.hero.pos; if (f.elite === 'frozen') { this.slow = Math.max(this.slow, 1.4); this.g.sfx('ice', 0.4, h.x, h.z); } if (f.elite === 'vampire') { const n = Math.min(f.max - f.hp, Math.max(1, Math.round(f.max * 0.12))); for (let i = 0; i < 12; i++) this.g.bits.spark?.(h.x, h.y + 0.8, h.z, (p.x - h.x) * 2 + rnd(2, -2), rnd(2), (p.z - h.z) * 2 + rnd(2, -2), '#ff4a72', 0.5, 0.12); if (n > 0) { f.hp += n; this.fx.word('+' + n, p.x, f.visY + f.h + 0.5, p.z, '#ff4a72', 1.1); this.g.sfx('soul', 0.4, p.x, p.z); } } }
   private aura(f: Foe, dt: number, d: number) {
     const g = this.g, E = ELITE[f.elite!], p = f.pos; f.p.halo.rotation.y += dt * 1.6; f.power -= dt; if (Math.random() < dt * 9 && !f.hidden) g.bits.spark?.(p.x + rnd(1, -1) * f.r * 1.3, f.visY + rnd(f.h), p.z + rnd(1, -1) * f.r * 1.3, 0, 1.1, 0, Math.random() < 0.7 ? E.color : '#ffffff', 0.5, 0.09);
@@ -435,7 +408,6 @@ export class Enemies implements EnemiesApi {
     else if (f.elite === 'storm') { if (f.power <= 0 && d < 9) { f.power = rnd(4, 3); const h = g.hero.pos; g.sfx('zap', 0.4, p.x, p.z); for (let i = 0; i < 3; i++) { const x = h.x + (i ? rnd(2.8, -2.8) : 0), z = h.z + (i ? rnd(2.8, -2.8) : 0), y = g.world.floorAt(x, Math.min(H, h.y + 2.4), z), t = 1 + i * 0.18; this.fx.mark('circle', x, y, z, 0, 1.15, 0, t, '#ffd83c'); this.after(t, () => { this.bolt(x + rnd(1, -1), y + 7, z + rnd(1, -1), x, y + 0.2, z); this.fx.ring(x, y + 0.12, z, 0.2, 1.6, 0.7, 0.28, ['#ffffff', '#ffe95c', '#c98a1e']); g.sfx(i ? 'zap' : 'thunder', 0.5, x, z); this.circle(x, z, 1.15, f.dmg, 6, y); }); } } }
     else if (f.elite === 'giant') { if (f.power <= 0 && d < 5 && !WINDUPS.has(f.state) && (f.grounded || f.flies) && f.state !== 'dig' && f.state !== 'under' && f.state !== 'gone' && this.token(f)) { f.power = rnd(5, 3.6); f.hold = 0.9; f.tx = p.x; f.tz = p.z; f.mk = this.fx.mark('circle', p.x, p.y, p.z, 0, 3, 0, 0.9, '#ff7a3c'); } }
   }
-  /** Up, and down again on everybody's toes. */
   private stomp(f: Foe, dt: number) { const p = f.pos, was = f.hold; f.vx = f.vz = 0; f.hold -= dt; f.sq = f.hold > 0.45 ? 0.6 : -0.3; if (was > 0.45 && f.hold <= 0.45 && !f.flies) { f.vy = 4.4; f.grounded = false; } if (f.hold > 0) return; f.hold = 0; f.sq = 1; f.mk = null; f.wait = Math.max(f.wait, 0.7); this.fx.ring(p.x, p.y + 0.14, p.z, 0.4, 3.4, 1.3, 0.42, ['#ffffff', '#ffb27a', '#8a5f43']); this.fx.ring(p.x, p.y + 0.3, p.z, 0.2, 2, 0.8, 0.3, ['#ffffff', '#ffb27a', '#8a5f43']); this.g.bits.burst(p.x, p.y + 0.3, p.z, ['#8a5f43', '#cbbf9a', '#868a98'], 18, 6); this.g.shake(0.35); this.g.sfx('boss_slam', 0.6, p.x, p.z); this.circle(p.x, p.z, 3, f.dmg, 11, p.y); }
   private puddle(x: number, y: number, z: number) { if (this.fires.length >= 14) this.fires.shift(); this.fires.push({ x, y, z, t: 0 }); this.fx.mark('circle', x, y, z, 0, 0.85, 0, 0.8, '#ff7a2a'); }
   private hazards(dt: number) {
@@ -444,16 +416,13 @@ export class Enemies implements EnemiesApi {
     if (this.fires.length && this.fires[0].t > 3.2) this.fires.shift();
   }
   private nova(f: Foe) { f.power = 3; const p = f.pos; this.fx.mark('circle', p.x, p.y, p.z, 0, 1.7, 0, 0.55, '#5cc0f0'); this.g.sfx('ice', 0.4, p.x, p.z); this.after(0.55, () => { if (f.dead || f.fading) return; const b = rnd(TAU); this.g.sfx('ice', 0.8, p.x, p.z); this.fx.ring(p.x, p.y + 0.2, p.z, 0.3, 2.2, 0.8, 0.3, ['#ffffff', '#8fe3ff', '#3f8fd8']); for (let i = 0; i < 8; i++) { const a = b + (i / 8) * TAU, s = Math.sin(a), c = Math.cos(a); this.fx.shoot('shard', p.x + s * 0.6, f.visY + 0.6, p.z + c * 0.6, s * 7.5, 0, c * 7.5, 0.9, f.dmg, false, { by: f }); } }); }
-  /** Poses and place of one body onto its twin. */
   private copy(a: THREE.Object3D, b: THREE.Object3D) { b.position.copy(a.position); b.quaternion.copy(a.quaternion); b.scale.copy(a.scale); b.visible = a.visible; const n = Math.min(a.children.length, b.children.length); for (let i = 0; i < n; i++) this.copy(a.children[i], b.children[i]); }
   private spoils(f: Foe) {
     const g = this.g, p = f.pos, y = p.y + 0.7, E = ELITE[f.elite!]; g.drop(p.x, y, p.z, 'light_shard', f.tier > 3 ? 2 : 1); for (let i = 0; i < 4; i++) g.drop(p.x + rnd(0.7, -0.7), y, p.z + rnd(0.7, -0.7), 'coin', 1 + f.tier); if (Math.random() < 0.35 * statsOf(g).luck) g.drop(p.x, y, p.z, `core_${E.core || pick(['ember', 'frost', 'storm', 'soul'] as const)}`, 1);
     this.fx.ring(p.x, p.y + 0.2, p.z, 0.3, 4, 1.2, 0.5, ['#ffffff', E.color, E.dim]); g.bits.sparkle?.(p.x, p.y + 0.8, p.z, ['#ffffff', '#ffce5c', E.color], 34, 6, 1); g.hitStop(0.12); g.shake(0.3); g.sfx('crit', 0.6, p.x, p.z);
     if (f.elite === 'molten') { const x = p.x, z = p.z, y0 = p.y, dmg = f.dmg + 1; this.fx.mark('circle', x, y0, z, 0, 2.5, 0, 1.05, '#ff7a2a'); g.sfx('fx:heat_ready', 0.7, x, z); this.after(1.05, () => { this.fx.ring(x, y0 + 0.15, z, 0.3, 3, 1.4, 0.4, ['#fff4c4', '#ff9a3c', '#c8321e']); g.bits.sparkle?.(x, y0 + 0.6, z, ['#fff4c4', '#ff9a3c', '#e2483d'], 34, 8, 4); g.sfx('fire', 0.8, x, z); g.sfx('boss_slam', 0.5, x, z); g.shake(0.35); this.circle(x, z, 2.5, dmg, 11, y0); }); }
   }
-  /** A chest that breathes: closed and still, but now and then something looks out. */
   private doze(f: Foe) { const p = f.p, k = f.t % 4.4, peek = k > 3.7 && k < 4.25; f.state = 'sleep'; f.vx = f.vz = 0; f.p.b.position.y = 0; p.e.visible = p.t.visible = p.a.visible = p.c.visible = false; p.k.visible = peek && !(k > 3.93 && k < 4.02); p.h.rotation.x = peek ? -0.16 : 0; }
-  /** The seer looks after one friend at a time. */
   private tend(f: Foe) {
     const [cage, thread] = f.extras; let o = f.ward; if (o && (o.dead || o.fading || Math.hypot(o.pos.x - f.pos.x, o.pos.z - f.pos.z) > 12)) o = f.ward = null;
     if (!o && f.awake && f.born <= 0) { let bd = 9; for (const q of this.foes) if (q !== f && q.id !== 'seer' && !q.dead && !q.fading && q.warded <= 0 && !q.asleep) { const e = Math.hypot(q.pos.x - f.pos.x, q.pos.z - f.pos.z); if (e < bd) { bd = e; o = q; } } if (o) { f.ward = o; this.g.sfx('power', 0.3, o.pos.x, o.pos.z); this.fx.ring(o.pos.x, o.pos.y + 0.2, o.pos.z, 0.3, 1.8, 0.6, 0.4, ['#ffffff', '#7affd8', '#2a8a78']); } }
@@ -461,7 +430,6 @@ export class Enemies implements EnemiesApi {
     const x = f.pos.x, y = f.visY + 1.35, z = f.pos.z, dx = o.pos.x - x, dy = o.visY + o.h * 0.6 - y, dz = o.pos.z - z, l = Math.hypot(dx, dy, dz) || 0.01, w = 0.055 + Math.sin(f.t * 9) * 0.015; thread.position.set(x, y, z); thread.rotation.set(-Math.asin(dy / l), Math.atan2(dx, dz), 0, 'YXZ'); thread.scale.set(w, w, l); if (Math.random() < 0.25) { const k = Math.random(); this.g.bits.spark?.(x + dx * k, y + dy * k, z + dz * k, 0, 0.5, 0, '#e6fff6', 0.3, 0.08); }
   }
 
-  /* ---------- being hit ---------- */
   strike(h: Hit): number {
     const q = h as HitX, y = h.y; let n = 0; const seen: Unit[] = [];
     const test = (u: Unit) => {
@@ -470,7 +438,6 @@ export class Enemies implements EnemiesApi {
       if (hit < 0) return; q.skip?.add(u); seen.push(u); n++; this.blow(u, h, hit);
     };
     for (const f of this.foes) if (!f.dying && !f.fading) test(f); if (this.chief) test(this.chief);
-    // knock bolts and bones back at their owners
     if (!q.shot) for (const s of this.fx.shots) { if (s.good || s.kind === 'wave' || s.kind === 'blade' || s.kind === 'ball') continue; const dx = s.x - h.x, dz = s.z - h.z, d = Math.hypot(dx, dz); if (d > h.reach + 0.3 || (d > 0.8 && (dx * h.dirX + dz * h.dirZ) / d < h.arc - 0.2)) continue; s.good = true; const v = Math.hypot(s.vx, s.vz) * 1.4; s.vx = h.dirX * v; s.vz = h.dirZ * v; s.vy = 0; s.g = 0; s.life = 1.2; s.dmg = Math.max(4, h.dmg); this.g.sfx('parry', 0.7, s.x, s.z); this.g.bits.sparkle?.(s.x, s.y, s.z, ['#ffffff', '#ffce5c'], 10, 4); this.g.hitStop(0.05); }
     if (h.core === 'storm' && seen.length) this.chain(seen[0], h.dmg * 0.5, seen);
     return n;
@@ -479,17 +446,16 @@ export class Enemies implements EnemiesApi {
     const g = this.g, q = h as HitX, f = u instanceof Foe ? u : null; let dmg = u.guard(h.dmg, h, orb); const l = Math.hypot(u.pos.x - h.x, u.pos.z - h.z) || 1, round = h.arc < 0, kx = round ? (u.pos.x - h.x) / l : h.dirX, kz = round ? (u.pos.z - h.z) / l : h.dirZ, o = u.orbs[orb];
     if (dmg <= 0) { g.sfx('parry', 0.8, u.pos.x, u.pos.z); this.fx.word('BLOCK', u.pos.x, u.visY + u.h + 0.3, u.pos.z, '#cdd6e2', 0.85); g.bits.sparkle?.(u.pos.x - h.dirX * 0.5, u.visY + 0.9, u.pos.z - h.dirZ * 0.5, ['#ffffff', '#ffce5c'], 8, 3); u.kx += kx * 3; u.kz += kz * 3; if (f) f.wait -= 0.4; return; }
     const behind = !!q.back && kx * Math.sin(u.yaw) + kz * Math.cos(u.yaw) > 0.35; const star = statsOf(g); let crit = !!q.crit || behind || Math.random() < 0.06 + star.crit; if (behind) dmg *= 2 + star.critDmg; else if (crit) dmg *= (q.crit ? 1 : 1.5) + star.critDmg; if (u.brittle > g.t) { dmg *= 2; crit = true; } else if (u.frozen > 0) { dmg *= 1.5; crit = true; u.frozen = 0; g.bits.burst(u.pos.x, u.visY + u.h * 0.6, u.pos.z, ['#c4f2ff', '#8fe3ff', '#ffffff'], 16, 4); g.sfx('ice', 0.7, u.pos.x, u.pos.z); } if (u.stun > 0) dmg *= 1.25;
-    dmg = Math.max(1, Math.floor(dmg * rnd(1.08, 0.92) + Math.random())); /* fractions count as chances, so small weapons are not rounded up */ g.sfx(crit ? 'crit' : 'hit', f ? 0.7 : 0.9, u.pos.x, u.pos.z); /* and what it is made of */ g.sfx(f ? `foe:${f.id}_hit` : this.boss?.id === 'warden' ? 'fx:armor' : 'fx:flesh', 0.9, u.pos.x, u.pos.z);
+    dmg = Math.max(1, Math.floor(dmg * rnd(1.08, 0.92) + Math.random())); g.sfx(crit ? 'crit' : 'hit', f ? 0.7 : 0.9, u.pos.x, u.pos.z); g.sfx(f ? `foe:${f.id}_hit` : this.boss?.id === 'warden' ? 'fx:armor' : 'fx:flesh', 0.9, u.pos.x, u.pos.z);
     const x = o.x + (h.x - o.x) * 0.3, z = o.z + (h.z - o.z) * 0.3, y = clamp(h.y + 0.8, o.y + 0.2, o.y + o.h); this.fx.v.star(x, y, z, crit ? 1.25 : 0.72, crit ? 0.26 : 0.17, crit ? PALS.light : q.pal ? q.pal : h.core === 'ember' ? PALS.fire : h.core === 'frost' ? PALS.frost : h.core === 'storm' ? PALS.storm : h.core === 'soul' ? PALS.void : PALS.steel, crit ? 9 : 6); if (crit) g.bits.sparkle?.(x, y, z, ['#ffffff', '#ffce5c', '#ff8a3c'], 8, 5); if (f) g.bits.burst(x, y, z, STAT[f.id].gore, 5, 2.6);
     const k = u.kbMul * h.kb; u.kx += kx * k; u.kz += kz * k; if (f && k > 4 && !f.flies && f.grounded) { f.vy = Math.min(4, k * 0.4); f.grounded = false; }
-    const big = u.kbMul < 0.5; if (f && h.stun && f.immune <= 0 && (!big || h.stun >= 0.9 || !WINDUPS.has(f.state))) f.stun = Math.max(f.stun, h.stun * (f.id === 'golem' ? 0.5 : 1)); // the heavy ones shrug off taps in mid-swing
-    if (f && f.stun <= 0 && u.kbMul > 0.5 && f.state !== 'leap' && f.state !== 'under' && f.state !== 'rise' && f.state !== 'gone') { if (h.dmg >= f.max * 0.22 || q.heavy) { f.drop(); f.n = 0; f.go('hunt'); f.wait = Math.max(f.wait, 0.5); } } // light taps do not cancel a heavy's wind-up
+    const big = u.kbMul < 0.5; if (f && h.stun && f.immune <= 0 && (!big || h.stun >= 0.9 || !WINDUPS.has(f.state))) f.stun = Math.max(f.stun, h.stun * (f.id === 'golem' ? 0.5 : 1));
+    if (f && f.stun <= 0 && u.kbMul > 0.5 && f.state !== 'leap' && f.state !== 'under' && f.state !== 'rise' && f.state !== 'gone') { if (h.dmg >= f.max * 0.22 || q.heavy) { f.drop(); f.n = 0; f.go('hunt'); f.wait = Math.max(f.wait, 0.5); } }
     if (h.core === 'ember') { u.burn = 3; if (f) f.burnDmg = Math.max(1, Math.round(dmg * 0.18)); else (u as Boss).burnDmg = Math.max(1, Math.round(dmg * 0.18)); g.sfx('fire', 0.35, u.pos.x, u.pos.z); }
     if (h.core === 'frost') { u.frost = Math.min(3, u.frost + 1.1); if (f && u.frost > 2.6 && u.frozen <= 0) { u.frozen = 1.7; u.frost = 0; f.drop(); f.go('hunt'); f.n = 0; f.hidden = false; g.sfx('ice', 0.8, u.pos.x, u.pos.z); } }
     if (h.core === 'soul') { const sip = Math.min(this.soulRoom, Math.min(dmg, u.hp) * 0.05); this.soulRoom -= sip; this.soul += sip; for (let i = 0; i < 3; i++) { const dx = g.hero.pos.x - u.pos.x, dz = g.hero.pos.z - u.pos.z; g.bits.spark?.(u.pos.x, u.visY + 0.8, u.pos.z, dx * 2 + rnd(1, -1), rnd(1.5), dz * 2 + rnd(1, -1), '#c08bff', 0.45, 0.1); } if (this.soul >= 1) { this.soul -= 1; g.heal(1); g.sfx('soul', 0.5); this.fx.word('1', g.hero.pos.x, g.hero.pos.y + 1.9, g.hero.pos.z, '#8ff0a0'); } }
     if (f) { f.awake = true; this.senses.tell(f); for (const w of this.foes) if (w !== f && w.id !== 'mimic' && !w.dying && Math.hypot(w.pos.x - f.pos.x, w.pos.z - f.pos.z) < 6 && Math.abs(w.pos.y - f.pos.y) < 3) this.senses.tell(w); } const done = this.wound(u, dmg, crit ? '#ffce5c' : '#fff6e0', crit ? 1.35 : 1); g.emit({ k: 'hit', dmg: done }); if (f?.elite === 'frozen' && !f.dead && f.power <= 0 && done >= f.max * 0.1) this.nova(f); if (!f) (u as Boss).touched(orb, done);
   }
-  /** Damage without a blow: burning, lightning, light. */
   wound(u: Unit, dmg: number, color = '#ff9a3c', big = 0.85): number {
     if (u.dead) return 0; if (u instanceof Foe && u.warded > 0) { dmg = Math.max(1, Math.round(dmg / 2)); color = '#7affd8'; } u.hp -= dmg; u.flash = u.r > 0.6 ? 0.055 : 0.08; this.fx.word(String(Math.round(dmg)), u.pos.x + rnd(0.5, -0.5), u.visY + Math.min(u.h, 2.6) + 0.35, u.pos.z, color, big);
     if (u instanceof Foe) { u.hurtT = 3; u.sq = 0.35; if (u.hp <= 0 && !u.dying) { u.dying = 0.15; u.dead = true; u.drop(); } } else (u as Boss).struck(); return dmg;
@@ -500,7 +466,7 @@ export class Enemies implements EnemiesApi {
   bolt(x: number, y: number, z: number, X: number, Y: number, Z: number) { this.fx.v.bolt(x, y, z, X, Y, Z, 0.24, 0.24, PALS.storm); this.fx.v.star(X, Y, Z, 0.8, 0.2, PALS.storm, 6); const n = 4; let ox = 0, oz = 0; for (let i = 0; i <= n; i++) { const k = i / n; ox = rnd(0.35, -0.35); oz = rnd(0.35, -0.35); this.g.bits.spark?.(x + (X - x) * k + ox * (k * (1 - k) * 4), y + (Y - y) * k + rnd(0.2, -0.2), z + (Z - z) * k + oz * (k * (1 - k) * 4), 0, 0, 0, i % 3 ? '#ffe95c' : '#ffffff', 0.16 + rnd(0.12), 0.13); } }
 
   private kill(f: Foe) {
-    if (f.id === 'undead') { // one of very many: a small end, so that forty of them are not forty fireworks
+    if (f.id === 'undead') {
       const g = this.g, p = f.pos, c = STAT.undead.gore; g.bits.burst(p.x, p.y + 0.8, p.z, c, 9, 3.8); this.fx.v.debris(p.x, p.y + 0.7, p.z, 4, 3.6, c, 0.15); g.sfx('foe:undead_die', 0.7, p.x, p.z); for (const [id, n, a, b] of LOOT.undead) if (Math.random() < n) g.drop(p.x, p.y + 0.6, p.z, id, Math.floor(rnd(b + 1, a)));
       const l = statsOf(g).leech; if (l > 0 && g.hp > 0) g.heal(l * 0.15); g.emit({ k: 'kill', id: f.id, x: p.x, z: p.z, elite: false, tier: f.tier }); return;
     }
@@ -514,28 +480,24 @@ export class Enemies implements EnemiesApi {
     if (f.size >= 1) g.emit({ k: 'kill', id: f.id, x: p.x, z: p.z, elite: !!f.elite, tier: f.tier });
   }
 
-  /** how far they notice the hero in this weather */ sight = 1;
-  /* ---------- quiet places ---------- */
-  /** Caves run dry: six kills in one stretch of cave and nothing comes back there until tomorrow. */ private den = new Map<string, number>(); private denDay = 0;
+  sight = 1;
+  private den = new Map<string, number>(); private denDay = 0;
   private denKey(x: number, z: number) { return Math.floor(x / 28) + ',' + Math.floor(z / 28); }
-  /** Above ground too: three kills in one place, and it stays quiet there for half a day. */ private lull: { x: number; z: number; n: number; t: number; until: number }[] = [];
+  private lull: { x: number; z: number; n: number; t: number; until: number }[] = [];
   private clock() { return this.g.day + this.g.time; }
   private hushed(x: number, z: number) {
     const now = this.clock(); this.lull = this.lull.filter(q => q.until > now || (!q.until && now - q.t < 0.2)); if (this.siege > 0.1) return; let q = this.lull.find(o => Math.hypot(o.x - x, o.z - z) < 34); if (!q) this.lull.push((q = { x, z, n: 0, t: now, until: 0 })); q.n++; q.t = now; if (q.n < 3) return;
     if (!q.until && !this.g.save.flags['l:lull']) { this.g.save.flags['l:lull'] = 1; this.g.say('Lumi: Hear that? Nothing. They will leave this spot alone for a while. Breathe.', 4.5); } q.until = now + 0.5;
   }
-  /** Nothing appears next to a skull post, and underground nothing appears near a light or in a stretch that has been cleared. */
   safe(x: number, y: number, z: number, under: boolean, lulls = true): boolean {
     const w = this.g.world, X = Math.floor(x), Z = Math.floor(z); if (lulls && !under && this.siege < 0.1 && this.lull.length) { const now = this.clock(); for (const q of this.lull) if (q.until > now && Math.hypot(q.x - x, q.z - z) < 52) return true; } if (under) { if (this.denDay !== this.g.day) { this.denDay = this.g.day; this.den.clear(); } if ((this.den.get(this.denKey(x, z)) ?? 0) >= 6) return true; }
     for (let j = -10; j <= 10; j++) for (let i = -10; i <= 10; i++) { const p = w.propAt(X + i, Z + j, y); if (!p || Math.abs(p.y - y) > 7) continue; const t = p.type as string; if (t === 'skull_post' || t === 'evelamp' || (under && /^(torch|lantern|campfire|lamppost|stringpost|crystal_lamp)$/.test(t) && Math.hypot(i, j) < 9)) return true; } return false;
   }
-  /* ---------- every frame ---------- */
-  /** The first three days of a world: only slimes answer a beacon or a fallen star. Camps, ruins and keeps guard themselves as always. */ get sheltered() { return this.g.day <= 3; }
-  /** Who walks about by itself. Rare on purpose: a meeting, then quiet again. By day every 12-20 seconds at most three, by night twice that; they step out of the distance ahead, never at your elbow. Only the Long Night still comes in waves. */
+  get sheltered() { return this.g.day <= 3; }
   private direct(dt: number) {
     this.next -= dt; const g = this.g, w = g.world, p = g.hero.pos; if (this.next > 0 || this.chief || this.quiet || (g.ended && g.underground < 0.5 && this.siege < 0.1 && g.night <= 0.5)) return;
     const under = g.underground > 0.5, late = g.night > 0.5, siege = clamp(this.siege, 0, 1); this.next = siege > 0 ? rnd(2.6, 1.4) / (1 + siege) : under ? rnd(11, 6) : late ? rnd(9, 6) : rnd(20, 12); if (g.hp <= 0) return;
-    const retry = () => { if (!under && siege <= 0) this.next = 1.2; }; // no room there: look again soon, so water and walls do not make a land emptier than it should be
+    const retry = () => { if (!under && siege <= 0) this.next = 1.2; };
     const ahead = !under && siege <= 0 && g.hero.speed > 1 && Math.random() < 0.7, a = ahead ? g.hero.yaw + rnd(1.1, -1.1) : rnd(TAU), r = under ? rnd(13, 7) : siege > 0 ? rnd(17, 12) : rnd(28, 22), x = Math.floor(p.x + Math.sin(a) * r) + 0.5, z = Math.floor(p.z + Math.cos(a) * r) + 0.5, dark = g.dark(x, z); if (this.safe(x, p.y, z, under)) return;
     const lit = !under && dark <= 0.5; if (lit && siege <= 0 && (!late || w.structures(x, z, 6).some(s => (s.kind === 'village' || s.kind === 'kingdom') && Math.hypot(s.x - x, s.z - z) < s.r + 20))) return;
     const home = Math.hypot(x - HOME, z - HOME), tier = this.tierAt(x, z), near = home < 210; const cap = siege > 0 ? (this.sheltered ? 6 : 14) : under ? 3 : lit ? 2 : home < 45 ? 1 : near ? (late ? 3 : 2) : late ? 6 : 3; if (this.count >= cap || Math.random() > (siege > 0 ? 1 : under ? 0.6 : lit ? 0.5 : home < 22 ? 0.35 : 1)) return;
@@ -543,7 +505,7 @@ export class Enemies implements EnemiesApi {
     const fits = (q: [EnemyId, number, number]) => q[2] <= tier && (siege > 0 || (FROM[q[0]] ?? 1) <= tier) && (q[0] !== 'bat' || under || late), heavy = (q: [EnemyId, number, number]) => q[1] * (q[0] === 'shade' && late ? 2.5 : 1);
     const all = (POOL[under ? 'under' : w.biome(X, Z)] || POOL.meadow).filter(fits), list: [EnemyId, number, number][] = all.length ? all : [['slime', 1, 1]], sum = list.reduce((s, q) => s + heavy(q), 0); let k = rnd(sum), id: EnemyId = list[0][0]; for (const q of list) { k -= heavy(q); if (k <= 0) { id = q[0]; break; } }
     const calm = siege <= 0 && !under && (home < 90 || (near && this.sheltered)); if (calm || (siege > 0 && this.sheltered)) id = 'slime'; if (id === 'mimic' && this.foes.some(f => f.id === 'mimic')) id = list[0][0];
-    const elite = !calm && !this.sheltered && id !== 'mimic' && (g.save?.lit?.length || 0) >= 1 && Math.random() < (0.03 + tier * 0.03) * (late ? 1.5 : 1) * (1 + siege) ? pick(KINDS) : null, f = this.make(id, x, y, z, false, 1, tier, elite); f.nightly = lit && siege <= 0; if (siege > 0 && !under && w.floorAt(p.x, H, p.z) <= p.y + 1) this.senses.tell(f); /* the Long Night sees everybody who stands under the open sky */
+    const elite = !calm && !this.sheltered && id !== 'mimic' && (g.save?.lit?.length || 0) >= 1 && Math.random() < (0.03 + tier * 0.03) * (late ? 1.5 : 1) * (1 + siege) ? pick(KINDS) : null, f = this.make(id, x, y, z, false, 1, tier, elite); f.nightly = lit && siege <= 0; if (siege > 0 && !under && w.floorAt(p.x, H, p.z) <= p.y + 1) this.senses.tell(f);
     if (id === 'bat') for (const s of under ? [1] : [-1, 1]) this.make('bat', x + s * 0.8, y, z + 0.5 * s, false, 1, tier); if (id === 'seer' && !this.foes.some(o => o !== f && !o.dead && Math.hypot(o.pos.x - x, o.pos.z - z) < 9)) { const mate = list.filter(q => q[0] !== 'seer' && q[0] !== 'mimic' && q[0] !== 'bat'); if (mate.length && !w.get(Math.floor(x + 1), Y, Z)) this.make(pick(mate)[0], x + 1, y, z + 0.4, false, 1, tier); } if (id === 'slime' && Math.random() < 0.35 && this.count < cap) this.make('slime', x + 0.6, y, z + 0.6, false, 1, tier);
   }
   update(dt: number) {
@@ -570,11 +532,9 @@ export class Enemies implements EnemiesApi {
     let gone = false; for (const f of this.foes) if (f.fading < 0 || (f.dead && !f.dying && f.fading)) { gone = true; f.fading = -1; f.drop(); g.scene.remove(f.root); if (f.bar) g.scene.remove(f.bar); for (const o of f.extras) g.scene.remove(o); f.mat.dispose(); } if (gone) this.foes = this.foes.filter(f => f.fading >= 0);
     this.horde.paint(dt); this.moveBoss(dt); this.fx.moveShots(dt, s => this.fly(s), s => { g.bits.burst(s.x, s.y, s.z, s.kind === 'shard' ? ['#c4f2ff', '#8fe3ff'] : s.kind === 'bone' ? ['#efe6d2'] : ['#a45cff', '#d9b8ff'], 5, 2); }); this.fx.update(dt);
   }
-  /** Burning, for foes and bosses alike. */
   private ail(u: Foe | Boss, dt: number) { if (u.burn <= 0) return; u.burn -= dt; u.burnT -= dt; if (Math.random() < dt * 22) this.g.bits.spark?.(u.pos.x + rnd(0.6, -0.6) * u.r * 1.5, u.visY + rnd(u.h * 0.8), u.pos.z + rnd(0.6, -0.6) * u.r * 1.5, 0, 1.4, 0, Math.random() < 0.5 ? '#ff8a3c' : '#ffd45e', 0.45, 0.12, -1); if (u.burnT <= 0) { u.burnT = 0.6; this.wound(u, u.burnDmg); } }
-  /** Nobody stands inside the hero. */
   private apart(u: Unit) { const h = this.g.hero, p = u.pos; if (u.hidden || h.rolling > 0) return; const dx = p.x - h.pos.x, dz = p.z - h.pos.z, e = Math.hypot(dx, dz) || 0.01, m = u.r + 0.34, still = u instanceof Foe && u.asleep; if (e >= m || h.pos.y > p.y + u.h || p.y > h.pos.y + 1.7) return; const heavy = still || u.kbMul < 0.3, k = (m - e) * (heavy ? 0.3 : 0.9); if (still || u.slide(this.g.world, (dx / e) * k, (dz / e) * k, false) || heavy) { h.push.x -= (dx / e) * (m - e) * 9; h.push.z -= (dz / e) * (m - e) * 9; } }
-  private wander(f: Foe, dt: number) { f.wait -= dt; const p = f.p; if (f.id === 'undead') { /* always looking for something, never sure what */ if (f.wait <= 0) { f.wait = rnd(4, 1.5); f.aim = f.yaw + rnd(1.6, -1.6); f.tx = Math.random() < 0.3 ? 0 : 0.7; } if (f.bumped) f.aim += 1.1; f.vx = Math.sin(f.aim) * f.speed * f.tx; f.vz = Math.cos(f.aim) * f.speed * f.tx; if (f.tx) f.face(f.aim, dt, 3); shamble(f, dt, 0.15); return; } if (f.flies) f.pos.y += (this.g.world.floorAt(f.pos.x, f.pos.y + 1.2, f.pos.z) + 0.5 - f.pos.y) * Math.min(1, dt * 3); if (f.id === 'slime') { if (!f.grounded) return; f.vx *= 0.8; f.vz *= 0.8; if (f.wait <= 0) { f.yaw = rnd(TAU); f.vx = Math.sin(f.yaw) * 1.7; f.vz = Math.cos(f.yaw) * 1.7; f.vy = 5; f.grounded = false; f.wait = rnd(3, 1); } return; } if (f.wait <= 0) { f.wait = rnd(3.5, 1.2); f.aim = rnd(TAU); f.tx = Math.random() < 0.5 ? 0 : 0.35; } if (f.bumped) f.aim += Math.PI * 0.7; const v = f.speed * f.tx; f.vx = Math.sin(f.aim) * v; f.vz = Math.cos(f.aim) * v; if (v) f.face(f.aim, dt, 4); const s = stride(f, 7); if (p.l && f.id !== 'scorpion') { p.l.rotation.x = -s; p.r.rotation.x = s; } }
+  private wander(f: Foe, dt: number) { f.wait -= dt; const p = f.p; if (f.id === 'undead') { if (f.wait <= 0) { f.wait = rnd(4, 1.5); f.aim = f.yaw + rnd(1.6, -1.6); f.tx = Math.random() < 0.3 ? 0 : 0.7; } if (f.bumped) f.aim += 1.1; f.vx = Math.sin(f.aim) * f.speed * f.tx; f.vz = Math.cos(f.aim) * f.speed * f.tx; if (f.tx) f.face(f.aim, dt, 3); shamble(f, dt, 0.15); return; } if (f.flies) f.pos.y += (this.g.world.floorAt(f.pos.x, f.pos.y + 1.2, f.pos.z) + 0.5 - f.pos.y) * Math.min(1, dt * 3); if (f.id === 'slime') { if (!f.grounded) return; f.vx *= 0.8; f.vz *= 0.8; if (f.wait <= 0) { f.yaw = rnd(TAU); f.vx = Math.sin(f.yaw) * 1.7; f.vz = Math.cos(f.yaw) * 1.7; f.vy = 5; f.grounded = false; f.wait = rnd(3, 1); } return; } if (f.wait <= 0) { f.wait = rnd(3.5, 1.2); f.aim = rnd(TAU); f.tx = Math.random() < 0.5 ? 0 : 0.35; } if (f.bumped) f.aim += Math.PI * 0.7; const v = f.speed * f.tx; f.vx = Math.sin(f.aim) * v; f.vz = Math.cos(f.aim) * v; if (v) f.face(f.aim, dt, 4); const s = stride(f, 7); if (p.l && f.id !== 'scorpion') { p.l.rotation.x = -s; p.r.rotation.x = s; } }
   private showBar(f: Foe, cam?: THREE.Camera) {
     if (!f.bar) { f.bar = new THREE.Group(); const b = new THREE.Mesh(this.barGeo, this.barBack), q = new THREE.Mesh(this.barGeo, this.barFill); b.scale.set(1.0, 0.2, 1); q.scale.set(0.88, 0.09, 1); b.renderOrder = 18; q.renderOrder = 19; q.position.z = 0.01; f.bar.add(b, q); this.g.scene.add(f.bar); if (f.elite) { const E = ELITE[f.elite], rim = new THREE.Mesh(this.barGeo, this.hue('#ffce5c')), name = this.fx.label(f.elite.toUpperCase(), '#ffce5c'); rim.renderOrder = 17; rim.scale.set(1.14, 0.34, 1); name.position.y = 0.26; name.scale.setScalar(0.62); f.bar.add(rim, name); q.material = this.hue(E.color); f.bar.scale.setScalar(1.55); } }
     f.bar.visible = true; f.bar.position.set(f.pos.x, f.visY + f.h + (f.elite ? 0.6 : 0.4), f.pos.z); if (cam) f.bar.quaternion.copy(cam.quaternion); const k = clamp(f.hp / f.max, 0, 1), m = f.bar.children[1]; m.scale.x = 0.88 * k; m.position.x = -0.44 * (1 - k);
@@ -583,7 +543,7 @@ export class Enemies implements EnemiesApi {
     const g = this.g, h = g.hero, l = Math.hypot(s.vx, s.vz) || 1; if (s.kind !== 'web' && s.kind !== 'blade' && s.kind !== 'wave' && Math.random() < 0.4) g.bits.spark?.(s.x, s.y, s.z, 0, 0, 0, s.good ? '#ffce5c' : s.kind === 'shard' ? '#c4f2ff' : s.kind === 'fire' ? '#ff8a3c' : s.kind === 'ball' ? '#4df0c8' : s.kind === 'bone' ? '#ff8a78' : s.kind === 'eye' ? '#7affd8' : '#a45cff', 0.25, 0.07);
     if (s.home > 0 && !s.good) { const a = Math.atan2(h.pos.x - s.x, h.pos.z - s.z), b = Math.atan2(s.vx, s.vz), q = b + clamp(Math.atan2(Math.sin(a - b), Math.cos(a - b)), -s.home * 0.033, s.home * 0.033); s.vx = Math.sin(q) * l; s.vz = Math.cos(q) * l; s.y += (h.pos.y + 0.7 - s.y) * 0.06; }
     if (s.good) { const q: HitX = { x: s.x, y: s.y - 0.7, z: s.z, dirX: s.vx / l, dirZ: s.vz / l, reach: 0.35, arc: -1, dmg: s.dmg, kb: 6, shot: true }; return this.strike(q) > 0; }
-    if (s.kind === 'ball') return false; // the blast is timed by whoever fired it
+    if (s.kind === 'ball') return false;
     if (s.kind === 'blade') { s.m.position.y = s.y - 1.55 + 1.55 * Math.min(1, s.age * 12, s.life * 5); s.m.rotation.y = s.x * 3; return false; }
     if (s.kind === 'wave') { s.m.position.y = g.world.floorAt(s.x, s.y + 1.2, s.z) + 0.6 + Math.sin(s.age * 9 + s.r * 9) * 0.1; const k = Math.max(0.01, Math.min(1, s.age * 5, s.life * 4)); s.m.scale.set(k, k * 1.15, k); if (Math.random() < 0.25) g.bits.spark?.(s.x, s.y + 0.6, s.z, rnd(1, -1), 2, rnd(1, -1), '#a8ffe8', 0.4, 0.09, 7); } const dy = s.y - h.pos.y; if (Math.hypot(s.x - h.pos.x, s.z - h.pos.z) > s.r + 0.3 || dy < -0.3 || dy > 1.7) return false;
     if (s.kind === 'web') { if (h.rolling > 0) return false; this.slow = Math.max(this.slow, 2.2); g.bits.burst(h.pos.x, h.pos.y + 0.6, h.pos.z, ['#ffffff', '#d2d4e6'], 14, 2.5); g.sfx('ice', 0.3); return true; }
@@ -592,7 +552,7 @@ export class Enemies implements EnemiesApi {
   private moveBoss(dt: number) {
     const b = this.chief, g = this.g; if (!b) return;
     if (!b.dead && (g.hp <= 0 || (Math.hypot(b.pos.x - g.hero.pos.x, b.pos.z - g.hero.pos.z) > 40 || Math.hypot(b.home.x - g.hero.pos.x, b.home.z - g.hero.pos.z) > 64))) { this.dismiss(); return; }
-    if (!b.dead) this.ail(b, dt); b.flash = Math.max(0, b.flash - dt); b.frost = Math.max(0, b.frost - dt * 0.8); b.update(dt); if (this.chief !== b) { b.cleanup(); this.fx.clearMarks(); g.ui.bossBar(null); return; } /* the hero fell in the middle of its turn: what it lit after that goes too */ if (!b.dead) { if (!b.airborne) this.apart(b); g.ui.bossBar(b.title, clamp(b.hp / b.max, 0, 1)); }
+    if (!b.dead) this.ail(b, dt); b.flash = Math.max(0, b.flash - dt); b.frost = Math.max(0, b.frost - dt * 0.8); b.update(dt); if (this.chief !== b) { b.cleanup(); this.fx.clearMarks(); g.ui.bossBar(null); return; } if (!b.dead) { if (!b.airborne) this.apart(b); g.ui.bossBar(b.title, clamp(b.hp / b.max, 0, 1)); }
     if (b.gone) { g.scene.remove(b.root); b.cleanup(); this.chief = null; g.ui.bossBar(null); const heal = statsOf(g).leech; if (heal > 0 && g.hp > 0) g.heal(heal); g.emit({ k: 'kill', id: b.id, x: b.pos.x, z: b.pos.z }); g.emit({ k: 'boss', id: b.id, state: 'dead' }); }
   }
 }

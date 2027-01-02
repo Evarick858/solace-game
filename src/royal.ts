@@ -1,8 +1,7 @@
-// What the crown of Highmere asks, one errand after another, and what it calls you afterwards.
 import type { Game, ItemId } from './api';
 import { hash } from './world';
 
-interface Duty { name: string; ask: string[]; n: number; /** counts since the errand was given; plain numbers count from the beginning of time */ since: boolean; count(g: Game): number; unit: string; done: string[]; pay: Partial<Record<ItemId, number>> }
+interface Duty { name: string; ask: string[]; n: number; since: boolean; count(g: Game): number; unit: string; done: string[]; pay: Partial<Record<ItemId, number>> }
 const log = (g: Game, k: string) => g.save.log[k] ?? 0, rite = (g: Game, k: string) => (g.save.flags['rite:keep:' + k] || g.save.bosses.includes('warden') ? 1 : 0);
 export const RANKS = ['Guest of the town', 'Squire of Highmere', 'Lantern-Knight', 'Knight of the Long Wall', 'Shield of Highmere', 'Warden of the Light'];
 const DUTIES: Duty[] = [
@@ -20,7 +19,6 @@ const BOUNTY: Duty[] = [
 export const rank = (g: Game) => RANKS[Math.min(RANKS.length - 1, g.save.flags.royal ?? 0)];
 const now = (g: Game): Duty => { const k = g.save.flags.royal ?? 0; return DUTIES[k] ?? BOUNTY[Math.floor(hash(g.save.flags['royal:day'] || g.day, 3, 911) * BOUNTY.length)]; };
 const got = (g: Game, d: Duty) => Math.max(0, d.count(g) - (d.since ? g.save.flags['royal:base'] ?? 0 : 0));
-/** What the button says, or null when there is nothing to do today. */
 export function dutyLabel(g: Game): string | null {
   const f = g.save.flags, d = now(g); if (f['royal:on']) return got(g, d) >= d.n ? `Report: ${d.name.toLowerCase()}` : `${d.name} (${Math.min(d.n, got(g, d))} of ${d.n})`;
   if ((f.royal ?? 0) >= DUTIES.length && f['royal:last'] === g.day + 1) return null; return (f.royal ?? 0) >= DUTIES.length ? 'Any bounty today?' : 'How can I serve the city?';

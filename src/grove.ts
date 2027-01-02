@@ -1,4 +1,3 @@
-// Trees people plant: saplings become trees after two nights, elder saplings become an elder after four.
 import type { Game, SaveState } from './api';
 import { growElder } from './elder';
 import { SEA, type Biome, type PropType } from './world';
@@ -7,7 +6,6 @@ const KIND: Partial<Record<Biome, PropType[]>> = { snow: ['snowpine'], desert: [
 export class Grove {
   private t = 0;
   constructor(private g: Game, private changed: () => void) {}
-  /** Looks after every planted sapling now and then, so time slept or spent far away counts too. */
   update(dt: number) {
     if ((this.t -= dt) > 0) return; this.t = 1.5; const g = this.g, w = g.world, born = ((g.save as SaveState).sprouts ??= {}), now = g.day + g.time, alive = new Set<string>();
     for (const [type, x, y, z] of [...w.addedProps]) {
@@ -21,5 +19,4 @@ export class Grove {
     for (const k in born) if (!alive.has(k)) delete born[k];
   }
 }
-/** Soil, not stone, not planks, not the bottom of a lake. */
 export const canRoot = (top: number, y: number, soft: Set<number>) => y >= SEA && soft.has(top);

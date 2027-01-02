@@ -1,8 +1,6 @@
-// A small painting of a world: its hills come from the seed, its light from the hour, its fires from the beacons that burn, and whoever is inside stands in the grass.
 'use strict';
 const mix = (a, b, t) => { const p = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), x = p(a), y = p(b); return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
 const NIGHT = ['#0b1020', '#101a33', '#182a48', '#243f5c'], DAWN = ['#4a4a7c', '#9a6a8c', '#e09a7c', '#ffd39a'], NOON = ['#5fb0dc', '#84c8e8', '#aedeee', '#d8f0ee'];
-/** w: seed, time, weather, lit, mode, flat; people: colours of their coats; t: seconds, for what moves */
 function paint(cv, w, people = [], t = 0) {
   const W = cv.width, H = cv.height, x = cv.getContext('2d'), f = (c, a, b, k, l) => { x.fillStyle = c; x.fillRect(a | 0, b | 0, k, l); }, seed = Number(w.seed) || 1, R = n => { const v = Math.sin(seed * 12.9898 + n * 78.233) * 43758.5453; return v - Math.floor(v); };
   const h = (w.time ?? 0.3) * 24, sun = Math.max(0, Math.min(1, (Math.sin((h - 6) / 12 * Math.PI) + 0.12) * 2.6)), edge = Math.max(0, 1 - Math.min(Math.abs(h - 6.2), Math.abs(h - 18)) / 1.7), wet = w.weather === 'rain' || w.weather === 'storm', grey = w.weather === 'storm' ? 0.55 : wet || w.weather === 'fog' ? 0.35 : 0;

@@ -1,4 +1,3 @@
-// Tally, who sells maps. She walks from settlement to settlement, and hers are the only maps that show where the three great places lie: a circle on the big map, a few words about the land inside it, and the rest is walking.
 import * as THREE from 'three';
 import type { Chart, Game, ItemId, Offer, Structure, StructureKind } from './api';
 import { Folk, emoteShape, roomNear, type Look, type Mover } from './npcs';
@@ -19,13 +18,11 @@ const ABOUT = ['I walk until the land stops making sense, and then I draw that p
 export class Peddler {
   private rig: Folk | null = null; private at: Structure | null = null; private pos = new THREE.Vector3(); private look = 0; private mark: THREE.Mesh | null = null; private body: Mover = { pose: 'read', speed: 0, phase: 0, t: 0, headYaw: 0, wave: 0 }; private busy = false; private reading: ItemId[] = []; private told = 0; private inside = '';
   constructor(private g: Game) { g.on(e => { if (e.k === 'gain' && /^map_(keep|galleon|nest|far|door)$/.test(e.id)) for (let i = 0; i < e.n; i++) this.reading.push(e.id); }); }
-  /** unroll a map that is still in the bag */ read(id: ItemId) { if (!this.busy && !this.reading.length) this.reading.push(id); }
-  /** maps that were bought just before the game was closed */ private bag = false; private left() { this.bag = true; for (const s of this.g.save.inv.slots) if (s && /^map_(keep|galleon|nest|far|door)$/.test(s.id)) for (let i = 0; i < s.n; i++) this.reading.push(s.id); }
+  read(id: ItemId) { if (!this.busy && !this.reading.length) this.reading.push(id); }
+  private bag = false; private left() { this.bag = true; for (const s of this.g.save.inv.slots) if (s && /^map_(keep|galleon|nest|far|door)$/.test(s.id)) for (let i = 0; i < s.n; i++) this.reading.push(s.id); }
   get charts(): Chart[] { return (this.g.save.charts ??= []); }
   info() { return this.rig ? { id: 'tally', name: 'Tally', x: this.pos.x, y: this.pos.y, z: this.pos.z } : null; }
 
-  /* ---------- where she is today ---------- */
-  /** In the first village every other day without fail; anywhere else when the dice say so. */
   private here(s: Structure) { const d = this.g.day; return s.id === 'village:0,0' ? d % 2 === 1 : hash(d, Math.floor(s.x) + Math.floor(s.z), 83) < 0.5; }
   private settle() {
     const g = this.g, p = g.hero.pos, s = g.world.structures(p.x, p.z, 60).find(q => (q.kind === 'village' || q.kind === 'kingdom') && Math.hypot(q.x - p.x, q.z - p.z) < q.r + 34 && g.dark(q.x, q.z) < 0.4) ?? null, on = s && this.here(s) ? s : null;
@@ -48,9 +45,8 @@ export class Peddler {
   }
   find(): Use { const p = this.g.hero.pos; return this.rig && Math.hypot(this.pos.x - p.x, this.pos.z - p.z) < 2.2 && Math.abs(this.pos.y - p.y) < 2.5 ? { label: 'Talk to Tally', go: () => void this.talk() } : null; }
 
-  /* ---------- what she says and sells ---------- */
   private async talk() {
-    if (this.busy) return; const g = this.g, f = g.save.flags; this.busy = true; g.hero.yaw = Math.atan2(this.pos.x - g.hero.pos.x, this.pos.z - g.hero.pos.z); this.body.wave = 1.4; let on = true, t0 = performance.now(); const live = (t: number) => { if (!on || !this.rig) return; this.pose(Math.min(0.05, Math.max(0, (t - t0) / 1000)), true); t0 = t; requestAnimationFrame(live); }; requestAnimationFrame(live); // the world stands still during a talk, she does not
+    if (this.busy) return; const g = this.g, f = g.save.flags; this.busy = true; g.hero.yaw = Math.atan2(this.pos.x - g.hero.pos.x, this.pos.z - g.hero.pos.z); this.body.wave = 1.4; let on = true, t0 = performance.now(); const live = (t: number) => { if (!on || !this.rig) return; this.pose(Math.min(0.05, Math.max(0, (t - t0) / 1000)), true); t0 = t; requestAnimationFrame(live); }; requestAnimationFrame(live);
     const say = (text: string[], choices?: string[]) => g.ui.talk(text.map((t, i) => ({ who: 'Tally', portrait: 'tally', text: t, choices: i === text.length - 1 ? choices : undefined }))); let shop = false;
     try {
       const first = !f['met:tally'], pick = ['Show me the maps', 'Tell me about the road', 'Another time'];
@@ -67,13 +63,10 @@ export class Peddler {
   }
   private get graves() { return this.g.world.grave; }
   private place(k: StructureKind) { return this.g.world.landmarks().find(s => s.kind === k) ?? null; }
-  /** the nearest strange place nobody has told the hero about */
   private odd(): Structure | null {
     const g = this.g, p = this.pos, skip = new Set<string>(['beacon', 'village', 'kingdom', 'keep', 'galleon', 'nest', 'cavemouth', 'camp']), had = new Set(this.charts.map(c => c.id)); for (const r of [1200, 2200, 3400]) { const s = g.world.structures(p.x, p.z, r).find(q => !skip.has(q.kind) && !g.save.seen.includes(q.id) && !had.has(q.id) && Math.hypot(q.x - p.x, q.z - p.z) > 90); if (s) return s; } return null;
   }
 
-  /* ---------- reading a map ---------- */
-  /** The land in words: what lies inside the circle, and what is different to every side of it. */
   private words(x: number, z: number): string {
     const w = this.g.world, land = (X: number, Z: number) => (w.sea(X, Z) > 0.4 && w.genHeight(Math.floor(X), Math.floor(Z)) <= SEA ? 'the Long Water' : BIOME_NAME[w.biome(Math.floor(X), Math.floor(Z))]), own = land(x, z), by = new Map<string, string[]>();
     for (const [n, a, b] of [['north', 0, -1], ['east', 1, 0], ['south', 0, 1], ['west', -1, 0]] as const) { const o = land(x + a * 420, z + b * 420); if (o !== own) by.set(o, [...(by.get(o) ?? []), n]); } const sides = [...by].map(([l, n]) => `${l} to the ${n.join(' and ')}`); return own + (sides.length ? ', with ' + sides.join(', ') : ', as far as you can see') + '.';
@@ -88,9 +81,7 @@ export class Peddler {
     } else { const d = this.door(p.x, p.z); if (!d || this.charts.some(q => q.k === 'door')) { back({ coin: 20 }); return; } c = { k: 'door', x: d.x, z: d.z, r: 0, id: `door:${d.x},${d.z}`, name: 'A door with no house', note: this.words(d.x, d.z), icon: 'lone_door' }; lines = ['A door. Just a door, in a field. She drew it with a little light coming out of it.', 'I want to look at it. I do not want to look at it. Let us go and look at it.']; }
     this.charts.push(c); g.sfx('quest'); if (lines.length) await lumi(lines); g.ui.toast(`On your map: ${c.name}`, id); if (!lines.length) g.say(`Lumi: ${c.name}. ${Math.round(Math.hypot(c.x - p.x, c.z - p.z) / 10) * 10} steps, ${wayTo(p.x, p.z, c.x, c.z)}. I like the sound of it.`, 6);
   }
-  /** the closest wild door not seen yet */
   private door(x: number, z: number) { const l = this.g.world.doors(x - 2600, z - 2600, x + 2600, z + 2600).filter(d => !this.g.save.flags[`door:${d.x},${d.z}`]).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)); return l[0] ?? null; }
-  /** A map is done once its place has been found. Stepping into the circle is worth a word. */
   private follow() {
     const g = this.g, p = g.hero.pos; for (const c of [...this.charts]) {
       const d = Math.hypot(c.x - p.x, c.z - p.z), found = c.k === 'grave' ? g.world.biome(Math.floor(p.x), Math.floor(p.z)) === 'grave' : c.k === 'door' ? d < 9 : g.save.seen.includes(c.id) || (c.k !== 'far' && g.save.bosses.includes(LORDS['map_' + c.k].boss as never)); if (c.k === 'door' && found) g.save.flags[c.id] = 1;

@@ -1,4 +1,3 @@
-// Who is who among the lords of the Dark.
 import { Boss } from './boss';
 import { Dark } from './dark';
 import { Dragon } from './dragon';

@@ -15,7 +15,6 @@
     "productName": "Solace",
     "files": [
       "main.js",
-      "server/**/*",
       "game/**/*",
       "icon.png",
       "package.json"

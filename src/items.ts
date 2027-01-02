@@ -1,4 +1,3 @@
-// Every item, every recipe, and the rules for moving stacks around. No DOM and no three.js in here.
 import { B, BIOME_NAME } from './world';
 import { CORE_COLOR, TIER_KEY } from './api';
 import { CROPS, CROP_IDS, CropId, DISHES, DISH_IDS, NEW } from './crops';
@@ -7,13 +6,11 @@ import type { CoreId, Inventory, ItemDef, ItemId, Recipe, SetId, Stack, Station,
 
 export const SLOTS = 40, HOTBAR = 8;
 export const CLASSES: WeaponClass[] = ['sword', 'dagger', 'axe', 'spear', 'bow', 'pick', 'hoe', 'sickle'];
-/** Looked up by name because world.ts may gain these ids later. */
 const blk = (name: string): number | undefined => (B as Record<string, number>)[name];
 
 const defs = {} as Record<ItemId, ItemDef>;
 const def = (id: ItemId, name: string, kind: ItemDef['kind'], desc: string, more: Partial<ItemDef> = {}) => { defs[id] = { id, name, desc, kind, stack: 99, ...more }; };
 
-/* ---------- materials ---------- */
 def('wood', 'Wood', 'material', 'Smells like a good idea.');
 def('stone', 'Stone', 'material', 'Older than you. Heavier, too.');
 def('soil', 'Soil', 'block', 'A small piece of home.', { block: B.dirt });
@@ -37,7 +34,6 @@ def('dragon_heart', 'Dragon\'s heart', 'material', 'It has not been told. For He
 def('first_light', 'First light', 'material', 'What was left when the Dark let go. For Dawnpiercer.');
 def('coin', 'Coin', 'material', 'Old kings on one side, a goose on the other.', { stack: 999 });
 
-/* ---------- food: heal is counted in half hearts ---------- */
 def('berries', 'Berries', 'food', 'Sweet, and only slightly squashed.', { heal: 1, stack: 30 });
 def('apple', 'Apple', 'food', 'Crisp as a clear morning.', { heal: 2, stack: 30 });
 def('mushroom', 'Mushroom', 'food', 'Probably the friendly kind.', { heal: 1, stack: 30 });
@@ -56,7 +52,6 @@ def('fish_moon', 'Moonfish', 'food', 'The moon will want this back.', { heal: 1,
 def('grilled_fish', 'Grilled fish', 'food', 'Crisp outside, smug inside.', { heal: 5, stack: 20 });
 def('star_soup', 'Star soup', 'food', 'Make a wish. Mind the bones.', { heal: 16, stack: 10 });
 
-/* ---------- building ---------- */
 def('plank', 'Planks', 'block', 'A wall, a floor, a very short bridge.', { block: B.plank });
 def('stone_brick', 'Stone brick', 'block', 'Stone with manners.', { block: blk('stone_brick') });
 def('thatch', 'Thatch', 'block', 'A roof that rustles in the rain.', { block: blk('thatch') });
@@ -82,7 +77,6 @@ def('seed_puffwheat', 'Puffwheat seeds', 'block', 'Plant in soft ground. Wait. T
 def('seed_sunroot', 'Sunroot seeds', 'block', 'Likes the light. So does everybody.', { prop: 'sprout' });
 def('seed_emberpepper', 'Ember pepper seeds', 'block', 'Warm in the pocket. Plant soon.', { prop: 'sprout' });
 def('seed_moonmelon', 'Moon melon seeds', 'block', 'Slow, round and worth it.', { prop: 'sprout' });
-/* 4.0: from animals, monsters, plants and far lands */
 def('hide', 'Hide', 'material', 'Warm, sturdy, and past caring.');
 def('feather', 'Feather', 'material', 'Tickles. Also flies, with help.');
 def('horn', 'Horn', 'material', 'Do not blow. It is not that kind.');
@@ -133,7 +127,6 @@ def('smoked_meat', 'Smoked meat', 'food', 'Hung over a slow fire for winter.', {
 def('seed_frostkale', 'Frostkale seeds', 'block', 'Sow when everything else gives up.', { prop: 'sprout' });
 def('seed_pumpkin', 'Pumpkin seeds', 'block', 'Plant them before autumn thinks of it.', { prop: 'sprout' });
 def('seed_frostberry', 'Frostberry seeds', 'block', 'The only seeds that like the cold.', { prop: 'sprout' });
-/* 3.0: more to build with */
 const wallOf = (id: ItemId, name: string, desc: string, key = id as string) => def(id, name, 'block', desc, { block: blk(key) });
 wallOf('plaster_cream', 'Cream plaster', 'Smooth as a promise. Drier, too.'); wallOf('plaster_rose', 'Rose plaster', 'For walls that have just had good news.'); wallOf('plaster_sage', 'Sage plaster', 'Calm. The wall will not raise its voice.'); wallOf('plaster_sky', 'Sky plaster', 'A nice day, applied with a trowel.');
 wallOf('roof_red', 'Coral roof tiles', 'They lie down into a slope by themselves. Very polite.'); wallOf('roof_blue', 'Indigo roof tiles', 'Rain slides off and apologises.'); wallOf('roof_teal', 'Teal roof tiles', 'Fish scales, minus the fish.'); wallOf('roof_plum', 'Plum roof tiles', 'Not edible. We checked.'); wallOf('roof_amber', 'Amber roof tiles', 'Looks like evening all day long.');
@@ -151,17 +144,14 @@ made('chair', 'Chair', 'Sit. The world can wait.'); made('stool', 'Stool', 'A ch
 made('well', 'Well', 'Cold, deep, and full of other people\'s coins.'); made('fountain', 'Fountain', 'The water goes round and round. So do the people.'); made('handcart', 'Handcart', 'Somebody was going to unload it tomorrow.'); made('woodpile', 'Woodpile', 'A winter, stacked.'); made('laundry', 'Washing line', 'Proof that somebody lives here.'); made('rosearch', 'Rose arch', 'Walk through it slowly.'); made('scarecrow', 'Scarecrow', 'The crows are on first-name terms with it.'); made('birdhouse', 'Birdhouse', 'One room, good view, no stairs.'); made('letterbox', 'Letterbox', 'Empty, but hopeful.'); made('picnic', 'Picnic table', 'Food tastes better with a wasp nearby.'); made('topiary', 'Clipped tree', 'It took nine years and one wrong snip.'); made('flowerbox', 'Flower box', 'For under a window.'); 
 made('lamppost', 'Lamp post', 'Leans in, to hear you better.'); made('stringpost', 'String-lantern post', 'Put another within seven steps and a string of lights finds its way across.', 99); made('bench', 'Garden bench', 'Built for two and a long silence.'); made('easel', 'Painting stand', 'The mountain is finished. The sky keeps moving.'); made('statue', 'Keeper statue', 'Has held that light for ninety years. Never complains.'); made('haystack', 'Haystack', 'Contains no needles. Go on, look.'); made('potrack', 'Pot rack', 'Clanks reassuringly.'); made('windchime', 'Wind chime', 'The wind\'s only instrument. It practises at night.');
 
-/* ---------- armour: four pieces to a set, see armor.ts. def is the share of damage a piece removes ---------- */
 for (const set of SET_IDS) SLOTS4.forEach((slot, i) => { const q = SETS[set]; def(pieceId(set, slot), q.names[i], 'armor', q.desc[i], { def: pieceDef(set, slot), stack: 1, tier: q.tier }); });
 
-/* ---------- cores ---------- */
 const coreText: Record<CoreId, [string, string]> = {
   ember: ['Ember core', 'Set it in a weapon: foes catch fire.'], frost: ['Frost core', 'Set it in a weapon: foes slow and shiver.'],
   storm: ['Storm core', 'Set it in a weapon: lightning jumps between foes.'], soul: ['Soul core', 'Set it in a weapon: a little life comes back to you.'],
 };
 for (const c of Object.keys(CORE_COLOR) as CoreId[]) def(`core_${c}`, coreText[c][0], 'core', coreText[c][1], { core: c, stack: 20 });
 
-/* ---------- weapons and tools ---------- */
 const CLASS_NAME: Record<WeaponClass, string> = { sword: 'sword', dagger: 'dagger', axe: 'axe', spear: 'spear', bow: 'bow', pick: 'pickaxe', hoe: 'hoe', sickle: 'sickle' };
 const CLASS_MULT: Record<WeaponClass, number> = { sword: 1, dagger: 0.6, axe: 1.4, spear: 0.95, bow: 1.1, pick: 0.6, hoe: 0.5, sickle: 0.6 };
 const gearText: Record<WeaponClass, [string, string, string, string, string]> = {
@@ -176,7 +166,7 @@ const gearText: Record<WeaponClass, [string, string, string, string, string]> = 
 };
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 for (const w of CLASSES) for (let t = 1; t <= 5; t++) {
-  const k = TIER_KEY[t] as 'stone'; // any of the five keys has the same shape
+  const k = TIER_KEY[t] as 'stone';
   const name = w === 'bow' && t === 1 ? 'Twig bow' : `${cap(k)} ${CLASS_NAME[w]}`;
   def(`${w}_${k}`, name, 'weapon', gearText[w][t - 1], { stack: 1, tier: t as Tier, weapon: w, dmg: Math.round(2.7 * 1.45 ** (t - 2) * CLASS_MULT[w] * 10) / 10 });
 }
@@ -196,7 +186,6 @@ def('wagon_seat', 'Passenger wagon', 'gear', 'A roof, two benches, a view. Use i
 def('wagon_chest', 'Cargo wagon', 'gear', 'A chest that goes places. Use it near a light cart.', { stack: 1 });
 def('wagon_pen', 'Animal wagon', 'gear', 'Straw, rails and one passenger with a name. Use it near a light cart.', { stack: 1 });
 def('bottle_map', 'Map in a bottle', 'gear', 'The sea kept it dry. Use it to read where the X is.', { stack: 10 });
-// 6.0: dreams, doors and maps
 def('dream_candle', 'Dream candle', 'gear', 'Light it by a beacon or a bed, after dark. It burns for one dream.', { stack: 10 });
 def('yesterlight', 'Yesterlight', 'material', 'Still warm from an evening that is over.');
 def('lone_door', 'Door with no house', 'block', 'Put it anywhere. It opens on yesterday, and every step there is four steps here.', { prop: 'lonedoor', stack: 5 });
@@ -226,7 +215,6 @@ def('watering_can', 'Watering can', 'gear', 'Fill it at any water. Wets tilled g
 def('bucket', 'Bucket', 'gear', 'Scoops water out of a lake, a river or a ditch.', { stack: 1 });
 def('bucket_water', 'Bucket of water', 'gear', 'Pour it into a hole for a small pond, or over a garden bed.', { stack: 1 });
 
-/* 6.13: twenty more crops and what the kitchen makes of them; the tables are in crops.ts */
 for (const id of CROP_IDS) { const q = NEW[id]; if (!q) continue; const name = CROPS[id].name[0].toUpperCase() + CROPS[id].name.slice(1); def(id, name, q.food ? 'food' : 'material', q.desc, q.food ? { heal: q.heal, stack: 30 } : {}); def(`seed_${id}`, name + ' seeds', 'block', q.seed, { prop: 'sprout' }); }
 for (const id of DISH_IDS) { const q = DISHES[id]; def(id, q.name, 'food', q.desc, { heal: q.heal, stack: q.stack ?? 10 }); }
 def('saddle_leather', 'Leather saddle', 'gear', 'Fits a horse. The horse will have to agree.', { stack: 1 });
@@ -237,16 +225,13 @@ const YEAR: Record<string, string> = { spring: 'Bloomtide', summer: 'High Sun', 
 for (const id of CROP_IDS) defs[`seed_${id}` as ItemId].desc += ` Gives more in ${CROPS[id].best.map(b => YEAR[b]).join(' and ')}. Grows wild in ${CROPS[id].wild.map(b => BIOME_NAME[b]).join(' and ')}.`;
 export const ITEMS: Record<ItemId, ItemDef> = defs;
 
-/* ---------- recipes ---------- */
 const r = (at: Station, out: ItemId, n: number, cost: Recipe['cost']): Recipe => ({ at, out, n, cost });
-/** Ingot count per class, so a dagger is cheap and an axe is not. */
 const METAL: Record<WeaponClass, number> = { sword: 3, dagger: 2, axe: 4, spear: 2, bow: 2, pick: 3, hoe: 2, sickle: 2 };
 const HAFT: Record<WeaponClass, number> = { sword: 1, dagger: 1, axe: 2, spear: 3, bow: 3, pick: 2, hoe: 3, sickle: 1 };
 const gear = (at: Station, tier: 'stone' | 'copper' | 'iron' | 'obsidian' | 'diamond', extra: Recipe['cost'], more = 0) =>
   (['pick', 'axe', 'hoe', 'sickle', 'sword', 'spear', 'dagger', 'bow'] as WeaponClass[]).map(w =>
     r(at, `${w}_${tier}`, 1, { ...(w === 'bow' && tier === 'stone' ? {} : { [tier]: METAL[w] + more }), wood: HAFT[w], ...(w === 'bow' ? { fiber: 3 } : {}), ...extra }));
 
-/** Four recipes a set, sometimes with a second way to make them. */
 const suit = (set: SetId): Recipe[] => { const q = SETS[set]; return q.at ? [q.cost, q.or].flatMap(c => (c ? SLOTS4.map((slot, i) => r(q.at!, pieceId(set, slot), 1, Object.fromEntries(Object.entries(c).filter(([, n]) => n![i]).map(([k, n]) => [k, n![i]])))) : [])) : []; };
 
 export const RECIPES: Recipe[] = [
@@ -269,7 +254,6 @@ export const RECIPES: Recipe[] = [
   ...gear('forge', 'iron', { coal: 1 }), ...gear('forge', 'obsidian', { iron: 1, shadow_dust: 2 }), ...gear('forge', 'diamond', { iron: 2, light_shard: 1 }),
   r('forge', 'glass', 4, { sand: 4, coal: 1 }),
   ...SET_IDS.flatMap(suit),
-  // Extreme weapons: each needs what one of the four lords leaves behind
   r('forge', 'ashura', 1, { warden_link: 1, obsidian: 10, diamond: 3, iron: 8, shadow_dust: 10 }), r('forge', 'skyreach', 1, { drowned_pearl: 1, core_frost: 1, diamond: 3, iron: 12 }),
   r('forge', 'heatstrike', 1, { dragon_heart: 1, core_ember: 1, obsidian: 10, iron: 10, coal: 12 }), r('forge', 'dawnpiercer', 1, { first_light: 1, diamond: 5, light_shard: 6, fiber: 8 }),
   r('forge', 'core_ember', 1, { light_shard: 1, coal: 8, gel: 3 }), r('forge', 'core_frost', 1, { light_shard: 1, snow: 12, diamond: 1 }),
@@ -294,11 +278,8 @@ export const RECIPES: Recipe[] = [
   ...(['fish_moon', 'fish_ghost'] as const).map(f => r('campfire', 'star_soup', 1, { [f]: 1, mushroom: 1, berries: 2 })),
 ];
 
-/* ---------- the catalogue ---------- */
-/** Every prop a person can put down and pick up again. */
 export const PLACEABLE_PROPS: Set<string> = new Set([...Object.values(ITEMS).filter(d => d.prop).map(d => d.prop!), 'gate_open', 'stove_lit', 'rail_bend', 'rail_slope']);
 const gearOf = (cs: WeaponClass[]) => cs.flatMap(w => [1, 2, 3, 4, 5].map(t => `${w}_${TIER_KEY[t]}` as ItemId));
-/** Every item in the game, grouped for the creative catalogue. */
 export const CATEGORY: Record<string, ItemId[]> = {
   Nature: ['sapling', 'elder_seed', 'lush_turf', 'mud', 'gold_turf', 'myco_turf', 'prism_rock', 'ash_sand', 'grave_turf', 'grave_soil', 'ice', 'shroom_block', 'shroom_stem', 'palm_log', 'turf', 'forest_turf', 'petal_turf', 'soil', 'sand', 'snow', 'rock_block', 'basalt', 'lava', 'log', 'leaves', 'hedge', 'path', 'farmland', 'coal_ore', 'copper_ore', 'iron_ore', 'obsidian_ore', 'diamond_ore'],
   Building: ['bamboo_wall', 'crystal_block', 'plank', 'timber', 'stone_brick', 'mossy_brick', 'dark_brick', 'slate', 'marble', 'paver', 'plaster_cream', 'plaster_rose', 'plaster_sage', 'plaster_sky', 'wool_block', 'gold_block', 'elder_wood', 'ladder', 'rope_ladder', 'rope_bridge', 'rail', 'pulley', 'sealamp', 'lone_door', 'fence', 'gate'],
@@ -314,13 +295,10 @@ export const CATEGORY: Record<string, ItemId[]> = {
   Materials: ['hide', 'feather', 'horn', 'shell', 'moonfluff', 'stardust', 'silk', 'stinger', 'frost_heart', 'stone_heart', 'wing', 'resin', 'crystal_shard', 'bamboo', 'spore', 'wood', 'stone', 'coal', 'copper', 'iron', 'obsidian', 'diamond', 'gel', 'bone', 'fiber', 'wool', 'shadow_dust', 'light_shard', 'dragon_scale', 'dragon_heart', 'drowned_pearl', 'warden_link', 'first_light', 'yesterlight', 'coin'],
 };
 
-/* ---------- inventory ---------- */
 export const newInventory = (): Inventory => ({ slots: Array.from({ length: SLOTS }, () => null), sel: 0, worn: nothingOn() });
 
-/** Things you hold go to the hotbar first, raw materials to the bag first. */
 const prefersHotbar = (id: ItemId) => { const d = ITEMS[id]; return d.kind === 'weapon' || id === 'rod' || id === 'whistle' || id === 'raft' || id === 'sailboat' || id === 'houseboat' || id === 'lightcart' || id.startsWith('wagon_') || (d.kind === 'food' && !id.startsWith('fish_')) || (d.kind === 'block' && id !== 'soil' && id !== 'sand' && id !== 'snow'); };
 
-/** Put n items into any row of slots. Returns what did not fit. */
 export function addToSlots(slots: (Stack | null)[], id: ItemId, n = 1, core: CoreId | null = null, from = 0): number {
   const max = ITEMS[id]?.stack ?? 99;
   if (!core) for (const s of slots) if (n > 0 && s && s.id === id && !s.core && s.n < max) { const k = Math.min(n, max - s.n); s.n += k; n -= k; }
@@ -330,10 +308,8 @@ export function addToSlots(slots: (Stack | null)[], id: ItemId, n = 1, core: Cor
   }
   return n;
 }
-/** Returns the leftover that did not fit. */
 export const addItem = (inv: Inventory, id: ItemId, n = 1, core: CoreId | null = null): number => addToSlots(inv.slots, id, n, core, prefersHotbar(id) ? 0 : HOTBAR);
 export function countItem(inv: Inventory, id: ItemId): number { let n = 0; for (const s of inv.slots) if (s && s.id === id) n += s.n; return n; }
-/** All or nothing. Plain copies go before ones with a core, bag before hotbar. */
 export function takeItem(inv: Inventory, id: ItemId, n = 1): boolean {
   if (countItem(inv, id) < n) return false;
   for (const cored of [false, true]) for (let i = inv.slots.length - 1; i >= 0 && n > 0; i--) {
@@ -344,7 +320,6 @@ export function takeItem(inv: Inventory, id: ItemId, n = 1): boolean {
 }
 export const costOf = (c: Partial<Record<ItemId, number>>) => Object.entries(c) as [ItemId, number][];
 export const canPay = (inv: Inventory, cost: Partial<Record<ItemId, number>>) => costOf(cost).every(([id, n]) => countItem(inv, id) >= n);
-/** Pay and receive in one step; nothing changes if the bag cannot hold the result. */
 export function exchange(inv: Inventory, cost: Partial<Record<ItemId, number>>, out: ItemId, n: number): 'ok' | 'poor' | 'full' {
   if (!canPay(inv, cost)) return 'poor';
   const before = inv.slots.map(s => s && { ...s });
@@ -354,5 +329,4 @@ export function exchange(inv: Inventory, cost: Partial<Record<ItemId, number>>, 
 }
 export const canCraft = (inv: Inventory, rec: Recipe) => canPay(inv, rec.cost);
 export const craft = (inv: Inventory, rec: Recipe): boolean => exchange(inv, rec.cost, rec.out, rec.n) === 'ok';
-/** What a station offers: its own recipes plus what you can always do by hand. */
 export const recipesAt = (at: Station) => RECIPES.filter(q => q.at === at || q.at === 'hand');
