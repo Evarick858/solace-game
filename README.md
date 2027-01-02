@@ -42,7 +42,7 @@ Gali dan pasang di HP: tahan tombol aksi, muncul tanda "+", geser jari yang sama
 ## Yang baru di 6.7
 
 - **Tiga ulti dibuat ulang** supaya sekelas dengan All Six. Dunia menggelap dan hanya satu warna yang tersisa (emas, es, atau api; `Arm.hue`), kamera ikut bergerak (`Arm.lens`). Lukisannya ada di `extreme-ult.ts`.
-- **Dawnpiercer: Daybreak.** Lingkaran sihir besar di langit, lima belas lingkaran kecil di sekelilingnya, sekitar 500 anak panah ke musuh dan tanah sejauh 13 blok. Lalu hening, semua lingkaran jadi satu, dan satu panah raksasa jatuh ke bos atau musuh terkuat. Pemain bebas bergerak sesudah panah pertama.
+- **Dawnpiercer: Daybreak.** Lingkaran sihir besar di langit, lima belas lingkaran kecil di sekelilingnya, sekitar 450 anak panah ke musuh dan tanah sejauh 13 blok. Lalu hening, semua lingkaran jadi satu, dan satu panah raksasa jatuh ke bos atau musuh terkuat. Pemain bebas bergerak sesudah panah pertama.
 - **Skyreach: Deep Winter.** Lantai kotak diganti satu lapisan es alami (retak, keruh, tepi berjari; `IceSheet`). Sesudah semua membeku, duri es kurus sampai 6 blok tumbuh satu per satu, di bawah musuh dan di antaranya, lalu pecah bersama esnya. Efek damage dua kali lipat dipendekkan jadi 5 detik untuk mengimbangi duri.
 - **Heatstrike: Small Volcano**, pengganti Molten Slam. Palu api raksasa jatuh, tanah terbelah ke delapan arah, gunung berapi tumbuh dan melempar batu lava ke musuh 2,6 detik, lalu meletus.
 
