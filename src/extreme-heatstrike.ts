@@ -20,7 +20,7 @@ interface Crack { x: number; y: number; z: number; yaw: number; d: number; next:
 interface Bomb { on: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; d: number; ty: number; a: number }
 /** the mountain: seconds it spits, seconds between two stones */ const SPIT = 2.6, GAP = 0.12, GRAV = 20;
 
-/** x weapon damage. The four are meant to be worth the same and each to be the best at one thing: the hammer against one big foe (and it takes half the pain), the staff at holding a crowd still, Ashura surrounded, the bow from afar. About 65 to 75 a second on one foe, and an ultimate is worth 60 to 90 on one and 650 to 1000 on twelve more than ten seconds of plain blows */ const MUL = { slam: 1.45, quake: 2.5, molten: 2.2, tear: 0.8, bomb: 0.72, burst: 2.3, lava: 0.14 };
+/** x weapon damage. The four are meant to be worth the same and each to be the best at one thing: the hammer against one big foe (and a third of the pain stays away), the staff at holding a crowd still, Ashura surrounded, the bow from afar. About 50 to 60 a second on one foe, a good half more than diamond */ const MUL = { slam: 1.45, quake: 2.5, molten: 2.2, tear: 0.8, bomb: 0.72, burst: 2.3, lava: 0.14 };
 
 const smoothstep = (x: number) => { x = clamp(x); return x * x * (3 - 2 * x); };
 export class Heatstrike extends Arm {
@@ -36,8 +36,8 @@ export class Heatstrike extends Arm {
   protected begin() {
     const { k } = this, h = k.hero, g = k.g; const big = this.ask; this.ask = false; this.move = big ? 'molten' : (['front', 'back', 'quake'] as const)[this.n % 3]; this.n = this.move === 'molten' ? 0 : this.n + 1; const m = this.move;
     if (m === 'back') { const from = h.yaw; h.yaw = from + Math.PI; if (!k.assist(4, 1.2, true)) { h.yaw = from; /* nobody there: the same side again */ k.assist(5, 1.3); } } else { const d = k.assist(m === 'quake' ? 6.5 : 5.6, 1.3), far = Math.min(3.2, d - 1.9), p = h.pos; /* a step into the blow, never over an edge */ if (far > 0.3 && m !== 'molten') { const f = k.floor(p.x + Math.sin(h.yaw) * far, p.z + Math.cos(h.yaw) * far); if (f === f && Math.abs(f - p.y) < 1.1) { h.push.x += Math.sin(h.yaw) * far * 7; h.push.z += Math.cos(h.yaw) * far * 7; } } }
-    this.dur = m === 'front' ? 0.75 : m === 'back' ? 0.71 : m === 'quake' ? 1.02 : 1.9; this.slowMul = m === 'molten' ? 0.5 : 0.45; this.guard = 0.55; /* whoever swings this does not feel much */ h.play(m === 'quake' ? 'hsQuake' : m === 'molten' ? 'hsMolten' : 'hsSlam', this.dur / k.haste); g.sfx(m === 'molten' ? 'fx:heat_rise' : 'fx:heat_swing', m === 'quake' ? 1 : 0.8);
-    if (m === 'molten') { const p = h.pos; k.v.decal('sigil', p.x, p.y, p.z, 2.6, 1.3, this.P); this.guard = 0.25; this.heat = 0; this.fell = false; }
+    this.dur = m === 'front' ? 0.75 : m === 'back' ? 0.71 : m === 'quake' ? 1.02 : 1.9; this.slowMul = m === 'molten' ? 0.5 : 0.45; this.guard = 0.64; /* whoever swings this does not feel much */ h.play(m === 'quake' ? 'hsQuake' : m === 'molten' ? 'hsMolten' : 'hsSlam', this.dur / k.haste); g.sfx(m === 'molten' ? 'fx:heat_rise' : 'fx:heat_swing', m === 'quake' ? 1 : 0.8);
+    if (m === 'molten') { const p = h.pos; k.v.decal('sigil', p.x, p.y, p.z, 2.6, 1.3, this.P); this.guard = 0.4; this.heat = 0; this.fell = false; }
   }
   protected run() {
     const { k } = this, h = k.hero, p = h.pos, sx = Math.sin(h.yaw), sz = Math.cos(h.yaw), y = h.visY, m = this.move, T = m === 'quake' ? 0.55 : m === 'molten' ? 0.6 : 0.52, hit = T * this.dur;

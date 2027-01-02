@@ -133,7 +133,7 @@ export class Ashura extends Arm {
 
   /* ---------- All Six ---------- */
   private six() {
-    const { k } = this, h = k.hero, g = k.g; this.move = 'six'; this.b = 0; this.b0 = -1; this.n = 0; this.more = false; this.wrath = 0; this.done = false; this.caught = []; this.red = 0; this.slowMul = 0; this.guard = 0.25; k.assist(9, 3.3); this.c = h.yaw; this.base.copy(h.pos); this.to.copy(h.pos); for (let i = 2; i < 6; i++) { this.back(i); this.tip[i].copy(this.hands[i]); this.start[i].copy(this.hands[i]); this.chains[i].reset(this.hands[i]); this.ribbons[i].clear(); }
+    const { k } = this, h = k.hero, g = k.g; this.move = 'six'; this.b = 0; this.b0 = -1; this.n = 0; this.more = false; this.wrath = 0; this.done = false; this.caught = []; this.red = 0; this.slowMul = 0; this.guard = 0.4; k.assist(9, 3.3); this.c = h.yaw; this.base.copy(h.pos); this.to.copy(h.pos); for (let i = 2; i < 6; i++) { this.back(i); this.tip[i].copy(this.hands[i]); this.start[i].copy(this.hands[i]); this.chains[i].reset(this.hands[i]); this.ribbons[i].clear(); }
     h.play('asFan', OUT / k.haste); g.sfx('fx:ashura_ready', 1);
   }
   /** where the four burning chains leave his back */ private back(i: number) { const h = this.k.hero, p = h.pos, s = i % 2 ? 1 : -1, S = Math.sin(this.c), C = Math.cos(this.c), up = i > 3; return this.hands[i].set(p.x - S * 0.22 + C * s * 0.24, h.visY + (up ? 1.3 : 0.95), p.z - C * 0.22 - S * s * 0.24); }
@@ -190,7 +190,7 @@ export class Ashura extends Arm {
 
   /* ---------- wrath ---------- */
   private wrathUp(by: number) { const was = this.wrath, g = this.k.g; this.wrath = Math.min(1, was + by * PACE); if (this.wrath >= 1 && was < 1) { const p = this.k.hero.pos; g.sfx('fx:ashura_ready', 0.9); this.k.v.wave(p.x, p.y, p.z, 0.4, 1.9, 0.7, 0.3, this.P); } }
-  private reap(l: Set<object>) { if (this.soul > 0) return; let n = 0; for (const o of l) if ((o as Unit).dead) n++; if (!n) return; this.soul = 2; const p = this.k.hero.pos; this.k.g.heal(n > 1 ? 2 : 1); this.k.g.sfx('soul', 0.4); for (let i = 0; i < 10; i++) { const a = rnd(TAU); this.k.spark(p.x + Math.sin(a) * 1.5, p.y + rnd(1.5), p.z + Math.cos(a) * 1.5, -Math.sin(a) * 4, 0.6, -Math.cos(a) * 4, '#c77dff', 0.36, 0.11); } }
+  private reap(l: Set<object>) { if (this.soul > 0) return; let n = 0; for (const o of l) if ((o as Unit).dead) n++; if (!n) return; this.soul = 2.5; const p = this.k.hero.pos; this.k.g.heal(n > 1 ? 2 : 1); this.k.g.sfx('soul', 0.4); for (let i = 0; i < 10; i++) { const a = rnd(TAU); this.k.spark(p.x + Math.sin(a) * 1.5, p.y + rnd(1.5), p.z + Math.cos(a) * 1.5, -Math.sin(a) * 4, 0.6, -Math.cos(a) * 4, '#c77dff', 0.36, 0.11); } }
   protected drop() {
     this.out = false; for (const m of this.blades) m.visible = false; for (const s of [this.links, this.links2, this.blades2, this.threads]) { s.begin(); s.end(); } for (const f of this.fire) f.reset(); this.mood = 0; if (this.move === 'six') { if (!this.done) this.wrath = Math.max(this.wrath, 0.4); /* broken off before the end: some of it stays */ this.done = true; for (const q of this.caught) q.u.stun = Math.min(q.u.stun, 0.5); this.caught = []; this.move = 'home'; }
   }

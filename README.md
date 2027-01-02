@@ -39,6 +39,10 @@ Gali tanpa tombol: diamkan jari di balok atau pohon selama 1 detik; alat yang co
 
 Gali dan pasang di HP: tahan tombol aksi, muncul tanda "+", geser jari yang sama untuk memindahkannya. Posisi dan ukuran tombol bisa diatur: Menu, Settings, Move the buttons.
 
+## Yang baru di 6.10
+
+- **Semua senjata Extreme dilemahkan 20%**: damage serangan biasa dan ulti, perlindungan saat mengayun dan saat ulti, lama beku Skyreach, dan seberapa sering Ashura memulihkan nyawa. Kecepatan serang dan jangkauan tetap.
+
 ## Yang baru di 6.9
 
 - **Ashura jadi ungu**: blade, rantai, jejak, ledakan, bar, ikon dan ulti (`arms.ts`, `hue` 3 di `pixel.ts`). Blade-nya dibentuk ulang: lebih besar, lebih melengkung, bergerigi, dengan celah yang menyala.

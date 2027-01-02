@@ -179,10 +179,10 @@ for (const w of CLASSES) for (let t = 1; t <= 5; t++) {
 }
 def('shadowbane', 'Shadowbane', 'weapon', 'Black as the door it guarded. It hums when you roll.', { stack: 1, tier: 5, weapon: 'sword', dmg: 8.8 });
 def('widow_cutlass', 'Widow\'s cutlass', 'weapon', 'Salt never dries on this blade.', { stack: 1, tier: 5, weapon: 'sword', dmg: 10 });
-def('heatstrike', 'Heatstrike', 'weapon', 'The dragon\'s heart still beats in it. Every blow makes it angrier.', { stack: 1, tier: 6, weapon: 'axe', dmg: 15 });
-def('skyreach', 'Skyreach', 'weapon', 'A staff as long as it needs to be, and colder than that.', { stack: 1, tier: 6, weapon: 'spear', dmg: 11 });
-def('ashura', 'Ashura', 'weapon', 'Two blades, one chain, no patience.', { stack: 1, tier: 6, weapon: 'dagger', dmg: 8 });
-def('dawnpiercer', 'Dawnpiercer', 'weapon', 'It needs no arrows. It has the morning.', { stack: 1, tier: 6, weapon: 'bow', dmg: 12 });
+def('heatstrike', 'Heatstrike', 'weapon', 'The dragon\'s heart still beats in it. Every blow makes it angrier.', { stack: 1, tier: 6, weapon: 'axe', dmg: 12 });
+def('skyreach', 'Skyreach', 'weapon', 'A staff as long as it needs to be, and colder than that.', { stack: 1, tier: 6, weapon: 'spear', dmg: 8.8 });
+def('ashura', 'Ashura', 'weapon', 'Two blades, one chain, no patience.', { stack: 1, tier: 6, weapon: 'dagger', dmg: 6.4 });
+def('dawnpiercer', 'Dawnpiercer', 'weapon', 'It needs no arrows. It has the morning.', { stack: 1, tier: 6, weapon: 'bow', dmg: 9.6 });
 def('arrow', 'Arrow', 'gear', 'Goes away. Sometimes comes back.');
 def('glider', 'Glider', 'gear', 'Jump, hold on, think happy thoughts.', { stack: 1 });
 def('rod', 'Fishing rod', 'gear', 'A stick with patience tied to the end.', { stack: 1 });

@@ -15,7 +15,7 @@ const ICE = ['#c8f4ff', '#6cc8f6', '#ffffff', '#26588a'], CLAW = 0.5;
 /** x weapon damage, see heatstrike */ const MUL = { thrust: 1.6, whirl: 1.35, crush: 3.9, chill: 0.15, freeze: 0.6, thaw: 0.6, thorn: 2 };
 /** a thorn of ice: one high, thin as a needle, with a few splinters that lean away */
 const THORN: Box[] = [[-0.5, 0, -0.5, 1, 0.1, 1, '#1f4f7c'], [-0.4, 0.06, -0.38, 0.8, 0.24, 0.78, '#2f78ad'], [-0.31, 0.28, -0.33, 0.64, 0.22, 0.62, '#4a9fd0'], [-0.25, 0.48, -0.22, 0.48, 0.19, 0.48, '*#4fb0e0'], [-0.16, 0.65, -0.19, 0.35, 0.15, 0.34, '*#86d4f4'], [-0.12, 0.78, -0.1, 0.22, 0.12, 0.22, '*#b8ecff'], [-0.05, 0.89, -0.06, 0.11, 0.11, 0.11, '*#ffffff'], [-0.41, 0.1, 0.3, 0.12, 0.42, 0.12, '*#b8ecff'], [0.3, 0.16, -0.43, 0.13, 0.4, 0.13, '*#b8ecff'], [0.34, 0.05, 0.1, 0.44, 0.13, 0.4, '#3f8cc4'], [0.5, 0.16, 0.16, 0.24, 0.1, 0.24, '*#86d4f4'], [-0.8, 0.04, -0.3, 0.4, 0.1, 0.4, '#3f8cc4'], [-0.72, 0.12, -0.22, 0.22, 0.1, 0.22, '*#86d4f4']];
-/** how far winter reaches, how long it takes to get there, and how long it stays */ const REACH = 11, GROW = 1.65, STAY = 3.6, /** and how long everybody it touched stays brittle */ BRITTLE = 5;
+/** how far winter reaches, how long it takes to get there, and how long it stays */ const REACH = 11, GROW = 1.65, STAY = 2.9, /** and how long everybody it touched stays brittle */ BRITTLE = 5;
 
 
 /** The staff while it is longer than any hand could hold. */
@@ -90,7 +90,7 @@ export class Skyreach extends Arm {
   /* ---------- Deep Winter ---------- */
   /** once for every move that finds somebody */ private feed(n: number) { if (!n || this.fed || this.field) return; this.fed = true; const was = this.frost; this.frost = Math.min(1, was + 0.037 * PACE); if (this.frost >= 1 && was < 1) { const p = this.k.hero.pos; this.k.g.sfx('fx:sky_ice', 0.9); this.k.v.wave(p.x, p.y, p.z, 0.4, 2, 0.7, 0.3, this.P); } }
   private winter() {
-    const { k } = this, h = k.hero, g = k.g, p = h.pos; this.move = 'winter'; this.n = 0; this.dur = GROW + 0.95; this.slowMul = 0.25; this.guard = 0.5; this.frost = 0; h.play('skWinter', this.dur / k.haste); h.hideHeld = true; g.sfx('fx:sky_thrust', 1); g.sfx('fx:sky_whirl', 0.9); this.field = { x: p.x, y: p.y, z: p.z, r: 0, left: -1, tick: 0.3, held: [], thorns: [] }; { const w = g.world, Y = p.y; this.melt = 0; this.sheet.lay(p.x, p.z, REACH + 1, (i, j) => { let y = k.floor(i + 0.5, j + 0.5, Y); if (w.isWater(i, j) && !(y > WATER_Y)) y = WATER_Y; return Math.abs(y - Y) > 3 ? NaN : y; }); } k.v.pillar(p.x, p.y, p.z, 0.6, 6, 0.45, this.P); this.pose();
+    const { k } = this, h = k.hero, g = k.g, p = h.pos; this.move = 'winter'; this.n = 0; this.dur = GROW + 0.95; this.slowMul = 0.25; this.guard = 0.6; this.frost = 0; h.play('skWinter', this.dur / k.haste); h.hideHeld = true; g.sfx('fx:sky_thrust', 1); g.sfx('fx:sky_whirl', 0.9); this.field = { x: p.x, y: p.y, z: p.z, r: 0, left: -1, tick: 0.3, held: [], thorns: [] }; { const w = g.world, Y = p.y; this.melt = 0; this.sheet.lay(p.x, p.z, REACH + 1, (i, j) => { let y = k.floor(i + 0.5, j + 0.5, Y); if (w.isWater(i, j) && !(y > WATER_Y)) y = WATER_Y; return Math.abs(y - Y) > 3 ? NaN : y; }); } k.v.pillar(p.x, p.y, p.z, 0.6, 6, 0.45, this.P); this.pose();
   }
   /** half the length of the staff */ private span() { const t = this.t, e = clamp((t - 0.2) / GROW), out = 1.1 + (REACH - CLAW - 1.1) * (1 - (1 - e) ** 1.8); return t > GROW + 0.42 ? out + (1.1 - out) * smooth((t - GROW - 0.42) / 0.16) : out; }
   /** The ice goes where the ends of the staff go. */

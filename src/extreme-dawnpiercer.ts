@@ -30,7 +30,7 @@ export class Dawnpiercer extends Arm {
   private dart(kind: Dart['kind'], x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, mul: number, r: number, size: number): Dart { let q = this.darts.find(d => !d.on); if (!q) q = this.darts.reduce((a, b) => (a.t > b.t ? a : b)); q.on = true; q.kind = kind; q.x = q.ox = x; q.y = q.oy = y; q.z = q.oz = z; q.vx = vx; q.vy = vy; q.vz = vz; q.t = 0; q.life = life; q.dmg = this.k.power() * mul; q.r = r; q.size = size; q.skip.clear(); q.to = null; q.beast = 0; return q; }
 
   protected begin() {
-    const { k } = this, h = k.hero; this.lamp = this.ask; this.ask = false; if (this.lamp) { const p = h.pos; this.great = false; this.n = 0; this.pull = 0; this.dur = 1.3; this.slowMul = 0.3; this.guard = 0.5; k.g.sfx('fx:dawn_gather', 1.1); k.v.decal('sigil', p.x, p.y, p.z, 2.4, 1.3, this.P); return; } const i = this.n % 3; this.great = i === 2; this.n++; k.assist(SEE, 0.7); if (i === 0) this.room = 0.14; this.pull = 0; this.dur = this.great ? 1.72 : 0.44; this.slowMul = this.great ? 0.4 : 1.1; h.charge = 0.02;
+    const { k } = this, h = k.hero; this.lamp = this.ask; this.ask = false; if (this.lamp) { const p = h.pos; this.great = false; this.n = 0; this.pull = 0; this.dur = 1.3; this.slowMul = 0.3; this.guard = 0.6; k.g.sfx('fx:dawn_gather', 1.1); k.v.decal('sigil', p.x, p.y, p.z, 2.4, 1.3, this.P); return; } const i = this.n % 3; this.great = i === 2; this.n++; k.assist(SEE, 0.7); if (i === 0) this.room = 0.14; this.pull = 0; this.dur = this.great ? 1.72 : 0.44; this.slowMul = this.great ? 0.4 : 1.1; h.charge = 0.02;
     if (this.great) { const p = h.pos; k.g.sfx('fx:dawn_gather', 0.9); k.v.decal('sigil', p.x, p.y, p.z, 1.9, 1, this.P); }
   }
   protected run() {
