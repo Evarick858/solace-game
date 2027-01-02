@@ -1,6 +1,6 @@
 // Buildings. Planning (where, how flat) uses only the seed; the blocks are stamped later, when a chunk asks for them.
 import type { Structure, StructureKind } from './api';
-import { B, CS, H, HOME, PIT, PropType, SEA, SOLID_PROP, World, NEW_FAR, clamp, hash, inEve } from './world';
+import { B, type Biome, CS, H, HOME, PIT, PropType, SEA, SOLID_PROP, World, NEW_FAR, clamp, hash, inEve } from './world';
 import { NEW_KINDS, PLACES, PLACE_NAME, PLACE_R, drySide, fits, placePad } from './places';
 import { keepHalls } from './lairs';
 import { BAY_R, bayPad, galleon } from './galleon';
@@ -78,6 +78,10 @@ const CARDS: (StructureKind | 'cave' | 'far' | '')[] = ['village', 'village', 'c
 /** 6.0: of twelve squares ten hold nothing but their beacon. One of the other two gets a far place, one gets this. */
 const RARE: (StructureKind | 'cave')[] = ['village', 'cave', 'ruin', 'camp', 'village', 'ruin', 'greattree', 'cave'];
 
+/** the walled towns besides Highmere */ const TOWNS = ['Lower Candlewick', 'Saltmere Gate', 'Ravenhold', 'Winter Cross'];
+/** every world has five of each of these; the pickiest choose first */ const SWORN: StructureKind[] = ['oasis', 'crystalspire', 'jungletemple', 'stilts', 'wreck', 'hotspring', 'observatory', 'giantbones', 'treehouse', 'caravan', 'fairyring', 'moonshrine', 'cavemouth', 'greattree', 'village', 'ruin', 'camp'];
+/** how far from home the first, second ... of a kind is looked for */ const PACE = [700, 1600, 2500, 3300, 4100];
+
 export class Planner {
   /** From 4.4 on the squares are four times as large, so there is open country between places. Older worlds keep theirs. */
   get side() { return this.w.gen < 4 ? REGION : this.w.gen < 6 ? REGION * 2 : REGION * 6; }
@@ -137,6 +141,12 @@ export class Planner {
         const [m, u, wet] = this.rough(x, z, city), bio = w.land(x, z), c = u * 0.8 + wet * 30 + Math.abs(m - SEA - 4) + (bio === 'meadow' || bio === 'blossom' ? 0 : bio === 'forest' || bio === 'savanna' ? 3 : 9); if (c < b[2]) b = [x, z, c]; }
       if (b[2] < 1e9) out.push(this.make('kingdom', b[0], b[1], 'kingdom', { name: 'Highmere', tier: 1, r: city, rot: drySide(w, b[0], b[1], city, false), y: clamp(this.rough(b[0], b[1], city)[0], SEA + 2, SEA + (w.gen < 6 ? 7 : 5)) }));
     }
+    if (w.gen > 11) TOWNS.forEach((name, i) => { // four more walled towns, each further out than the last
+      const city = CITADEL_R; let b: [number, number, number] = [0, 0, 1e9]; turn = hash(i, 12, w.seed + 828) * 6.283;
+      for (let wide = 0; wide < 3 && b[2] > 1e8; wide++) for (let k = 0; k < 120; k++) { const a = turn + hash(k, i + wide * 9, w.seed + 829) * 6.283, d = 1500 + i * 1000 + hash(k, i + 20 + wide * 9, w.seed + 829) * (800 + wide * 700), x = Math.round(sx + Math.cos(a) * d), z = Math.round(sz + Math.sin(a) * d); if (out.some(o => Math.hypot(o.x - x, o.z - z) < 700 - wide * 200) || [[0, 0], [90, 0], [-90, 0], [0, 90], [0, -90]].some(([u, v]) => w.sea(x + u, z + v) > 0.1)) continue;
+        const [m, u, wet] = this.rough(x, z, city), c = u * 0.8 + wet * 30 + Math.abs(m - SEA - 4) + Math.abs(d - 1900 - i * 1000) * 0.002; if (c < b[2]) b = [x, z, c]; }
+      if (b[2] < 1e9) out.push(this.make('kingdom', b[0], b[1], 'kingdom:' + (i + 2), { name, tier: w.zone(b[0], b[1]), r: city, rot: drySide(w, b[0], b[1], city, false), y: clamp(this.rough(b[0], b[1], city)[0], SEA + 2, SEA + 5) }));
+    });
     for (const L of out.filter(o => o.pad.r > 40)) { // no room for a beacon inside: it stands watch just outside, and still belongs to that region
       const rx = Math.floor(L.x / this.side), rz = Math.floor(L.z / this.side), t0 = hash(L.x, L.z, w.seed + 827) * 6.283; let b: [number, number, number] = [L.x, L.z, 1e9];
       for (let k = 0; k < 28; k++) for (const e of [13, 17]) { const a = t0 + k / 28 * 6.283, d = L.pad.r + e, x = Math.round(L.x + Math.cos(a) * d), z = Math.round(L.z + Math.sin(a) * d); let gap = 1e9; for (const o of out) gap = Math.min(gap, Math.hypot(o.x - x, o.z - z) - o.pad.r); if (gap < 10) continue; const [m, u, wet] = this.rough(x, z, 8), [fx, fz] = [S[L.rot], C[L.rot]], c = u * 0.7 + wet * 30 + Math.max(0, m - SEA - 14) - (fx * Math.cos(a) + fz * Math.sin(a)) * 3; if (c < b[2]) b = [x, z, c]; }
@@ -144,6 +154,39 @@ export class Planner {
     }
     return (this.big = out);
   }
+
+  /* ---------- what every world has (worlds made since 6.12.1) ---------- */
+  private sworn: Map<string, Site> | null = null;
+  /** Five of every kind of place, the first ones nearer home, each in a square of its own and never in two squares side by side. Worked out once; the order never changes. */
+  private promises(): Map<string, Site> {
+    if (this.sworn) return this.sworn; const out = (this.sworn = new Map<string, Site>()), w = this.w, side = this.side, big = this.globals(), N = Math.ceil(7600 / side), cells: [number, number, number][] = [];
+    for (let j = -N; j <= N; j++) for (let i = -N; i <= N; i++) { const d = Math.hypot((i + 0.5) * side - HOME, (j + 0.5) * side - HOME); if (d > 7600 || (i === 0 && j === 0) || big.some(b => (b.reg ? b.reg[0] === i && b.reg[1] === j : Math.floor(b.x / side) === i && Math.floor(b.z / side) === j))) continue; cells.push([i, j, d + hash(i, j, w.seed + 898) * 500]); }
+    const lands = new Map<string, Set<Biome>>(), landsOf = (i: number, j: number) => { const k = i + ',' + j; let s = lands.get(k); if (!s) { s = new Set(); for (let q = 0; q < 9; q++) s.add(w.land(Math.round((i + 0.2 + (q % 3) * 0.3) * side), Math.round((j + 0.2 + Math.floor(q / 3) * 0.3) * side))); lands.set(k, s); } return s; };
+    for (let n = 0; n < 5; n++) { const want = PACE[n], near = cells.slice().sort((a, b) => Math.abs(a[2] - want) - Math.abs(b[2] - want));
+      for (const kind of n ? SWORN : [...SWORN.slice(12), ...SWORN.slice(0, 12)]) { // closest to home: what a beginner needs
+        // first with room on all sides and a spot it likes; if the world is stingy, closer together; in the end any dry place will do
+        for (let pass = 0, done = false; pass < 4 && !done; pass++) for (const [i, j] of near) {
+          const k = i + ',' + j; if (out.has(k)) continue; let crowd = false; for (let b = -1; b <= 1 && !crowd; b++) for (let a = -1; a <= 1; a++) { const o = (a || b) && out.get(i + a + ',' + (j + b)); if (o && (pass === 0 || (pass === 1 && (!a || !b)) || o.s.kind === kind)) { crowd = true; break; } } if (crowd && pass < 3) continue;
+          const s = this.settle(kind, i, j, pass, pass < 2 ? landsOf(i, j) : null); if (s) { out.set(k, s); done = true; break; }
+        }
+      } }
+    return out;
+  }
+  private settle(kind: StructureKind, rx: number, rz: number, pass: number, lands: Set<Biome> | null): Site | null {
+    const w = this.w, X = rx * this.side, Z = rz * this.side, id = `${kind}:${rx},${rz}`, big = this.globals(), i = SWORN.indexOf(kind); let n = 0; const rnd = () => hash(rx * 149 + ++n, rz * 23 + i * 7, w.seed + 899), gapTo = (x: number, z: number, r: number) => { let m = 1e9; for (const o of big) m = Math.min(m, Math.hypot(o.x - x, o.z - z) - o.pad.r - r); return m; };
+    if (kind === 'cavemouth') { const l: Site[] = []; this.dig(l, X, Z, rx, rz, rnd, gapTo); return l[0] && w.sea(l[0].x, l[0].z) < 0.1 ? l[0] : null; }
+    const own = PLACE_R[kind], r = own ?? this.rad(kind); if (own && lands && ![...lands].some(b => fits(kind, b, SEA + 6, 0, kind === 'wreck' ? 0.45 : 0) > 0 || kind === 'wreck' || kind === 'stilts' || kind === 'hotspring' || kind === 'oasis')) return null; if (own && lands && (kind === 'hotspring' || kind === 'oasis') && ![...lands].some(b => fits(kind, b, SEA + 2, 0, 0) > 0)) return null;
+    let best: [number, number, number] | null = null; const e = Math.max(40, r + 6);
+    for (let q = 0; q < 36; q++) {
+      const x = X + e + Math.floor(rnd() * (this.side - 2 * e)), z = Z + e + Math.floor(rnd() * (this.side - 2 * e)), sea = w.sea(x, z); if (sea > (kind === 'wreck' ? 0.6 : 0.05) || gapTo(x, z, r) < 90) continue; const [m, u, wet] = this.rough(x, z, own ? 11 : r); let c: number;
+      if (own) { c = fits(kind, w.land(x, z), m, u, wet); if (c < (pass < 2 ? 1 : pass < 3 ? -3 : -30)) continue; c = -c; }
+      else { c = u + wet * 30 + Math.max(0, m - SEA - 14); if (kind === 'greattree') { const b = w.land(x, z); c += (b === 'desert' || b === 'snow' ? 40 : 0) + Math.max(0, SEA + 3 - m) * 4; } if (c > (kind === 'village' ? 15 : 13) + pass * 8) continue; }
+      if (!best || c < best[2]) best = [x, z, c];
+    }
+    if (!best) return null; const [x, z] = best; return own ? this.raise(kind, x, z, id) : this.make(kind, x, z, id);
+  }
+  /** one of the places of 4.0, at its own height and turned the right way */
+  private raise(kind: StructureKind, x: number, z: number, id: string): Site { const w = this.w, [m] = this.rough(x, z, 11); return this.make(kind, x, z, id, { y: ['hotspring', 'oasis', 'stilts', 'wreck'].includes(kind) ? SEA + 1 : clamp(m + (kind === 'observatory' ? 1 : 0), SEA + 1, kind === 'observatory' ? 29 : 27), rot: drySide(w, x, z, PLACE_R[kind]!, kind === 'stilts' || kind === 'wreck') }); }
 
   private deep: Site | null = null;
   /** the one place that is not on any map */
@@ -165,6 +208,7 @@ export class Planner {
       }
       if (best && (must || best[2] < (kind === 'village' ? 15 : 13))) l!.push(this.make(kind, best[0], best[1], `${kind}:${rx},${rz}`));
     };
+    const sworn = w.gen > 11 ? this.promises().get(k) : undefined; if (sworn) l.push(sworn); // first, so that the beacon keeps its distance
     const wide = w.gen >= 4; if (!l.some(s => s.s.kind === 'beacon')) place('beacon', 40, true);
     if (w.gen > 5) { this.lone(l, X, Z, rx, rz, rnd, free, place); return l; }
     if (!home && !l.some(s => s.pad.r > 25)) { if (rnd() < (wide ? 0.34 : 0.18)) place('village', 24); }
@@ -180,7 +224,7 @@ export class Planner {
   /** From 5.0 on: open country. Besides its beacon a square holds one place or none, dealt like cards to every 4 x 3 squares so that nothing stays away for long. */
   private lone(l: Site[], X: number, Z: number, rx: number, rz: number, rnd: () => number, free: (x: number, z: number, r: number) => number, place: (k: StructureKind, tries: number) => void) {
     const w = this.w; if (rx === 0 && rz === 0) { if (!l.some(s => s.s.kind === 'cavemouth')) this.dig(l, X, Z, rx, rz, rnd, free, 260); return; } // the way down to the first copper is never far
-    if (l.some(s => s.pad.r > 25)) return; if (w.gen > 10) { const k = this.rare(rx, rz); if (k === 'cave') this.dig(l, X, Z, rx, rz, rnd, free); else if (k === 'far') this.fresh(l, X, Z, rx, rz); else if (k) place(k, 60); return; } if (rz === 0 && rx === (hash(5, 5, w.seed) < 0.5 ? 1 : -1)) { place('greattree', 60); return; }
+    if (l.some(s => s.pad.r > 25 || s.s.kind !== 'beacon')) return; if (w.gen > 11) { if (Math.hypot((rx + 0.5) * this.side - HOME, (rz + 0.5) * this.side - HOME) < 5600) return; const P = this.promises(); for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (P.has(rx + i + ',' + (rz + j))) return; } /* in here, and right beside it, only what was promised */ if (w.gen > 10) { const k = this.rare(rx, rz); if (k === 'cave') this.dig(l, X, Z, rx, rz, rnd, free); else if (k === 'far') this.fresh(l, X, Z, rx, rz); else if (k) place(k, 60); return; } if (rz === 0 && rx === (hash(5, 5, w.seed) < 0.5 ? 1 : -1)) { place('greattree', 60); return; }
     const card = this.card(rx, rz); if (!card) return; // where the next squares are the same land, only one of them keeps its place
     const mid = (i: number, j: number) => w.land(Math.round((i + 0.5) * this.side), Math.round((j + 0.5) * this.side)), own = mid(rx, rz), luck = hash(rx * 7, rz * 13, w.seed + 891);
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if ((i || j) && this.card(rx + i, rz + j) && mid(rx + i, rz + j) === own && hash((rx + i) * 7, (rz + j) * 13, w.seed + 891) > luck) return;

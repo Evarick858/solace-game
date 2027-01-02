@@ -30,7 +30,7 @@ const STATION: Record<Station, [string, string, string]> = { hand: ['Handcraft',
 const TIER = ['', 'Stone', 'Copper', 'Iron', 'Obsidian', 'Diamond', 'Extreme'];
 /** what the Extreme weapons do, in place of their class */ const XKIND: Record<string, string> = { heatstrike: 'Forge hammer, builds heat', skyreach: 'Growing staff, freezes', ashura: 'Twin chain blades, build wrath', dawnpiercer: 'Bow of light, needs no arrows' };
 const TABS: [string, string, (id: ItemId) => boolean][] = [
-  ['All', 'star', () => true], ['Tools', 'pick', id => (['pick', 'axe', 'hoe', 'sickle'].includes(ITEMS[id].weapon ?? '') && ITEMS[id].tier !== 6) || /^bucket|^watering/.test(id) || id === 'rod' || id === 'whistle'], ['Weapons', 'sword', id => (ITEMS[id].kind === 'weapon' && (ITEMS[id].tier === 6 || !['pick', 'axe', 'hoe', 'sickle'].includes(ITEMS[id].weapon!))) || id === 'arrow'],
+  ['All', 'star', () => true], ['Tools', 'pick', id => (['pick', 'axe', 'hoe', 'sickle'].includes(ITEMS[id].weapon ?? '') && ITEMS[id].tier !== 6) || /^bucket|^watering/.test(id) || id === 'rod' || id === 'whistle' || id.startsWith('saddle_')], ['Weapons', 'sword', id => (ITEMS[id].kind === 'weapon' && (ITEMS[id].tier === 6 || !['pick', 'axe', 'hoe', 'sickle'].includes(ITEMS[id].weapon!))) || id === 'arrow'],
   ['Wear', 'shield', id => ITEMS[id].kind === 'armor' || id === 'glider'], ['Build', 'hammer', id => ITEMS[id].kind === 'block'], ['Food', 'apple', id => ITEMS[id].kind === 'food'], ['Light', 'core_ember', id => ITEMS[id].kind === 'core' || id === 'light_shard'],
 ];
 const BRUSH: [Brush, string, string][] = [['single', 'One block', 'g_single'], ['paint', 'Paint: hold and drag', 'g_paint'], ['line', 'Line', 'g_line'], ['box', 'Box', 'g_box'], ['pick', 'Pick a block from the world', 'g_pick']];
@@ -129,7 +129,7 @@ export class UI implements UIApi {
     if (hp !== g.hp) w.hp = g.hp;
   }
   private drawHot() {
-    const w = this.was, inv = this.inv, s = inv.slots[inv.sel], key = s ? s.id + (s.core ?? '') : '', coin = countItem(inv, 'coin');
+    const w = this.was, inv = this.inv, s = inv.slots[inv.sel], key = (s ? s.id + (s.core ?? '') : '') + (this.steed ?? ''), coin = countItem(inv, 'coin');
     this.hotSlots.forEach((q, i) => { q.paint(); q.el.classList.toggle('sel', i === inv.sel); q.el.ariaPressed = String(i === inv.sel); });
     if (key !== w.held || w.sel !== inv.sel) {
       if (s && w.sel >= 0) { this.pickEl.textContent = ITEMS[s.id]?.name ?? ''; this.pickEl.style.setProperty('--at', String((inv.sel + 0.5) / HOTBAR)); this.pickEl.classList.add('on'); clearTimeout(this.pickTimer); this.pickTimer = window.setTimeout(() => this.pickEl.classList.remove('on'), 1800); } else if (!s) this.pickEl.classList.remove('on');
@@ -138,9 +138,10 @@ export class UI implements UIApi {
     if (coin !== w.coin) { this.coins.hidden = !coin; this.coins.lastChild!.textContent = String(coin); if (coin > w.coin && w.coin >= 0) replay(this.coins, 'pop'); w.coin = coin; }
   }
   /** The big button shows what it will do with the thing in your hand. */
+  /** set while riding one of the big ones: what the attack button does */ steed: string | null = null; tackIcon = 'saddle_leather';
   private drawAct(s: Stack | null) {
     const b = document.getElementById('bAct'), d = s && ITEMS[s.id]; if (!b) return;
-    const [verb, ic]: [string, string] = !s || !d ? ['Hit', 'g_fist'] : d.kind === 'food' ? ['Eat', s.id] : d.kind === 'block' ? ['Place', s.id] : s.id === 'watering_can' ? ['Water', s.id] : s.id === 'bucket' ? ['Scoop', s.id] : s.id === 'bucket_water' ? ['Pour', s.id] : s.id === 'rod' ? ['Cast', s.id] : s.id === 'whistle' ? ['Call', s.id] : s.id === 'ashura' ? ['Lash', s.id] : d.weapon ? [{ pick: 'Dig', axe: 'Chop', hoe: 'Till', sickle: 'Reap', bow: 'Shoot', spear: 'Thrust', dagger: 'Stab', sword: 'Swing' }[d.weapon], s.id] : ['Hit', 'g_fist'];
+    const [verb, ic]: [string, string] = this.steed && d?.kind !== 'food' ? [this.steed, this.tackIcon] : !s || !d ? ['Hit', 'g_fist'] : d.kind === 'food' ? ['Eat', s.id] : d.kind === 'block' ? ['Place', s.id] : s.id === 'watering_can' ? ['Water', s.id] : s.id === 'fertilizer' ? ['Feed', s.id] : s.id === 'bucket' ? ['Scoop', s.id] : s.id === 'bucket_water' ? ['Pour', s.id] : s.id === 'rod' ? ['Cast', s.id] : s.id === 'whistle' ? ['Call', s.id] : s.id === 'ashura' ? ['Lash', s.id] : d.weapon ? [{ pick: 'Dig', axe: 'Chop', hoe: 'Till', sickle: 'Reap', bow: 'Shoot', spear: 'Thrust', dagger: 'Stab', sword: 'Swing' }[d.weapon], s.id] : ['Hit', 'g_fist'];
     const k = verb + ic; if (k === this.was.act) return; this.was.act = k; b.replaceChildren(icon(ic, 2.5), h('span', '', verb)); b.ariaLabel = verb;
   }
   /** Set by the dream: its own name and floor instead of place and clock. */ dreamAt: string | null = null;

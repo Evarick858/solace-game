@@ -2,6 +2,7 @@
 import type { ItemId } from './api';
 import { armorBitmap } from './armor-icons';
 import { weaponBitmap } from './weapon-icons';
+import { paintCrop } from './cropshapes';
 
 const INK = '#1b1a2b';
 type Ramp = string[]; // light, mid, dark, deep
@@ -56,6 +57,8 @@ class Paint {
 /* ---------- things painted along the diagonal (weapons are in weapon-icons.ts). u runs from the grip (2) to the tip (28), v is the sideways offset, negative = lit side ---------- */
 type Slant = (u: number, v: number) => string | null | undefined;
 function slant(p: Paint, f: Slant) { for (let y = 1; y < 15; y++) for (let x = 1; x < 15; x++) { const c = f(x + 15 - y, x - 15 + y); if (c) p.set(x, y, c); } }
+/** seen from the side: cloth, seat with its two horns, a stirrup on its strap */
+function saddle(p: Paint, [a, b, c]: string[], [k, l]: string[], [m, n]: string[]) { p.grid(0, 0, '................ ............mm.. .aa.........bb.. .baa.......bbb.. .bbaaaaaaaabbb.. ..bbbbbbbbbbbc.. .kkccbbbbbbccll. .kkkkccccccllll. .kkkkkkccllllll. .kkkkkkccllllll. .mmmmmmccmmmmnn. .......cc....... ......mmmm...... ......m..n...... ......mnnn...... ................'.split(' '), { a, b, c, k, l, m, n }); }
 const edge = (v: number, w: number, r: Ramp) => (v <= -w + 1 && w > 1 ? r[0] : v < 1 ? r[1] : v < w ? r[2] : r[3]);
 /* ---------- everything else ---------- */
 type Draw = (p: Paint) => void;
@@ -187,6 +190,9 @@ const ART: Record<string, Draw> = {
   core_ember: orb(R.fire, '8,4 7,6 8,6 6,8 7,8 8,8 9,8 6,10 7,10 8,10 9,10 7,5 7,7 8,7 9,7 6,9 7,9 8,9 9,9'), core_frost: orb(R.blue, '8,4 8,5 8,6 8,7 8,8 8,9 8,10 8,11 5,6 6,7 10,8 11,9 11,6 10,7 6,8 5,9'),
   core_storm: orb(R.gold, '9,4 8,5 7,6 6,7 7,8 8,8 9,8 8,9 7,10 6,11 7,7'), core_soul: orb(R.purple, '7,5 8,5 6,6 7,6 8,6 9,6 6,7 9,7 6,8 7,8 8,8 9,8 6,9 7,9 8,9 9,9 6,10 8,10 5,11'),
   arrow: p => slant(p, (u, v) => { const a = Math.abs(v); return u >= 23 && u <= 28 && a <= Math.min(3, 28.5 - u) ? edge(v, 3, R.stone) : u >= 6 && u < 23 && a <= 0.5 + (u % 2) * 0.6 ? R.crust[v < 0 ? 0 : 1] : u >= 3 && u <= 9 && a <= 4 && a >= 1 ? (v < 0 ? '#fff6e0' : R.red[1]) : null; }),
+  saddle_leather: p => saddle(p, ['#c98a5a', '#a0653e', '#74452c'], ['#d8554a', '#a8433a'], ['#ffe39a', '#d8a24a']),
+  saddle_iron: p => saddle(p, ['#7c6054', '#5a4038', '#3f2d2a'], ['#5f80ac', '#3f5a80'], ['#f4f8ff', '#a9b4c4']),
+  saddle_light: p => { saddle(p, ['#9a88cc', '#6a5a9a', '#463c70'], ['#5f588f', '#4a4478'], ['#e4fff8', '#7fe6cc']); p.dots('2,1 15,3 0,12', '#fff4c4'); },
   glider: p => { p.poly([8, 1, 15, 8, 12, 7, 10, 9, 8, 7, 6, 9, 4, 7, 1, 8], x => (x < 8 ? (x < 5 ? R.red[0] : R.red[1]) : x > 11 ? R.red[2] : '#fff6e0')); p.line(4, 7, 7, 13, R.wood[1]).line(12, 7, 9, 13, R.wood[2]).line(6, 13, 10, 13, R.wood[0]); p.line(8, 1, 8, 7, R.wood[2]); },
 
   /* 3.0 building blocks */
@@ -367,7 +373,7 @@ export function iconBitmap(id: ItemId | string): HTMLCanvasElement {
   let cv = cache.get(id);
   if (!cv) {
     cv = weaponBitmap(/^(sword|dagger|axe|spear|bow|pick)$/.test(id) ? id + '_iron' : id) ?? armorBitmap(id) ?? undefined;
-    if (!cv) { const p = new Paint(16); if (ART[id]) ART[id](p); else p.box(3, 3, 10, 10, R.purple).fill(7, 5, 2, 4, '#fff6e0').fill(7, 10, 2, 1, '#fff6e0'); cv = p.outline().canvas(); }
+    if (!cv) { const p = new Paint(16); if (ART[id]) ART[id](p); else if (!paintCrop(p, id)) p.box(3, 3, 10, 10, R.purple).fill(7, 5, 2, 4, '#fff6e0').fill(7, 10, 2, 1, '#fff6e0'); cv = p.outline().canvas(); }
     cache.set(id, cv);
   }
   return cv;

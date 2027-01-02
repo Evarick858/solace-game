@@ -10,7 +10,7 @@ import { clamp, Prop } from './world';
 
 const CAN = 12, HAY = 24, /** days a stove can be stoked ahead */ STOKE = 3, /** wood for one load, and the days it burns */ LOAD = 4, BURN = 0.8, DAY = 540;
 /** What fills a trough, and how many portions one piece makes. */
-const FODDER: [ItemId, number][] = [['puffwheat', 2], ['frostkale', 3], ['sunroot', 2], ['pumpkin', 4], ['apple', 1]];
+const FODDER: [ItemId, number][] = [['puffwheat', 2], ['frostkale', 3], ['sunroot', 2], ['pumpkin', 4], ['apple', 1], ['corn', 3], ['cabbage', 4], ['carrot', 2], ['potato', 2], ['rice', 2]];
 export type HomeUse = { label: string; go: () => void } | null;
 /** How much of a stomach one portion fills, in percent. */
 export const filling = (id: ItemId) => Math.min(70, (isMeal(id) ? 22 : 6) + (ITEMS[id].heal ?? 1) * 5);
@@ -53,7 +53,7 @@ export class Homestead {
   }
   private morning() {
     const g = this.g, f = this.f, at = seasonAt(g.day), h = g.hero.pos; if (g.creative) return;
-    for (const t of this.near('trough', h.x, h.z, 1e9)) { const n = f['hay:' + t] ?? 0, [x, , z] = t.split(',').map(Number), eaters = this.herd.around(x, z, 9).length; if (n > 0 && eaters) { f['hay:' + t] = Math.max(0, n - eaters); f['hayday:' + t] = g.day; } }
+    for (const t of this.near('trough', h.x, h.z, 1e9)) { const n = f['hay:' + t] ?? 0, [x, , z] = t.split(',').map(Number), eaters = this.herd.around(x, z, 9).length; if (n > 0 && eaters) { f['hay:' + t] = Math.max(0, n - eaters); f['hayday:' + t] = g.day; const dung = Math.min(n, eaters); f['dung:' + t] = Math.min(12, (f['dung:' + t] ?? 0) + dung); } }
     this.herd.fatten();
     if (at.s.id === 'winter') { f['w:days'] = (f['w:days'] ?? 0) + 1; if (this.full >= 20) f['w:fed'] = (f['w:fed'] ?? 0) + 1; }
     if (this.full < 65) this.breakfast();
@@ -93,12 +93,13 @@ export class Homestead {
         return t === 'stove_lit' ? { label: 'Cook', go: () => g.ui.craft('campfire') } : { label: 'Light the stove', go: () => g.say(`Lumi: It wants ${LOAD} wood.`, 2.5) };
       }
       if (t === 'nestbox') { const birds = this.herd.around(p.x, p.z, 10).filter(r => r.born === 0 && (r.id === 'chicken' || r.id === 'duck' || r.id === 'goose')), n = Math.min(8, birds.length * (this.herd.well(p.x, p.z) ? 2 : 1)); if (n && f['nest:' + k] !== g.day) return { label: n > 1 ? `Collect ${n} eggs` : 'Collect an egg', go: () => { f['nest:' + k] = g.day; g.drop(p.x + 0.5, p.y + 0.9, p.z + 0.5, 'egg', n); g.sfx('pickup'); g.log('gifts'); } }; }
+      if (t === 'trough' && f['dung:' + k] > 0) { const n = f['dung:' + k]; return { label: n > 1 ? `Collect ${n} fertilizer` : 'Collect fertilizer', go: () => { delete f['dung:' + k]; g.drop(p.x + 0.5, p.y + 0.9, p.z + 0.5, 'fertilizer', n); g.sfx('pickup'); if (!f['l:dungheap']) { f['l:dungheap'] = 1; g.say('Lumi: Fed animals leave something behind. Crops love it. Hold it next to them. At arm\'s length.', 5); } } }; }
       if (t === 'trough') { const n = f['hay:' + k] ?? 0, q = FODDER.find(([id]) => g.count(id) > 0); if (q && n <= HAY - 4) return { label: 'Fill the trough', go: () => { const m = Math.min(g.count(q[0]), Math.ceil((HAY - n) / q[1])); g.take(q[0], m); f['hay:' + k] = Math.min(HAY, n + m * q[1]); g.sfx('eat', 0.4); g.ui.toast(`Trough: ${f['hay:' + k]} portions`, q[0]); if (!f['l:hay']) { f['l:hay'] = 1; g.say('Lumi: They eat from it each morning. Fed ones give double, and the small ones grow up sooner.', 5); } } }; }
     }
     return null;
   }
   /** Watering comes after the harvest, so it is asked separately. */
-  tend(): HomeUse { return this.can(this.g.held()?.id === 'watering_can'); }
+  tend(): HomeUse { const g = this.g, p = g.hero.pos; if (g.held()?.id === 'fertilizer' && this.farm.hungry(p.x, p.z, p.y, 2.6).length) return { label: 'Fertilize', go: () => this.farm.feed() }; return this.can(this.g.held()?.id === 'watering_can'); }
   private stoke(p: Prop, k: string) {
     const g = this.g; if (!g.creative) g.take('wood', LOAD); this.f['fuel:' + k] = Math.min(this.now + STOKE, Math.max(this.now, this.f['fuel:' + k] ?? 0) + BURN); if ((p.type as string) !== 'stove_lit') g.world.addProp('stove_lit' as never, p.x, p.y, p.z, p.rot); this.wait = 0; g.sfx('fire', 0.6); this.relight();
     g.ui.toast(`Burns for ${Math.max(1, Math.round((this.f['fuel:' + k] - this.now) * 24))} hours`, 'wood'); if (!this.f['l:stove']) { this.f['l:stove'] = 1; g.say('Lumi: Good. Nobody freezes near this, and crops beside it will not know it is winter.', 5); }

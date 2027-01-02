@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { Builder } from './mesh';
 import { buildPlant } from './plants';
+import { isNewCrop } from './cropshapes';
 import { PropType, hash } from './world';
 
 type RGB = THREE.Color; type N = number;
@@ -70,6 +71,7 @@ export function fenceShape(b: Builder, to: number[][]) {
 /** Draws one prop into b. Returns false for the types that still live in mesh.ts. */
 export function buildProp(b: Builder, type: PropType, v: number): boolean {
   const p = new Pen(b), box = (x: N, y: N, z: N, w: N, h: N, d: N, k: string | RGB, g = 1, m = 63) => b.box(x, y, z, w, h, d, typeof k === 'string' ? c(k, g) : k, m, p.sw), R = (i: N, s: N) => hash(i, v, s);
+  if (type.startsWith('wild_') && !isNewCrop(type.slice(5))) { const t = p.turn, q = p as { turn: Pen['turn'] }; let bed = true; q.turn = (...a) => { if (bed) bed = false; else t.apply(p, a); }; type = type.replace('wild_', 'ripe_') as PropType; } // the same plant without its garden bed
   switch (type) {
     /* ---------- trees ---------- */
     case 'oak': case 'autumn': { // a leaning trunk that forks, with two or three cushions at different heights; some carry lantern fruit

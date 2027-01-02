@@ -1,5 +1,6 @@
 // What wild plants, trees and odd rocks give, and how they behave when hit. Read by game.ts; the shapes live in plants.ts, where they grow is decided in world.ts (wild and wildNew).
 import type { ItemId } from './api';
+import { CROPS, CROP_IDS, NEW } from './crops';
 export interface Plant { /** needs an axe, falls with a crash */ tree?: boolean; /** needs a pick */ rock?: boolean; /** item, least, most, chance (1 when left out) */ gives: [ItemId, number, number, number?][]; /** F picks this without breaking it; grows back after so many days */ pick?: { label: string; gives: [ItemId, number, number]; days: number }; /** colours of the bits that fly off */ bits?: string[] }
 export const FLORA: Record<string, Plant> = {
   /* ---------- 6.0, Yesterday ---------- */
@@ -67,3 +68,5 @@ export const FLORA: Record<string, Plant> = {
   pumpkinvine: { gives: [['pumpkin', 1, 1], ['seed_pumpkin', 1, 2, 0.5]], pick: { label: 'Pick a pumpkin', gives: ['pumpkin', 1, 1], days: 4 }, bits: ['#ff9a3c', '#5fa04e'] },
   trufflemound: { gives: [['truffle', 1, 2]], bits: ['#6a4650', '#3a2c38'] },
 };
+/* ---------- 6.13, wild crops: where every seed comes from ---------- */
+for (const id of CROP_IDS) { const q = NEW[id], seed = `seed_${id}` as ItemId; FLORA['wild_' + id] = { gives: [[seed, 1, 2], [id, 1, 1, 0.6]], pick: { label: `Gather wild ${CROPS[id].name}`, gives: [seed, 1, 2], days: 3 }, bits: q ? [q.a, q.b, q.l[1]] : ['#8fbf6a', '#ffce5c', '#e9d6ab'] }; }

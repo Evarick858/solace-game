@@ -81,7 +81,7 @@ export class Rails {
     if (c.k === 'wagon_pen') { if (c.pet) return { label: `Let ${c.pet[6]} out`, go: () => { this.free(c, p.x, p.y, p.z); g.sfx('open' as never, 0.5); this.changed(); } }; const who = this.herd.nearBy(p.x, p.z, 6); return who ? { label: `Load ${who}`, go: () => { const r = this.herd.pickUp(p.x, p.z, 6); if (r) { c.pet = r; g.sfx('equip'); this.changed(); } } } : { label: 'No tame animal near', go: () => g.say('Lumi: Bring somebody with hooves. Or feathers. Somebody tame.', 3) }; }
     return { label: c.k === 'lightcart' ? 'Drive the train' : 'Take a seat', go: () => { this.ride = n; this.v = 0; this.held = true; const h = g.hero; h.cancel(); h.swimming = h.gliding = false; h.vy = 0; h.push.set(0, 0, 0); h.seated = true; g.sfx('equip', 0.5); } };
   }
-  private free(c: Train['cars'][number], x: number, y: number, z: number) { const r = c.pet!; delete c.pet; this.herd.land([[r[0], r[1], x, y, z, r[5], r[6]]]); }
+  private free(c: Train['cars'][number], x: number, y: number, z: number) { const r = c.pet!; delete c.pet; this.herd.land([[r[0], r[1], x, y, z, r[5], r[6], r[7]]]); }
   /** moved: the hero is already somewhere else */
   off(moved = false) {
     if (!this.ride) return; const h = this.g.hero, w = this.g.world, p = h.pos; this.ride = null; this.v = 0; h.seated = false; if (moved) return;

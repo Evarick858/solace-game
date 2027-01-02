@@ -1,6 +1,7 @@
 // Every model a hand can hold and every item lying on the ground. Weapon colours come from arms.ts, the same ones weapon-icons.ts and the effects use.
 import * as THREE from 'three';
 import { Box, boxGeo, itemMat } from './actors';
+import { cropBoxes } from './cropshapes';
 import { themeOf, weaponClass, weaponTier } from './arms';
 import type { ArmTheme } from './arms';
 import { CORE_COLOR } from './api';
@@ -273,6 +274,9 @@ const ITEM: Partial<Record<ItemId, Box[]>> = {
   seed_frostberry: [[-0.14, 0, -0.1, 0.28, 0.24, 0.2, '#dcbf94'], [-0.1, 0.24, -0.07, 0.2, 0.04, 0.14, '#d9654f'], [-0.12, 0.27, -0.08, 0.24, 0.08, 0.16, '#f0dcb8'], [-0.06, 0.06, 0.09, 0.12, 0.12, 0.03, '#6fa8f0']],
   beehive: [[-0.12, 0, -0.12, 0.24, 0.26, 0.24, '#f0c060'], [-0.15, 0.26, -0.15, 0.3, 0.06, 0.3, '#a5674e'], [-0.04, 0.05, 0.115, 0.08, 0.06, 0.02, '#4a3034']],
   trough: [[-0.2, 0.04, -0.09, 0.4, 0.14, 0.18, '#a5674e'], [-0.17, 0.16, -0.07, 0.34, 0.04, 0.14, '#ffe2a8']],
+  saddle_leather: [[-0.15, 0, -0.18, 0.3, 0.05, 0.36, '#a8433a'], [-0.17, -0.1, -0.16, 0.03, 0.13, 0.32, '#a8433a'], [0.14, -0.1, -0.16, 0.03, 0.13, 0.32, '#a8433a'], [-0.1, 0.05, -0.14, 0.2, 0.06, 0.26, '#8a5a3a'], [-0.08, 0.09, 0.1, 0.16, 0.08, 0.05, '#6b4631'], [-0.03, 0.17, 0.09, 0.06, 0.04, 0.07, '#ffce5c'], [-0.1, 0.09, -0.17, 0.2, 0.1, 0.05, '#6b4631'], [-0.18, -0.13, -0.17, 0.05, 0.04, 0.34, '#ffce5c'], [0.13, -0.13, -0.17, 0.05, 0.04, 0.34, '#ffce5c']],
+  saddle_iron: [[-0.15, 0, -0.18, 0.3, 0.05, 0.36, '#3f5a80'], [-0.17, -0.1, -0.16, 0.03, 0.13, 0.32, '#3f5a80'], [0.14, -0.1, -0.16, 0.03, 0.13, 0.32, '#3f5a80'], [-0.1, 0.05, -0.14, 0.2, 0.06, 0.26, '#5a4038'], [-0.08, 0.09, 0.1, 0.16, 0.08, 0.05, '#3f2d2a'], [-0.03, 0.17, 0.09, 0.06, 0.04, 0.07, '#dfe6ee'], [-0.1, 0.09, -0.17, 0.2, 0.1, 0.05, '#3f2d2a'], [-0.18, -0.13, -0.17, 0.05, 0.04, 0.34, '#dfe6ee'], [0.13, -0.13, -0.17, 0.05, 0.04, 0.34, '#dfe6ee']],
+  saddle_light: [[-0.15, 0, -0.18, 0.3, 0.05, 0.36, '#4a4478'], [-0.17, -0.1, -0.16, 0.03, 0.13, 0.32, '#4a4478'], [0.14, -0.1, -0.16, 0.03, 0.13, 0.32, '#4a4478'], [-0.1, 0.05, -0.14, 0.2, 0.06, 0.26, '#6a5a9a'], [-0.08, 0.09, 0.1, 0.16, 0.08, 0.05, '#3c3560'], [-0.03, 0.17, 0.09, 0.06, 0.04, 0.07, '*#9ff5e0'], [-0.1, 0.09, -0.17, 0.2, 0.1, 0.05, '#3c3560'], [-0.18, -0.13, -0.17, 0.05, 0.04, 0.34, '*#9ff5e0'], [0.13, -0.13, -0.17, 0.05, 0.04, 0.34, '*#9ff5e0']],
   hide_rug: [[-0.2, 0, -0.15, 0.4, 0.03, 0.3, '#a9754a'], [-0.1, 0.03, -0.08, 0.2, 0.01, 0.16, '#e8c8a0']],
   crystal_lamp: [[-0.1, 0, -0.1, 0.2, 0.05, 0.2, '#5a4a6a'], [-0.05, 0.05, -0.05, 0.1, 0.28, 0.1, '*#a9f0ff'], [0.05, 0.05, -0.02, 0.06, 0.16, 0.06, '*#c0a8ff']],
   silk_net: [[-0.18, 0.34, -0.02, 0.36, 0.05, 0.04, '#a5674e'], [-0.16, 0.02, -0.01, 0.32, 0.32, 0.02, '#dfe4f4']],
@@ -321,13 +325,13 @@ export function heldModel(s: Stack | null): THREE.Object3D {
   const cls = weaponClass(s.id), suit = armorGeo(s.id); let geo: THREE.BufferGeometry, scale = 1.2;
   if (cls) { const b = weaponBoxes(s.id); if (s.core) b.push(...coreBoxes(cls, s.core)); geo = boxGeo(b); scale = cls === 'spear' ? 1.1 : 1.25; }
   else if (suit) geo = suit.translate(0, -0.14, 0.2);
-  else { const b = ITEM[s.id] || MARVEL, up = s.id === 'torch' || s.id === 'lantern'; geo = boxGeo(b.map(([x, y, z, w, h, d, c]) => (up ? [x, y - 0.05, z + 0.06, w, h, d, c] : [x, y - 0.14, z + 0.14, w, h, d, c]) as Box)); }
+  else { const b = ITEM[s.id] || cropBoxes(s.id) || MARVEL, up = s.id === 'torch' || s.id === 'lantern'; geo = boxGeo(b.map(([x, y, z, w, h, d, c]) => (up ? [x, y - 0.05, z + 0.06, w, h, d, c] : [x, y - 0.14, z + 0.14, w, h, d, c]) as Box)); }
   o = new THREE.Mesh(geo, itemMat); o.castShadow = true; o.scale.setScalar(scale); heldCache.set(key, o); return o;
 }
 /** A small model of any item for loot on the ground. A new mesh every time, geometry and material shared. */
 export function itemMesh(id: ItemId): THREE.Object3D {
   const cls = weaponClass(id); let geo = itemCache.get(id);
-  if (!geo) { if (cls) { geo = (heldModel({ id, n: 1 }) as THREE.Mesh).geometry.clone().scale(0.75, 0.75, 0.75); if (cls !== 'bow') geo.translate(0, 0, cls === 'spear' ? -0.15 : -0.25); geo.rotateX(-0.6); geo.translate(0, 0.12, 0); } else geo = armorGeo(id) ?? boxGeo(ITEM[id] || MARVEL); itemCache.set(id, geo); }
+  if (!geo) { if (cls) { geo = (heldModel({ id, n: 1 }) as THREE.Mesh).geometry.clone().scale(0.75, 0.75, 0.75); if (cls !== 'bow') geo.translate(0, 0, cls === 'spear' ? -0.15 : -0.25); geo.rotateX(-0.6); geo.translate(0, 0.12, 0); } else geo = armorGeo(id) ?? boxGeo(ITEM[id] || cropBoxes(id) || MARVEL); itemCache.set(id, geo); }
   const m = new THREE.Mesh(geo, itemMat); m.castShadow = true; return m;
 }
 

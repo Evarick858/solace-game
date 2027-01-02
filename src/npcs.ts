@@ -492,7 +492,7 @@ export class Npcs implements NpcsApi {
     const g = this.g, w = g.world, spots = s.spots ?? [], of = (t: string) => spots.filter(q => q.type === t), fit = (q: { x: number; y: number; z: number }): P3 => roomNear(w, q.x, q.y, q.z) ?? [q.x, q.y, q.z], seed = Math.floor(hash(Math.round(s.x), Math.round(s.z), 6) * 1e6);
     const plaza = of('stall'), mid = plaza.length ? plaza.reduce((a, q) => [a[0] + q.x / plaza.length, a[1] + q.z / plaza.length], [0, 0]) : [s.x, s.z], v: Village = this.village = { s, r: 24, group: 9, people: [], hearth: [mid[0], s.y, mid[1]], statue: null }, homes = of('home'), posts = of('npc'); let i = 0;
     const add = (a: Agent, spot: P3) => { const b = homes[i % Math.max(1, homes.length)]; a.spot = spot; a.home = b ? fit(i >= homes.length ? { x: b.x + 0.9, y: b.y, z: b.z } : b) : spot; a.seat = i++; a.size = 1; g.scene.add(a.rig.root, a.emote); v.people.push(a); a.put(spot); this.next(a, true); };
-    for (const id of ROYALS) { const q = of('royal:' + id)[0]; if (q) add(this.makeNamed(id), fit(q)); }
+    const high = s.id === 'kingdom'; if (high) for (const id of ROYALS) { const q = of('royal:' + id)[0]; if (q) add(this.makeNamed(id), fit(q)); }
     const order = posts.map((q, k) => [hash(seed, k, 3), q] as const).sort((a, b) => a[0] - b[0]).map(q => q[1]);
     for (let k = 0; k < 11; k++) {
       const q = folkLook(seed + k * 53), own = NAMES[q.race]; if (k % 4 === 1 && !q.hat && q.race !== 'cat') q.hat = 'wide'; if (k % 3 === 0) q.cape = pick(['#3a4a66', '#5c343b', '#3d5249']);
@@ -504,7 +504,7 @@ export class Npcs implements NpcsApi {
       const a = new Agent(`folk${20 + k}`, who[k], new Folk(q), 'folk', 'human', 'stand', seed + 900 + k, 'bang'), post = stand[k]; a.own = q; a.pace = 1.7; a.beat = post ? [post] : beat; if (!a.beat.length) continue; add(a, post ?? beat[k % beat.length]);
     }
     const cats: [string, string, string, P3 | undefined][] = [['Her Grace', '#f4f1ff', '#c9c2e8', of('throne').map(fit)[0]], ['Bailiff', '#3a3546', '#8f8a9c', plaza.map(fit)[0]]];
-    cats.forEach(([name, a1, a2, at], k) => { const a = new Agent(`cat${k}`, name, new Pet(false, a1, a2, '#ffce5c'), 'cat', null, 'stand', seed + k, 'heart'); a.pace = 1.3; add(a, at ?? v.hearth); });
+    if (high) cats.forEach(([name, a1, a2, at], k) => { const a = new Agent(`cat${k}`, name, new Pet(false, a1, a2, '#ffce5c'), 'cat', null, 'stand', seed + k, 'heart'); a.pace = 1.3; add(a, at ?? v.hearth); });
     if (!g.save.seen.includes(s.id)) g.save.seen.push(s.id);
   }
   private dogRig() { return new Pet(true, '#c98f5a', '#7a4a2f', this.flag('q:dog') > 1 ? '#e2483d' : null); }
@@ -714,7 +714,7 @@ export class Npcs implements NpcsApi {
   }
 
   private async folkTalk(a: Agent) {
-    const g = this.g, L = FOLK, small = ((a.own ?? folkLook(a.seed)).size ?? 1) < 0.8, city = this.village?.s.kind === 'kingdom'; let line: string | null = null;
+    const g = this.g, L = FOLK, small = ((a.own ?? folkLook(a.seed)).size ?? 1) < 0.8, city = this.village?.s.id === 'kingdom'; let line: string | null = null;
     if (city && (a.beat || Math.random() < 0.7)) line = a.beat ? this.deal('cguard', CITY.guard) : small ? this.deal('ckid', CITY.kid) : this.deal('cfolk', CITY.folk);
     else if (small) line = this.deal('kid', L.kid);
     else if (g.save.flags.ended && this.today('f:after')) line = L.after[0];

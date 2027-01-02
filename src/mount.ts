@@ -2,6 +2,9 @@
 import * as THREE from 'three';
 import type { Game } from './api';
 import { Box, bodyMat, boxGeo } from './actors';
+import { saddleOf } from './fauna';
+import { Balance, STEEDS } from './steeds';
+import type { Animal, Wildlife } from './wildlife';
 import { B, H, SEA, SOLID_PROP, WATER_Y, clamp } from './world';
 
 const TAU = Math.PI * 2, SIZE = 1.24, SEAT = 1.2, MIDDLE = 1.05, rnd = (a: number, b: number) => a + Math.random() * (b - a);
@@ -49,13 +52,50 @@ class Stag {
 type State = 'none' | 'call' | 'come' | 'ride' | 'leave';
 export class Mount {
   riding = false; private st: State = 'none'; private t = 0; private stag: Stag | null = null; private pos = new THREE.Vector3(); private yaw = 0; private vy = 0; private hop = 0; private hp = 0; private roof = 0; private step = 0; private far = 0; private v = 0; private drop = 0; private v3 = new THREE.Vector3(); private mote = 0;
-  constructor(private g: Game) {}
+  /** a tame animal under the saddle instead of the stag */ beast: Animal | null = null; /** -1..1, what the player pushes against the tilt; read by game.ts every frame */ push = 0; private hold: Balance | null = null; private rush = 0; private rest = 0; private paws = 0; private dir = 0; private axis = new THREE.Vector3(); private gait = 0;
+  constructor(private g: Game, private wild: Wildlife, private can: { /** everything a charge runs into: trees for the elephant, rock for the Mosshorn. True if something broke */ crash(x: number, y: number, z: number, dx: number, dz: number, what: 'tree' | 'rock'): boolean }) { wild.onRide = a => this.board(a); }
   /** x walking speed while riding */
-  get speed() { return this.riding ? 1.75 : 1; }
+  get speed() { return !this.riding ? 1 : this.beast ? STEEDS[this.beast.id].speed * (this.rush > 0 ? (this.beast.id === 'horse' ? 1.5 : 1.7) : 1) : 1.75; }
+  /** it is trying to throw the rider: no steering now */ get bucking() { return !!this.hold; }
+  /** what the attack button would do */ get verb() { return this.beast ? STEEDS[this.beast.id].verb : null; }
+
+  /* ---------- somebody from the herd ---------- */
+  private board(a: Animal) {
+    const g = this.g, h = g.hero, p = h.pos; if (!a.rec || a.baby || this.riding || g.hp <= 0) return; if (this.st !== 'none') this.gone();
+    if (g.world.ceilingAt(p.x, p.y, p.z) < p.y + this.seat(a) + 1.2) { g.sfx('deny', 0.6); g.say('Lumi: You would fit. Your head would not. Outside first.', 3.5); return; }
+    this.beast = a; this.riding = true; a.ridden = true; a.rk = 0; this.hop = this.roof = this.rush = this.rest = 0; h.cancel(); h.riding = 0.06; h.yaw = a.yaw; this.drop = 0; g.sfx('jump', 0.5); g.sfx('equip', 0.5); this.hold = a.rec.sad === 2 ? null : new Balance(STEEDS[a.id]); this.dir = a.yaw; if (this.hold) { g.sfx(a.k.sfx, a.k.vol + 0.25, a.x, a.z); a.sq = 1; }
+    else if (!g.save.flags['l:steed']) { g.save.flags['l:steed'] = 1; g.say('Lumi: Your attack button does something else up here. Try it. The same button that got us up gets us down.', 5); }
+  }
+  private seat(a: Animal) { return Math.max(0.3, saddleOf(a.id, a.v).y * a.size - 0.53); }
+  private unboard(quiet: boolean, flung = false) {
+    const g = this.g, h = g.hero, a = this.beast!; this.beast = null; this.riding = false; this.hold?.end(); this.hold = null; this.rush = 0; this.drop = h.riding; h.rideLean = h.rideBob = 0; h.root.quaternion.identity(); this.wild.settleHere(a); if (!quiet) g.sfx('jump', 0.4);
+    if (flung) { const s = this.axis.x, c = this.axis.z; h.push.set(s * 7, 0, c * 7); h.vy = 4.5; h.grounded = false; g.sfx('land', 0.8); g.shake(0.25); if (g.hp > 2) g.hurtHero(1, h.pos.x - s, h.pos.z - c, 7); this.wild.thrown(a); }
+  }
+  /** The attack button from up here. */
+  act(): void {
+    const g = this.g, h = g.hero, a = this.beast; if (!a || this.hold || this.rest > 0 || this.hop < 1) return; const q = STEEDS[a.id]; if (g.stamina < q.cost) { g.sfx('deny', 0.4); return; } if (!g.creative) g.stamina -= q.cost;
+    g.sfx(a.k.sfx, a.k.vol + 0.15, a.x, a.z); a.sq = 0.5; if (a.id === 'bear') { this.maul(); return; } this.rush = a.id === 'horse' ? 1.8 : 0.75; this.rest = a.id === 'horse' ? 2.2 : 1.3; this.paws = 0; this.dir = h.yaw; g.sfx('dash', 0.5);
+  }
+  private maul() { const g = this.g, a = this.beast!, s = Math.sin(a.yaw), c = Math.cos(a.yaw); this.rest = 0.8; a.lunge = 0.2; g.sfx('bite', 0.6, a.x, a.z); g.bits.burst(a.x + s * 1.3, a.y + 0.8, a.z + c * 1.3, ['#ffffff', '#ffd0a3'], 8, 2.6); g.enemies.strike({ x: a.x, y: a.y, z: a.z, dirX: s, dirZ: c, reach: 2.7, arc: -0.1, dmg: 7 * (g.stats?.dmg ?? 1), kb: 5 }); this.wild.hitCircle(a.x + s * 1.4, a.z + c * 1.4, 0.8, 7); }
+  private carry(dt: number) {
+    const g = this.g, h = g.hero, p = h.pos, a = this.beast!, seat = this.seat(a); this.rest -= dt; if (a.gone || !a.rec) { this.unboard(true); return; }
+    this.hop = Math.min(1, this.hop + dt / 0.36); a.rk = this.hop; const u = this.hop, k = u * u * (3 - 2 * u); a.lunge = Math.max(0, a.lunge - dt); h.riding = Math.max(0.06, seat * k + Math.sin(u * Math.PI) * 0.55);
+    this.roof = g.world.ceilingAt(p.x, p.y, p.z) < p.y + seat + 1 ? this.roof + dt : 0; if (g.hp <= 0 || h.swimming || this.roof > 0.5 || h.rolling > 0 || g.dreaming) { const low = this.roof > 0.5; this.unboard(g.hp <= 0); if (low) g.say('Lumi: Duck! ...Or get off. That also works.', 2.5); return; }
+    if (this.hold) { // the first ride
+      const b = this.hold, R = g.view.right, was = b.jolt, r = g.ui.open || u < 1 ? 'on' : b.step(dt, this.push); if (b.jolt > was) { a.sq = 0.8; g.sfx('land', 0.55, a.x, a.z); g.shake(0.1); g.bits.burst(a.x, a.y + 0.1, a.z, ['#cbbf9a', '#a8a08a'], 8, 2.4); if (Math.random() < 0.45) g.sfx(a.k.sfx, a.k.vol + 0.1, a.x, a.z); this.dir += b.side * (0.5 + Math.random() * 0.7); }
+      const j = b.jolt, up = Math.sin((1 - j) * Math.PI) * (j > 0 ? 0.5 : 0); a.hop = up; a.tiltX = Math.sin(g.t * 9) * 0.1 + (j > 0 ? Math.cos((1 - j) * Math.PI) * 0.26 : 0); a.tiltZ = Math.sin(g.t * 7) * 0.07; h.yaw = this.dir; h.rideBob = up; h.rideLean = -a.tiltX * 0.8; h.root.quaternion.setFromAxisAngle(this.axis.set(-R.z, 0, R.x).normalize(), b.x * 0.55); b.draw(a.rec.name);
+      if (r === 'held') { b.end(); this.hold = null; h.root.quaternion.identity(); a.hop = a.tiltX = a.tiltZ = 0; this.wild.broken(a); } else if (r === 'thrown') { this.axis.set(R.x * Math.sign(b.x), 0, R.z * Math.sign(b.x)).normalize(); this.unboard(true, true); } return;
+    }
+    const v = h.speed, air = !h.grounded; this.gait += dt * (4 + Math.min(9, v) * 1.5); const bob = v > 0.3 && !air ? Math.abs(Math.sin(this.gait)) * 0.06 * (a.id === 'elephant' ? 0.7 : 1.2) : 0; a.hop = bob; h.rideBob = bob; a.tiltX = air ? clamp(-h.vy * 0.03, -0.25, 0.25) : this.rush > 0 && a.id !== 'horse' ? 0.1 : 0; h.rideLean = clamp((v - 4) * 0.04, 0, 0.22) + (air ? 0.1 : 0);
+    this.far += v * dt; if (this.far >= 10) { this.far -= 10; g.log?.('ride:m', 10); }
+    if (!air && v > 1.5 && (this.step -= dt * v) <= 0) { this.step = a.id === 'horse' ? 2.1 : 2.6; g.sfx(a.id === 'horse' ? 'gallop' : 'step_grass', a.id === 'horse' ? 0.4 : 0.7, a.x, a.z); if (v > 5) g.bits.burst(a.x, a.y + 0.1, a.z, DUST[g.world.get(Math.floor(a.x), Math.floor(a.y - 0.5), Math.floor(a.z))] ?? DUST0, 4, 1.5); }
+    if (this.rush > 0) { this.rush -= dt; if (a.id !== 'horse') { const s = Math.sin(h.yaw), c = Math.cos(h.yaw); h.push.set(s * 7, 0, c * 7); if ((this.paws -= dt) <= 0) { this.paws = 0.09; if (this.can.crash(p.x, p.y, p.z, s, c, a.id === 'elephant' ? 'tree' : 'rock')) { g.shake(0.16); a.sq = 0.4; } g.enemies.strike({ x: p.x, y: p.y, z: p.z, dirX: s, dirZ: c, reach: 2.2, arc: 0.1, dmg: a.id === 'elephant' ? 2 : 2.5, kb: 9 }); } } }
+    else if (a.id === 'bear' && this.rest <= 0 && !g.ui.open) { const e = g.enemies.nearest(p.x, p.z, 2.5); if (e && Math.abs(e.y - p.y) < 2) { a.yaw = Math.atan2(e.x - p.x, e.z - p.z); this.maul(); this.rest = 1.2; } } // it does not wait to be asked
+  }
 
   /** The whistle: come here, or thank you, that will be all. */
   toggle(): void {
-    const g = this.g; if (this.riding) { this.dismount(); return; } if (this.st === 'call' || this.st === 'come') return;
+    const g = this.g; if (this.hold) return; if (this.riding) { this.dismount(); return; } if (this.st === 'call' || this.st === 'come') return;
     const no = this.refuse(); if (no) { g.sfx('deny', 0.6); g.say('Lumi: ' + no, 3.5); return; }
     g.sfx('whistle'); const h = g.hero, p = h.pos; for (let i = 0; i < 7; i++) g.bits.spark(p.x + Math.sin(h.yaw) * 0.4, h.visY + 1.25, p.z + Math.cos(h.yaw) * 0.4, Math.sin(h.yaw + rnd(-0.7, 0.7)) * 2.4, rnd(0.6, 1.8), Math.cos(h.yaw + rnd(-0.7, 0.7)) * 2.4, MOTES[i % 3], 0.6, 0.09);
     if (h.riding > 0) h.riding = 0; this.drop = 0; this.st = 'call'; this.t = 0;
@@ -67,6 +107,7 @@ export class Mount {
   }
   /** Get off. The stag bounds away and fades. quiet = no sound. */
   dismount(quiet = false): void {
+    if (this.beast) { this.unboard(quiet); return; }
     if (this.st === 'call') { this.st = 'none'; return; } if (this.st === 'come') { this.leave(this.yaw + 2.4); return; } if (!this.riding) return;
     const g = this.g, h = g.hero; this.riding = false; this.drop = h.riding; h.rideLean = 0; this.leave(h.yaw + (Math.random() < 0.5 ? 0.6 : -0.6)); if (!quiet) { g.sfx('jump', 0.4); g.sfx('gallop', 0.6); g.bits.burst(this.pos.x, this.pos.y + 0.1, this.pos.z, this.dust(), 9, 2); }
   }
@@ -89,7 +130,7 @@ export class Mount {
 
   /** Every frame, after hero.animate, also while a window is open. */
   update(dt: number): void {
-    const g = this.g, h = g.hero, p = h.pos; if (this.drop > 0) { this.drop = Math.max(0, this.drop - dt * 4.4); if (!this.riding) { h.riding = this.drop; h.rideBob = 0; } } if (this.st === 'none') return; this.t += dt;
+    const g = this.g, h = g.hero, p = h.pos; if (this.drop > 0) { this.drop = Math.max(0, this.drop - dt * 4.4); if (!this.riding) { h.riding = this.drop; h.rideBob = 0; } } if (this.beast) { this.carry(dt); return; } if (this.st === 'none') return; this.t += dt;
     if (this.st === 'call') { if (this.t > 0.42) { if (this.refuse()) this.st = 'none'; else this.appear(); } return; }
     const s = this.stag!, q = this.pos, hurt = g.hp < this.hp; this.hp = g.hp; let air = false, vy = 0;
     if (this.st === 'come') {

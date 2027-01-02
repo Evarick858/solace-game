@@ -40,11 +40,13 @@ import { Dream } from './dream';
 import { Journal } from './journal';
 import { Fishing } from './fishing';
 import { Mount } from './mount';
+import { STEEDS } from './steeds';
 import { LEAN, Build } from './build';
 import { CropId, Farm, isCrop } from './farm';
 import { isMeal } from './stars';
 import { Homestead } from './homestead';
 import { FLORA } from './flora';
+import { WILD_IN } from './crops';
 import { Visits } from './visits';
 import { weatherEffect } from './weather';
 import { FAUNA } from './fauna';
@@ -80,7 +82,7 @@ function suits(s: SaveState) {
 }
 interface Fresh { name: string; mode: Mode; look: Look; seed: string; flat: boolean; id: string }
 function freshSave(seed: number, o?: Fresh): SaveState {
-  return { v: 1, seed, time: 0.3, day: 1, hero: { x: 0, y: 0, z: 0, hp: 10 }, inv: newInventory(), lit: [], bosses: [], quest: 0, flags: {}, edits: [], props: [], gone: [], opened: [], chests: {}, seen: [], bonds: {}, xp: 0, stars: [], log: {}, power: 'flare', mode: o?.mode ?? 'story', name: o?.name || 'First light', look: fixLook(o?.look ?? DEFAULT_LOOK), flat: !!o?.flat, crops: [], gen: (import.meta.env.DEV && Number(url.get('gen'))) || 11, herd: [] };
+  return { v: 1, seed, time: 0.3, day: 1, hero: { x: 0, y: 0, z: 0, hp: 10 }, inv: newInventory(), lit: [], bosses: [], quest: 0, flags: {}, edits: [], props: [], gone: [], opened: [], chests: {}, seen: [], bonds: {}, xp: 0, stars: [], log: {}, power: 'flare', mode: o?.mode ?? 'story', name: o?.name || 'First light', look: fixLook(o?.look ?? DEFAULT_LOOK), flat: !!o?.flat, crops: [], gen: (import.meta.env.DEV && Number(url.get('gen'))) || 13, herd: [] };
 }
 type Go = { play: string } | { fresh: Fresh }; let go: Go | null = null; try { go = JSON.parse(sessionStorage.getItem('solace-go') || 'null'); sessionStorage.removeItem('solace-go'); } catch { /* no session storage */ }
 const url = new URLSearchParams(location.search), urlSeed = Number(url.get('seed')); if (import.meta.env.DEV && url.get('go')) go ??= { fresh: { name: 'Test', mode: url.get('go') as Mode, look: DEFAULT_LOOK, seed: String(urlSeed), flat: !!url.get('flat'), id: 'test' } };
@@ -139,7 +141,7 @@ const g = {
 const sound = g.sound = new Sound(), ui = new UI(g); g.ui = ui; ui.bench = new BenchScreen(view);
 const enemies = g.enemies = new Enemies(g), npcs = g.npcs = new Npcs(g), combat = new HeroCombat(g), ambience = new Ambience(g), wildlife = new Wildlife(g), beacons = new BeaconFx(g), story = new Story(g), rites = new Rites(g, enemies);
 const matWater = waterMaterial();
-const stars = new Stars(g), powers = new Powers(g, enemies, combat, stars), events = new Events(g, enemies), dream = new Dream(g, enemies, stars, powers), wishes = new Wishes(g), journal = new Journal(g, enemies, wishes), fishing = new Fishing(g), mount = new Mount(g), farm = new Farm(g, matWater), home = new Homestead(g, farm, wildlife, stars);
+const stars = new Stars(g), powers = new Powers(g, enemies, combat, stars), events = new Events(g, enemies), dream = new Dream(g, enemies, stars, powers), wishes = new Wishes(g), journal = new Journal(g, enemies, wishes), fishing = new Fishing(g), mount = new Mount(g, wildlife, { crash: (x, y, z, dx, dz, what) => crash(x, y, z, dx, dz, what) }), farm = new Farm(g, matWater), home = new Homestead(g, farm, wildlife, stars);
 boats = new Boats(g, blocked); const grove = new Grove(g, () => { lightMap(); }); ui.boats = () => [...boats!.list, ...(ship?.s ? [{ x: ship.s.x, z: ship.s.z, icon: 'houseboat' }] : []), ...(save.trains ?? []).map(t => ({ x: t.x, z: t.z, icon: 'lightcart' })), ...(sea?.marks() ?? []).map(q => ({ x: q.x, z: q.z, icon: 'sealamp' })), ...(save.treasure ? [{ ...save.treasure, icon: 'bottle_map' }] : []), ...(tally() ? [{ x: tally()!.x, z: tally()!.z, icon: 'map_far' }] : [])]; ui.ways = () => { if (eve.on) { const d = eve.nearDoor(); return d ? [{ ...d, icon: 'lone_door' }] : []; } const p = hero.pos; return (save.charts ?? []).filter(c => Math.hypot(c.x - p.x, c.z - p.z) > c.r).map(c => ({ x: c.x, z: c.z, icon: c.icon })); }; const tally = () => peddler.info(); const remains = new Remains(g); ui.bodies = () => remains.marks();
 const abyss = new Abyss(g, enemies, rites, { go: (x, y, z) => { seat = null; hero.seated = false; fishing.cancel(); mount.dismount(true); place(x, y, z); hero.push.set(0, 0, 0); stream(5); lightMap(); }, aloft: () => flying, dry: (x, z) => freeSpot(x, z), sweep: () => { for (const l of loot) if (W.inAbyss(l.m.position.x, l.m.position.z)) { scene.remove(l.m); g.give(l.id, l.n); } loot = loot.filter(l => !W.inAbyss(l.m.position.x, l.m.position.z)); } });
 /** Yesterday, behind the doors with no house; and who sells the way to them */
@@ -278,7 +280,7 @@ let lastTouch = -9999, /** when the first finger came down */ firstDown = -9999;
 /** sprinting: W twice, or a tap on the stick and then a push. Burns energy until it is let go or runs out. */ const sprint = { on: false, tap: 0, dust: 0 }; const SPRINT = 1.45, BURN = 0.15, REFILL = 0.28;
 function startSprint() { if (!playing || g.stamina < 0.15 || flying || hero.swimming || hero.riding > 0.05) return; sprint.on = true; save.flags['did:sprint'] = 1; }
 function attack(down: boolean) { if (down === attackDown) return; attackDown = down; if (!playing) return; if (!down) { build.release(); fishing.release(); combat.release(); return; } if (ui.open || (hero.swimming && !creative && !/^(raft|sailboat|houseboat|bottle_map)$/.test(g.held()?.id ?? ''))) return;
-  stand(); const id = g.held()?.id; if (!dream.active && build.tool && (!mount.riding || (mount.dismount(), true)) && build.press(byMouse)) return; if (id === 'whistle') { whistle(); return; } if (id && /^map_(keep|galleon|nest|far|door|grave)$/.test(id)) { peddler.read(id); return; } if (id === 'dream_candle') { g.say('Lumi: By a beacon, or by a bed. After dark. I do not make the rules.', 3.5); return; } if (eve.on && id && /^(raft|sailboat|houseboat|lightcart|wagon_\w+|bottle_map)$/.test(id)) { g.sfx('deny', 0.5); g.say('Lumi: Not here. It is barely a puddle yet.', 3); return; } if ((id === 'raft' || id === 'sailboat') && !dream.active && !abyss.on) { if (boats!.launch(id)) changed(); return; } if (id && /^(houseboat|lightcart|wagon_\w+|bottle_map)$/.test(id)) { if (!dream.active && !abyss.on && !carried() && (id === 'houseboat' ? ship!.launch() : id === 'bottle_map' ? sea!.read() : rails!.put(id as 'lightcart'))) changed(); return; } if (id === 'watering_can' && !dream.active) { if (home.swing()) hero.gesture('pour', 0.9); return; } if (mount.riding && id && ITEMS[id].kind !== 'food') mount.dismount(); if (id === 'rod' && !dream.active && fishing.press()) return; combat.press(); }
+  if (mount.beast) { if (mount.bucking) return; if (ITEMS[g.held()?.id as ItemId]?.kind !== 'food') { mount.act(); return; } } stand(); const id = g.held()?.id; if (!dream.active && build.tool && (!mount.riding || (mount.dismount(), true)) && build.press(byMouse)) return; if (id === 'whistle') { whistle(); return; } if (id && /^map_(keep|galleon|nest|far|door|grave)$/.test(id)) { peddler.read(id); return; } if (id === 'dream_candle') { g.say('Lumi: By a beacon, or by a bed. After dark. I do not make the rules.', 3.5); return; } if (eve.on && id && /^(raft|sailboat|houseboat|lightcart|wagon_\w+|bottle_map)$/.test(id)) { g.sfx('deny', 0.5); g.say('Lumi: Not here. It is barely a puddle yet.', 3); return; } if ((id === 'raft' || id === 'sailboat') && !dream.active && !abyss.on) { if (boats!.launch(id)) changed(); return; } if (id && /^(houseboat|lightcart|wagon_\w+|bottle_map)$/.test(id)) { if (!dream.active && !abyss.on && !carried() && (id === 'houseboat' ? ship!.launch() : id === 'bottle_map' ? sea!.read() : rails!.put(id as 'lightcart'))) changed(); return; } if (id === 'fertilizer' && !dream.active && !eve.on && !abyss.on) { if (farm.feed()) { hero.gesture('pour', 0.7); changed(); } return; } if (id === 'watering_can' && !dream.active) { if (home.swing()) hero.gesture('pour', 0.9); return; } if (mount.riding && id && ITEMS[id].kind !== 'food') mount.dismount(); if (id === 'rod' && !dream.active && fishing.press()) return; combat.press(); }
 function whistle() { if (ui.open || !playing || g.hp <= 0 || dream.active) return; if (abyss.on || eve.on) { g.say(eve.on ? 'Lumi: He will not come through a door. He is a stag. He has standards.' : 'Lumi: No. You would not do that to a friend.', 3); return; } stand(); if (g.count('whistle')) { fishing.cancel(); mount.toggle(); } }
 const rayO = new THREE.Vector3(), rayD = new THREE.Vector3();
 /** the way from the hero to a point of the screen, on the ground plane; null right on top of her */
@@ -305,7 +307,7 @@ function tapStrike(x: number, y: number, thumb: boolean, late = false, at = perf
   if (!playing || ui.open || g.hp <= 0 || !id || !weaponClass(id) || carried() || fishing.active || (hero.swimming && !creative)) return;
   let way: number | null = null; if (seen) { way = Math.atan2(seen.pos.x - hero.pos.x, seen.pos.z - hero.pos.z); enemies.tap(seen); } const foe = way !== null;
   if (!foe && build.tool) return; /* a pick or an axe digs by resting the finger */ if (!foe && thumb && !late) { tapLate = window.setTimeout(() => { if (stick.id < 0) tapStrike(x, y, true, true); }, 230); return; } /* in the stick's corner this may be the first half of a sprint: wait and see */ way ??= autoYaw() ?? wayTo(x, y); if (way === null) return; if (thumb) stick.short = false;
-  byMouse = false; hero.steer = tapAim.yaw = way; tapAim.until = performance.now() + 700; if (attackDown) return; stand(); if (mount.riding) mount.dismount(); if (!combat.busy) hero.yaw = way;
+  byMouse = false; hero.steer = tapAim.yaw = way; tapAim.until = performance.now() + 700; if (attackDown) return; if (mount.beast) { if (!mount.bucking) { hero.yaw = way; mount.act(); } return; } stand(); if (mount.riding) mount.dismount(); if (!combat.busy) hero.yaw = way;
   combat.press(); clearTimeout(tapEnd); tapEnd = window.setTimeout(() => { if (!attackDown) combat.release(); }, weaponClass(id) === 'bow' ? 420 : 50);
 }
 function facePointer() { // turn towards the mouse on the ground plane
@@ -315,7 +317,7 @@ function select(i: number) { build.cancel(); save.inv.sel = (i + 8) % 8; g.sfx('
 /** Turn the camera around the hero, by css pixels of a drag. */
 function look(dx: number, dy: number) { const k = 0.0062 * (ui.options.turn ?? 1), f = ui.options.flip ? -1 : 1; view.yawTo -= dx * k * f; view.pitchTo = clamp(view.pitchTo + dy * k * 0.8 * f, view.zoom < 0.19 ? -1.3 : -0.3, 1.45); if (!save.flags['l:look']) save.flags['l:look'] = 1; }
 /** something else moves the hero now */ const carried = () => !!(boats!.aboard || ship!.aboard || rails!.ride || sea!.riding);
-function dash() { if (ui.open || !playing || carried()) return; stand(); fishing.cancel(); mount.dismount(true); const [x, z] = wish(); if (Math.hypot(x, z) > 0.2) combat.dash(x, z); else combat.dash(Math.sin(hero.yaw), Math.cos(hero.yaw)); }
+function dash() { if (ui.open || !playing || carried()) return; if (mount.beast) { mount.act(); return; } stand(); fishing.cancel(); mount.dismount(true); const [x, z] = wish(); if (Math.hypot(x, z) > 0.2) combat.dash(x, z); else combat.dash(Math.sin(hero.yaw), Math.cos(hero.yaw)); }
 addEventListener('keydown', e => {
   sound.resume(); if (!playing || ui.open || e.repeat || e.ctrlKey || e.metaKey) return; keys.add(e.code);
   if (e.code === 'Space' || e.code === 'Tab') e.preventDefault(); if (e.code === 'Space') { jump = true; tapJump(); }
@@ -372,7 +374,7 @@ const span = () => { const [a, b] = [...fingers].filter(f => f[0] !== stick.id).
 /** a finger that stays where it is for a second digs what lies under it */ let hold: { id: number; x: number; y: number; t: number; on: boolean } | null = null; const HOLD = 1000;
 function endHold(keep = false) { if (hold?.on) { if (keep) build.release(); else build.cancel(); } hold = null; }
 function holding() {
-  if (!hold) return; if (!playing || ui.open || g.hp <= 0 || dream.active || attackDown || pinch || carried() || (hero.swimming && !creative)) { endHold(); return; } if (hold.on) { if (!build.held) hold = null; return; }
+  if (!hold) return; if (mount.beast || !playing || ui.open || g.hp <= 0 || dream.active || attackDown || pinch || carried() || (hero.swimming && !creative)) { endHold(); return; } if (hold.on) { if (!build.held) hold = null; return; }
   const n = performance.now(), f = (n - hold.t) / HOLD; if (f < 0.28) return; /* a quick tap is a blow, not a dig */ if (!build.under(hold.x, hold.y)) { hold.t = n; return; } if (f < 1) { build.waiting(hold.x, hold.y, f); return; }
   hold.on = true; if (orbit?.id === hold.id) orbit = null; if (stick.id === hold.id) dropStick(); stand(); if (mount.riding) mount.dismount(); byMouse = false; build.grab(hold.x, hold.y); g.sfx('click', 0.4); try { navigator.vibrate?.(18); } catch { /* not here */ }
 }
@@ -422,6 +424,7 @@ function move(dt: number) {
   if (seat) { const [a, b] = wish(); if (Math.hypot(a, b) > 0.2 || jump || hero.push.length() > 0.5 || g.hp <= 0 || Math.hypot(hero.pos.x - seat.x, hero.pos.z - seat.z) > 3.5) { if (Math.hypot(hero.pos.x - seat.x, hero.pos.z - seat.z) > 3.5) { seat = null; hero.seated = false; } else stand(); jump = false; } else { hero.speed = 0; hero.vy = 0; if ((seat.t += dt) > 3) { seat.t = 0; g.heal(1); } return; } }
   const [dx, dz] = wish(), l = Math.hypot(dx, dz), p = hero.pos;
   if (carried()) { sprint.on = hero.sprinting = false; jump = false; if (mount.riding) mount.dismount(true); if (flying) { boats!.leave(); ship!.leave(); rails!.off(); sea!.stop(); } else { if (boats!.aboard) boats!.drive(dt, dx, dz); else if (ship!.aboard) ship!.drive(dt, dx, dz, boats!.wind); else if (rails!.ride) rails!.drive(dt, dx, dz); else sea!.drive(dt); return; } }
+  if (mount.bucking) { mount.push = clamp(stick.x * 1.6 + (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0), -1, 1); hero.speed = 0; jump = false; return; }
   if (!flying && !mount.riding && climbing(dt, dx, dz, l)) return;
   if (sprint.on && (g.stamina <= 0 || l < 0.5 || flying || hero.swimming || hero.riding > 0.05 || !(keys.has('KeyW') || keys.has('ArrowUp') || stick.run))) { sprint.on = false; if (g.stamina <= 0) stick.run = false; }
   const fast = hero.sprinting = sprint.on && !combat.busy && !hero.gliding; if (fast) { if (!creative) g.stamina = Math.max(0, g.stamina - dt * BURN / g.stats.breath); sprint.dust -= dt; if (hero.grounded && sprint.dust < 0) { sprint.dust = 0.17; bits.burst(p.x - dx * 0.3, p.y + 0.08, p.z - dz * 0.3, ['#c9bfa4', '#a89a7c'], 2, 1.1); } } $('stick').classList.toggle('run', fast);
@@ -490,15 +493,24 @@ function quickTorch() {
 let toldTool = -99; /** now and then Lumi says why this takes so long */
 function wrongTool(tree: boolean) { if (g.t - toldTool < 25) return; toldTool = g.t; g.say(tree ? 'Lumi: An axe would do this far quicker.' : 'Lumi: This wants a pickaxe. Anything else takes ages.', 3); }
 const LEAF = ['#5da04b', '#8cc156', '#418545', '#6b4631'], ROCK = ['#8c909f', '#a3a7b5', '#74788a'];
-function hitProp(p: Prop) {
+/** A charge from the saddle. It goes through what grew there, never through what somebody built. */
+function crash(x: number, y: number, z: number, dx: number, dz: number, what: 'tree' | 'rock'): boolean {
+  let hit = false; if (eve.on || abyss.on || dream.active) return false; if (world.structures(x, z, 40).some(s => Math.hypot(s.x - x, s.z - z) < s.r + 2)) return false; const Y = Math.floor(y + 0.05);
+  for (let f = 0.6; f <= 1.9; f += 0.65) for (let w = -1; w <= 1; w++) {
+    const X = Math.floor(x + dx * f - dz * w * 0.9), Z = Math.floor(z + dz * f + dx * w * 0.9), q = world.propAt(X, Z, y); if (q && SOLID_PROP[q.type] && Math.abs(q.y - y) < 1.6 && !isPlaced(q)) { const wild = FLORA[q.type], tree = TREES.has(q.type as string) || !!wild?.tree, rock = /^(rock|boulder|crystal)$/.test(q.type) || !!wild?.rock; if (what === 'tree' ? tree : rock) { q.hp = 0.01; hitProp(q, true); hit = true; } }
+    if (what === 'rock') for (let k = Y; k <= Y + 3; k++) { const id = world.get(X, k, Z); if (!id || W.BLOCK_DROP[id] !== 'stone' || world.edits.get(`${X},${k},${Z}`)?.[3] === id || rites.ward(X, k, Z)) continue; world.set(X, k, Z, 0); farm.dug(X, k, Z, id); hit = true; bits.burst(X + 0.5, k + 0.5, Z + 0.5, ROCK, 4, 3); if (Math.random() < 0.34) drop(X + 0.5, k + 0.5, Z + 0.5, 'stone'); }
+  }
+  if (hit) { g.sfx(what === 'tree' ? 'fell' : 'break', 0.7); changed(); } return hit;
+}
+function hitProp(p: Prop, crushed = false) {
   const type = p.type as string, s = g.held(), def = s && ITEMS[s.id], wild = FLORA[type], tree = TREES.has(type) || !!wild?.tree, soft = !SOLID_PROP[p.type] || type === 'bush', right = tree ? def?.weapon === 'axe' : type === 'rock' || type === 'boulder' || type === 'crystal' || wild?.rock ? def?.weapon === 'pick' : true;
   if (type === 'helm' || type === 'mainmast') { g.sfx('deny', 0.5); g.say('Lumi: Not that part. That part is the boat.', 2.5); return; } if (eve.on && type === 'yesterbloom') { wildPick()?.go(); return; } if (eve.on) { g.sfx('deny', 0.4); g.say('Lumi: Leave it. Somebody is going to want that tomorrow. ...I mean today. I mean then.', 3.5); return; } if (isCrop(type)) { farm.pull(p); return; } if ((type === 'chest' || FIXED.has(type)) && !isPlaced(p)) return; const mine = PLACED.has(type) && isPlaced(p);
-  p.hp -= (right ? (1 + ((def?.tier || 1) - 1) * 0.45) / 1.5 : def?.weapon ? 0.13 : 0.2) * g.stats.gather; if (!right && !soft && !mine) wrongTool(tree); if (soft || mine) p.hp -= 1; p.shake = 1; world.touchProp(p); shaking.add(p); if (!soft) { stop = 0.045; shake = Math.max(shake, 0.06); }
+  p.hp -= (right ? (1 + ((def?.tier || 1) - 1) * 0.45) / 1.5 : def?.weapon ? 0.13 : 0.2) * g.stats.gather; if (!right && !soft && !mine && !crushed) wrongTool(tree); if (soft || mine) p.hp -= 1; p.shake = 1; world.touchProp(p); shaking.add(p); if (!soft) { stop = 0.045; shake = Math.max(shake, 0.06); }
   bits.burst(p.x + 0.5, p.y + (tree ? 1.1 : 0.4), p.z + 0.5, wild?.bits ?? (tree || soft ? LEAF : ROCK), soft ? 5 : 7, 2.4); g.sfx(tree ? 'chop' : soft ? 'step_grass' : 'mine', 0.8);
   { const rock = type === 'rock' || type === 'boulder' || type === 'crystal' || !!wild?.rock; combat.work(p.x + 0.5, p.y + (tree ? 0.85 : soft ? 0.3 : 0.5), p.z + 0.5, soft ? 'soft' : rock ? 'rock' : 'wood', p.hp <= 0.01, tree ? undefined : wild?.bits); }
   if (p.hp > 0.01) return;
-  world.removeProp(p); shaking.delete(p); const X = p.x + 0.5, Z = p.z + 0.5; if (type === 'rope_ladder') for (const d of [1, -1]) for (let k = p.y + d; ; k += d) { const q = world.propAt(p.x, p.z, k); if (!q || q.type !== 'rope_ladder' || q.y !== k) break; world.removeProp(q); } // one rope, one piece in the bag if (tree) { bits.burst(X, p.y + 1.8, Z, LEAF, 26, 4); g.sfx('fell'); shake = Math.max(shake, 0.12); } else g.sfx('break', 0.6);
-  if (soft && !mine && Math.random() < 0.13 * g.stats.luck) drop(X, p.y + 0.6, Z, `seed_${(['puffwheat', 'sunroot', 'emberpepper', 'moonmelon'] as const)[Math.min(3, Math.floor(Math.random() ** 1.5 * 4))]}` as ItemId);
+  world.removeProp(p); shaking.delete(p); const X = p.x + 0.5, Z = p.z + 0.5; if (type === 'rope_ladder') for (const d of [1, -1]) for (let k = p.y + d; ; k += d) { const q = world.propAt(p.x, p.z, k); if (!q || q.type !== 'rope_ladder' || q.y !== k) break; world.removeProp(q); } /* one rope, one piece in the bag */ if (tree) { bits.burst(X, p.y + 1.8, Z, LEAF, 26, 4); g.sfx('fell'); shake = Math.max(shake, 0.12); } else g.sfx('break', 0.6);
+  if (soft && !mine && !type.startsWith('wild_') && Math.random() < 0.06 * g.stats.luck) { const l = WILD_IN[world.biome(p.x, p.z)]; if (l) drop(X, p.y + 0.6, Z, `seed_${l[Math.floor(Math.random() * l.length)]}`); }
   if (mine || type === 'chest') { drop(X, p.y + 0.6, Z, itemOfProp(type)!); const id = `${p.x},${p.y},${p.z}`; if (type === 'chest' || type === 'larder') { for (const q of save.chests[id] || []) if (q) { drop(X, p.y + 0.8, Z, q.id, q.n); if (q.core) drop(X, p.y + 0.8, Z, `core_${q.core}`, 1); } delete save.chests[id]; } return; }
   if (wild) { for (const [id, a, b, c] of wild.gives) if (Math.random() < (c ?? 1) * (c && c < 0.5 ? g.stats.luck : 1)) drop(X, p.y + (tree ? 1.2 : 0.6), Z, id, a + Math.floor(Math.random() * (b - a + 1))); return; }
   const l = GATHER[type]; if (l) drop(X, p.y + 0.6, Z, l[0], l[1]); if (tree && type !== 'cactus') { drop(X, p.y + 1, Z, 'wood', 4); if (type === 'oak' && Math.random() < 0.35) drop(X, p.y + 1.4, Z, 'apple'); if (type !== 'deadtree' && Math.random() < 0.3) drop(X, p.y + 1.2, Z, 'sapling'); }
@@ -532,6 +544,7 @@ function near(type: string | null, r: number): Prop | null {
 }
 type Use = { label: string; go: () => void } | null; let target: Use = null;
 function findUse(): Use {
+  if (mount.beast) return mount.bucking ? null : { label: 'Get off', go: () => mount.dismount() };
   if (events.near()) return { label: 'Pick up the star', go: () => events.gather() }; if (dream.active) return null;
   if (eve.on) { const c = eve.find(); if (c) return c; const p = near(null, 2.2), t = p?.type as string | undefined; if (p && (t === 'chair' || t === 'stool' || t === 'bench')) return seat ? null : { label: 'Sit down', go: () => sit(p) }; return wildPick(); }
   const body = remains.near(); if (body) return body; { const d = eve.find() ?? peddler.find() ?? trails.find(); if (d && !carried()) return d; } if (!abyss.on) { const q = rails!.ride || ship!.aboard ? null : boats!.near(), c = q ?? (rails!.ride ? null : ship!.near()) ?? rails!.near() ?? sea!.near(); if (c) return c; if (carried()) return null; }
@@ -549,6 +562,7 @@ function findUse(): Use {
     if (type === 'altar') return { label: 'Socket a core', go: () => ui.socket() };
     if (type === 'bed') return { label: 'Sleep until morning', go: () => { void bedtime(); } };
   }
+  const beast = wildlife.offer(hero.pos.x, hero.pos.z, 1.7); if (beast && STEEDS[beast.id]) return { label: beast.label, go: beast.go }; // nobody that size waits behind a turnip
   const w = wildPick(); if (w) return w;
   const crop = nearCrop(); if (crop) return { label: 'Harvest', go: () => farm.pull(crop) }; const wa = home.tend(); if (wa) return wa;
   const a = wildlife.offer(hero.pos.x, hero.pos.z, 1.7); if (a) return { label: a.label, go: () => { a.go(); if (a.id === 'sheep') story.remark('sheep'); } };
@@ -644,7 +658,7 @@ function unstick() {
   const p = hero.pos, s = world.structures(p.x, p.z, 30).find(q => LAIR[q.kind] && Math.hypot(q.x - p.x, q.z - p.z) < q.r), d = s?.spots.find(q => q.type === 'door'); if (!s || !d || !(rites.over(s) ? blocked(p.x, p.y, p.z) : blocked(p.x, p.y, p.z) || !Object.keys(save.flags).some(k => k.startsWith('rite:' + s.id + ':')))) return;
   const f = standBy(d.x, d.y, d.z); if (f) { place(...f); stream(25); }
 }
-let warping = false;
+let warping = false; const toured: Record<string, string[]> = {};
 ui.onWarp = (kind, wake) => {
   if (!creative || warping) return; if (dream.active || world.flat) { g.sfx('deny'); g.say(dream.active ? 'Lumi: Not from inside a dream.' : 'Lumi: A flat world has no such places. Make a normal one.', 4); return; }
   warping = true; void ui.fade(1, 0.35, '#05040b').then(async () => {
@@ -654,7 +668,9 @@ ui.onWarp = (kind, wake) => {
         let x = G[0], z = G[1]; for (let k = 0; k < 60; k++) { const a = k * 2.4, d = k * 2.6, X = Math.round(G[0] + Math.cos(a) * d), Z = Math.round(G[1] + Math.sin(a) * d); if (world.biome(X, Z) === 'grave' && world.genHeight(X, Z) > W.SEA && [0, 1, 2, 3, 4, 5, 6, 7].every(q => world.genHeight(Math.round(X + Math.cos(q * 0.785) * 13), Math.round(Z + Math.sin(q * 0.785) * 13)) > W.SEA) && !world.structures(X, Z, 12).length) { x = X; z = Z; break; } }
         place(...freeSpot(x, z)); hero.push.set(0, 0, 0); stream(5); lightMap(); g.sfx('lumi'); ui.banner(BIOME_NAME.grave, ''); store(); return;
       }
-      let s: Structure | undefined = world.landmarks().find(q => q.kind === kind && kind !== 'village'); if (!s) for (const reach of [300, 650, 1300, 2600]) { s = world.structures(spawn[0], spawn[2], reach).find(q => q.kind === kind); if (s) break; } if (kind === 'abyss') s = world.beaconFor(W.PIT.x, W.PIT.z);
+      let s: Structure | undefined = world.landmarks().find(q => q.kind === kind && kind !== 'village'); const been = (toured[kind] ??= []); if (!s || kind === 'kingdom') { // pressed again: on to the next one, five in all
+        if (been.length >= 5) been.length = 0; s = undefined; for (const reach of [650, 1300, 2600, 4500, 7000, 11000]) { s = world.structures(spawn[0], spawn[2], reach).find(q => q.kind === kind && !been.includes(q.id)); if (s) break; } if (s) been.push(s.id);
+      } if (kind === 'abyss') s = world.beaconFor(W.PIT.x, W.PIT.z);
       if (!s) { g.say('Lumi: I cannot find one in this world.', 4); return; }
       enemies.clear(); enemies.dismiss(); vigil = null;
       const lair = LAIR[s.kind], mark = s.spots.find(q => q.type === 'sign') ?? s.spots.find(q => q.type === 'door'), b = s.spots.find(q => q.type === 'boss');
@@ -665,7 +681,7 @@ ui.onWarp = (kind, wake) => {
       if (!save.seen.includes(s.id)) save.seen.push(s.id); ui.banner(s.name || 'Beacon', '');
       if (wake && lair && b) { arenaAt.set(b.x, b.y, b.z); enemies.startBoss(lair, b.x, b.y, b.z); }
       store();
-    } finally { await ui.fade(0, 0.6, '#05040b'); warping = false; }
+    } finally { warping = false; void ui.fade(0, 0.6, '#05040b'); }
   });
 };
 ui.cheats = cheat; ui.onCheat = (k, v) => {
@@ -795,7 +811,7 @@ let airs = { sight: 1, speed: 1, cold: 0, crops: 1 }, chill = 0, bite = 0, scald
 function weather(dt: number) {
   airs = dream.active || abyss.on || eve.on || g.underground > 0.5 || covered ? { sight: 1, speed: 1, cold: 0, crops: 1 } : weatherEffect(g.weather, g.gale, { winter: g.seasons.winter, night: g.night }); enemies.sight = airs.sight; farm.sky = weatherEffect(g.weather, g.gale).crops / (1 + g.rain * 0.3); if (creative) return;
   if (hero.grounded && !dream.active && world.get(Math.floor(hero.pos.x), Math.floor(hero.pos.y - 0.1), Math.floor(hero.pos.z)) === B.lava) { if ((scald += dt) > 0.7) { scald = 0; g.hurtHero(1, hero.pos.x, hero.pos.z, 0); g.sfx('fire', 0.5); bits.burst(hero.pos.x, hero.pos.y + 0.2, hero.pos.z, ['#ffb648', '#ff6a1c'], 8, 3); } } else scald = 0.5;
-  const warm = home.warm || keepsWarm(save.inv.worn) || stars.buffs.some(b => b.id === 'soaked' || b.id === 'kale_soup') || lamps.some(l => l.k >= 0 && l.k < 5 && l.r >= 5); chill = clamp(chill + (airs.cold > 0.45 && !warm ? dt / 28 : -dt / 6), 0, 1);
+  const warm = home.warm || keepsWarm(save.inv.worn) || stars.buffs.some(b => b.id === 'soaked' || b.id === 'kale_soup' || b.id === 'cinder_noodles') || lamps.some(l => l.k >= 0 && l.k < 5 && l.r >= 5); chill = clamp(chill + (airs.cold > 0.45 && !warm ? dt / 28 : -dt / 6), 0, 1);
   if (chill > 0.5 && !save.flags['l:cold']) { save.flags['l:cold'] = 1; g.say('Lumi: Your nose is blue. Find a fire, or a roof, or something furry to wear. Not a live one.', 6); }
   if (chill >= 1 && g.hp > 4 && (bite += dt) > 9) { bite = 0; g.hp--; ui.hurt(); g.sfx('ice', 0.4); }
 }
@@ -836,7 +852,7 @@ function tick(real: number) {
   if (ui.bench?.on) { ui.bench.update(real); ui.update(real); sound.update(real, { ...air0, title: false }); return; } // leaning over a table: the world waits, unseen
   let dt = real; if (stop > 0) { stop -= real; dt = real * 0.06; }
   const live = playing && !ui.open && !dying && !dressing && !settling; if (live) step(dt);
-  cinema(); g.t += dt; uniforms.uTime.value = g.t; if (!live) hero.speed = 0; hero.animate(dt, g.t); mount.update(dt); fishing.update(dt); roofs(real); inFog(); light();
+  cinema(); g.t += dt; uniforms.uTime.value = g.t; if (!live) hero.speed = 0; hero.animate(dt, g.t); mount.update(dt); if (ui.steed !== mount.verb) { ui.steed = mount.verb; if (mount.beast) ui.tackIcon = STEEDS[mount.beast.id].saddle; ui.refresh(); } fishing.update(dt); roofs(real); inFog(); light();
   { const k = Math.ceil(combat.rest * 24) / 24; if (k !== restWas) { restWas = k; $('bAct').style.setProperty('--cd', k * 360 + 'deg'); } const c = Math.ceil((combat.extreme.gauge?.hold ?? 0) * 40) / 40; if (c !== holdWas) { holdWas = c; $('bAct').style.setProperty('--ch', c * 360 + 'deg'); } } // the button fills up again while the arm recovers
   { const u = playing ? enemies.focus ?? autoFoe() : null; mark.update(dt, u && !u.hidden ? u : null, !!enemies.focus, view.yaw); }
   lumi.update(hero, view.yaw, live ? dt : Math.min(dt, 0.03), g.t, dream.active ? 0.12 : Math.max(g.night, g.underground, heroDark * 0.55)); if (live) powers.update(dt); boats!.update(dt); ship!.update(); rails!.update(); sea!.update(dt); if (boats!.lamp(bow) || ship!.lamp(bow) || rails!.lamp(bow)) lumi.root.position.copy(bow); if (film.lumi) { lumi.root.position.copy(film.lumi); lumi.light.intensity *= 0.42; } uniforms.uLumi.value.copy(lumi.root.position); uniforms.uPlayer.value.copy(hero.root.position);

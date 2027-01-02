@@ -1,6 +1,7 @@
 // 4.0: the trees, plants and odd stones of the new lands, plus the things made from them. Same square brush as props.ts: blocks, leaning limbs, light in boxes.
 import * as THREE from 'three';
 import type { Pen } from './props';
+import { drawCrop, isNewCrop } from './cropshapes';
 import { PropType, hash } from './world';
 
 type RGB = THREE.Color; type N = number;
@@ -21,6 +22,7 @@ export function buildPlant(p: Pen, type: PropType, v: number): boolean {
   const K = (x: N, y: N, z: N, w: N, h: N, d: N, k: string | RGB, g = 1, m = TOP) => b.box(x - w / 2, y, z - d / 2, w, h, d, typeof k === 'string' ? c(k, g) : k, m, p.sw);
   /** the eight ways a square plant can point, long and slim along the axes, square on the diagonals */
   const ray = (i: N, r: N): [N, N] => { const a = i / 8 * TAU, q = i & 1 ? 0.92 : 1; return [Math.cos(a) * r * q, Math.sin(a) * r * q]; };
+  { const m = /^(stalk|ripe|wild)_(.+)$/.exec(type); if (m && isNewCrop(m[2])) { drawCrop(p, m[2], m[1] === 'stalk' ? 1 : 2, m[1] === 'wild', { K: (x, y, z, w, h, d, k, g) => K(x, y, z, w, h, d, k, g ?? 1, 63), ray, v }); return true; } }
   /** an arching leaf made of blocks: path is [distance, height, width, thickness] */
   const frond = (x: N, z: N, i: N, path: [N, N, N, N][], ks: string[], tipGlow = 0) => path.forEach(([r, y, w, h], j) => { const [X, Z] = ray(i, r), long = i & 1 ? 1 : 1.5, ax = (i & 3) === 0; K(x + X, y, z + Z, ax ? w * long : w, h, ax ? w : w * long, ks[Math.min(ks.length - 1, j)], tipGlow && j === path.length - 1 ? tipGlow : 1); });
   /** a flat crown in two or three offset slabs */

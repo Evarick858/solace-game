@@ -55,7 +55,7 @@ export class Ship {
   /* ---------- lifting and setting down ---------- */
   private lift() {
     const g = this.g, w = g.world, s = this.s!, [W, L] = SIZES[s.size], k = this.k, c: Cargo = { cells: [], props: [], chests: [], flags: [], sprouts: [], crops: [], herd: [] }, at = (x: number, y: number, z: number) => this.inside(x, y, z), sv = g.save as SaveState;
-    c.herd = this.herd.stow(at).map(r => { const u = r[2] - s.x, v = r[4] - s.z, [a, b] = turn(u, v, 4 - k); return [r[0], r[1], a, r[3], b, r[5], r[6]]; });
+    c.herd = this.herd.stow(at).map(r => { const u = r[2] - s.x, v = r[4] - s.z, [a, b] = turn(u, v, 4 - k); return [r[0], r[1], a, r[3], b, r[5], r[6], r[7]]; });
     for (const id of Object.keys(sv.chests)) { const q = id.split(',').map(Number); if (q.length !== 3 || q.some(n => !Number.isFinite(n)) || !at(q[0], q[1], q[2])) continue; const [a, b] = this.local(q[0], q[2]); c.chests.push([a, q[1], b, sv.chests[id]]); delete sv.chests[id]; }
     for (const id of Object.keys(sv.flags)) { const m = /^(\w+):(-?\d+),(-?\d+),(-?\d+)$/.exec(id); if (!m || !at(+m[2], +m[3], +m[4])) continue; const [a, b] = this.local(+m[2], +m[4]); c.flags.push([m[1], a, +m[3], b, sv.flags[id]]); delete sv.flags[id]; }
     for (const id of Object.keys(sv.sprouts ?? {})) { const q = id.split(',').map(Number); if (!at(q[0], q[1], q[2])) continue; const [a, b] = this.local(q[0], q[2]); c.sprouts.push([a, q[1], b, sv.sprouts![id]]); delete sv.sprouts![id]; }
@@ -69,7 +69,7 @@ export class Ship {
     const key = (u: number, y: number, v: number) => { const [x, z] = this.cell(u, v); return `${x},${y},${z}`; };
     for (const [u, y, v, id] of c.cells) { const [x, z] = this.cell(u, v); w.set(x, y, z, id); } for (const [u, y, v, l] of c.chests) sv.chests[key(u, y, v)] = l; for (const [n, u, y, v, q] of c.flags) sv.flags[`${n}:${key(u, y, v)}`] = q; for (const [u, y, v, t] of c.sprouts) (sv.sprouts ??= {})[key(u, y, v)] = t;
     for (const r of c.crops) { const n = [...r] as typeof r, [x, z] = this.cell(r[1], r[3]); n[1] = x; n[3] = z; sv.crops.push(n); } for (const [t, u, y, v, r] of c.props) { const [x, z] = this.cell(u, v); w.addProp(t as PropType, x, y, z, (r + k) & 3); }
-    this.herd.land(c.herd.map(r => { const [a, b] = turn(r[2], r[4], k); return [r[0], r[1], s.x + a, r[3], s.z + b, r[5], r[6]]; })); this.hide(); this.changed();
+    this.herd.land(c.herd.map(r => { const [a, b] = turn(r[2], r[4], k); return [r[0], r[1], s.x + a, r[3], s.z + b, r[5], r[6], r[7]]; })); this.hide(); this.changed();
   }
   private hide() { if (!this.root) return; this.g.scene.remove(this.root); this.root.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); this.root = null; }
   /** The cargo as meshes, built with the same code as the land, in a small world of its own. */

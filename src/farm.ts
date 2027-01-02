@@ -4,28 +4,28 @@ import type { Game, ItemId } from './api';
 import type { SeasonId } from './seasons';
 import { B, H, Prop, SEA, SOLID_PROP, WAYS } from './world';
 
-export type CropId = 'sunroot' | 'emberpepper' | 'moonmelon' | 'puffwheat' | 'pumpkin' | 'frostberry' | 'frostkale';
-export const CROPS: Record<CropId, { name: string; secs: number; yields: number; /** the seasons it loves */ best: SeasonId[] }> = {
-  puffwheat: { name: 'puffwheat', secs: 260, yields: 3, best: ['spring', 'summer'] }, sunroot: { name: 'sunroot', secs: 340, yields: 2, best: ['spring'] }, emberpepper: { name: 'ember pepper', secs: 430, yields: 2, best: ['summer'] }, moonmelon: { name: 'moon melon', secs: 560, yields: 1, best: ['summer'] },
-  pumpkin: { name: 'pumpkin', secs: 480, yields: 1, best: ['autumn'] }, frostberry: { name: 'frostberry', secs: 300, yields: 3, best: ['winter'] }, frostkale: { name: 'frostkale', secs: 320, yields: 2, best: ['autumn', 'winter'] } };
-type Row = [string, number, number, number, number, number?];
+import { CROPS, CropId, GROW, OLD_SECS } from './crops';
+export { CROPS } from './crops';
+export type { CropId } from './crops';
+type Row = [string, number, number, number, number, number?, number?];
 /** what a hoe opens; sand and snow fall shut again */ const TILL = new Set<number>([B.grass, B.forest, B.dirt, B.petal_grass, B.lush_turf, B.gold_turf, B.myco_turf, B.mud]); /** holes in these can be a ditch */ const BANK = new Set<number>([...TILL, B.sand, B.snow, B.path, B.farmland, B.wet_soil, B.stone, B.ash_sand, B.ice]);
 /** how far water runs along a ditch, and how far from it the ground stays wet */ export const RUN = 12, SEEP = 3; const LEVEL = 0.78;
 const GREENS = new Set(['tuft', 'tallgrass', 'drygrass']);
 export const isCrop = (t: string) => t === 'sprout' || t.startsWith('stalk_') || t.startsWith('ripe_');
 
 export class Farm {
-  /** ground that only seeps or is watered: cell -> is there water near */ private seep = new Map<number, boolean>(); private wet = new Map<number, number>(); private pool: THREE.Mesh | null = null; private stale = true; private look = 0; private step = 0;
+  /** ground that only seeps or is watered: cell -> is there water near */ private seep = new Map<number, boolean>(); private wet = new Map<number, number>(); private pool: THREE.Mesh | null = null; private stale = true; private look = 0; private step = 0; /** when the crops were last looked at, in days */ private clock = -1;
   private wait = 1; /** from the weather */ sky = 1; constructor(private g: Game, /** how water is drawn */ private paint?: THREE.Material) {
     const v = g.save; if (!v.soil) { v.soil = []; v.oldcrops = v.crops.map(c => c.slice(1, 4).join()); } v.ditch ??= []; v.pond ??= [];
+    if (!v.flags.crops2) { v.flags.crops2 = 1; for (const c of v.crops) c[4] = Math.min(GROW, c[4] * GROW / (OLD_SECS[c[0] as CropId] ?? GROW)); } // 6.13: a crop takes two days now; half-grown ones stay half-grown
   }
   /** null = the seed may go here */ refuse(x: number, y: number, z: number): string | null { const id = this.g.world.get(x, y - 1, z); return id === B.farmland || id === B.wet_soil ? null : TILL.has(id) ? 'Lumi: The ground is shut. A hoe opens it.' : 'Lumi: Seeds like soft ground. That is not soft ground.'; }
   plant(id: ItemId, x: number, y: number, z: number) { const w = this.g.world, old = this.g.save.soil!.findIndex(r => r[0] === x && r[1] === y && r[2] === z), last = old >= 0 ? this.g.save.soil!.splice(old, 1)[0][3] : -1; if (w.get(x, y - 1, z) !== B.farmland && w.get(x, y - 1, z) !== B.wet_soil) w.set(x, y - 1, z, B.farmland); w.addProp('sprout' as never, x, y, z, 0); this.g.save.crops.push([id.replace('seed_', ''), x, y, z, 0, ...(last === this.g.day && this.wetSoil(x, y, z) ? [last] : [])] as Row); this.g.log('planted'); const g = this.g; if (!g.creative && !g.save.flags['l:plant']) { g.save.flags['l:plant'] = 1; g.say(g.count('watering_can') ? 'Lumi: Now water it, or dig a ditch from the lake. Every seed has a season it likes, too.' : 'Lumi: It grows while the ground is wet. Rain helps. So does a ditch from the nearest lake.', 5); } }
   /** set by homestead.ts: a stove keeps this spot out of the winter */ warm: (x: number, z: number) => boolean = () => false;
-  /** How fast this kind grows today. Every crop has its own best season; the Long White stops all but two. */
-  pace(id: CropId, x: number, z: number): number { const s = this.g.season, k = CROPS[id]; return k.best.includes(s as SeasonId) ? 1.6 : s === 'starveil' ? 1.8 : s === 'winter' ? (this.warm(x, z) ? 1.1 : 0.25) : 1; }
+  /** How fast this kind grows today: two days as a rule. The Long White nearly stops everything that is not made for it. */
+  pace(id: CropId, x: number, z: number): number { const s = this.g.season, k = CROPS[id]; return s === 'winter' && !k.best.includes(s) && !this.warm(x, z) ? 0.25 : 1; }
   /** Dry crops in reach, nearest first. */
-  thirsty(x: number, z: number, y: number, r: number): Row[] { const d = (c: Row) => Math.hypot(c[1] + 0.5 - x, c[3] + 0.5 - z); return this.g.save.crops.filter(c => d(c) < r && Math.abs(c[2] - y) < 2 && CROPS[c[0] as CropId] && c[4] < CROPS[c[0] as CropId].secs && !this.wetSoil(c[1], c[2], c[3])).sort((a, b) => d(a) - d(b)); }
+  thirsty(x: number, z: number, y: number, r: number): Row[] { const d = (c: Row) => Math.hypot(c[1] + 0.5 - x, c[3] + 0.5 - z); return this.g.save.crops.filter(c => d(c) < r && Math.abs(c[2] - y) < 2 && CROPS[c[0] as CropId] && c[4] < GROW && !this.wetSoil(c[1], c[2], c[3])).sort((a, b) => d(a) - d(b)); }
   private wetSoil(x: number, y: number, z: number) { return this.g.world.get(x, y - 1, z) === B.wet_soil; }
   soak(c: Row) { c[5] = this.g.day; this.g.world.set(c[1], c[2] - 1, c[3], B.wet_soil, true); }
   /** ground with nothing on it yet */ private soakSoil(r: [number, number, number, number]) { r[3] = this.g.day; this.g.world.set(r[0], r[1] - 1, r[2], B.wet_soil, true); }
@@ -88,6 +88,15 @@ export class Farm {
     if (!n) { g.sfx('deny', 0.4); g.say('Lumi: It would only run away. Dig a hole for it, or pour it over a garden bed.', 3); return; } swap('bucket'); drops(x, y, z, 30); g.log('watered');
   }
 
+  /** Crops in reach that could use a handful of fertilizer, nearest first. */
+  hungry(x: number, z: number, y: number, r: number): Row[] { const d = (c: Row) => Math.hypot(c[1] + 0.5 - x, c[3] + 0.5 - z); return this.g.save.crops.filter(c => d(c) < r && Math.abs(c[2] - y) < 2 && CROPS[c[0] as CropId] && c[4] < GROW && !c[6]).sort((a, b) => d(a) - d(b)); }
+  /** One handful does four plants: ready in two thirds of the time, and one more from each. */
+  feed(): boolean {
+    const g = this.g, p = g.hero.pos, l = this.hungry(p.x, p.z, p.y, 2.6).slice(0, 4); if (!l.length) { g.say('Lumi: Stand closer to something that is still growing.', 2.5); return false; } if (!g.creative && !g.take('fertilizer', 1)) return false;
+    for (const c of l) { c[5] ??= -1; c[6] = 1; g.bits.burst(c[1] + 0.5, c[2] + 0.4, c[3] + 0.5, ['#7a5136', '#ab8a60', '#8fbf6a'], 7, 1.8); g.bits.sparkle(c[1] + 0.5, c[2] + 0.5, c[3] + 0.5, ['#b6e07a', '#ffce5c'], 5, 1.6); } g.sfx('step_grass', 0.8); g.log('fertilized');
+    if (!g.save.flags['l:dung']) { g.save.flags['l:dung'] = 1; g.say('Lumi: I am not going to smell it. But they will be ready much sooner, and there will be more of them.', 5); } return true;
+  }
+
   /* ---------- the sickle ---------- */
   /** One sweep takes everything ripe in front and sows it again. Returns how many. */
   reap(tier: number): number {
@@ -100,16 +109,17 @@ export class Farm {
   pull(p: Prop, again = false) {
     const g = this.g, i = this.find(p.x, p.y, p.z), c = i >= 0 ? g.save.crops.splice(i, 1)[0] : null, kind = (c?.[0] ?? p.type.replace(/^(stalk|ripe)_/, '')) as CropId, ripe = p.type.startsWith('ripe_'); g.world.removeProp(p); if (!CROPS[kind]) return; const sow = again && ripe && !!c, bed = g.world.get(p.x, p.y - 1, p.z), key = [p.x, p.y, p.z].join(), old = g.save.oldcrops ?? []; if (old.includes(key) && !sow) g.save.oldcrops = old.filter(q => q !== key);
     if (sow) { g.save.crops.push([kind, p.x, p.y, p.z, 0, ...(c![5] !== undefined ? [c![5]] : [])] as Row); g.world.addProp('sprout' as never, p.x, p.y, p.z, 0); } else if (bed === B.farmland || bed === B.wet_soil) g.save.soil!.push([p.x, p.y, p.z, g.day]);
-    const X = p.x + 0.5, Z = p.z + 0.5; g.bits.burst(X, p.y + 0.5, Z, ['#8fbf6a', '#ffce5c', '#e9d6ab'], ripe ? 16 : 6, 2.6); if (ripe) { g.drop(X, p.y + 0.6, Z, kind as ItemId, CROPS[kind].yields + (Math.random() < 0.4 * g.stats.luck ? 1 : 0)); g.xp(6); g.log('harvest'); g.log('harvest:' + kind); g.sfx('pickup'); } const seeds = (ripe && Math.random() < 0.55 ? 2 : 1) - (sow ? 1 : 0); if (seeds) g.drop(X, p.y + 0.5, Z, `seed_${kind}` as ItemId, seeds);
+    const X = p.x + 0.5, Z = p.z + 0.5; g.bits.burst(X, p.y + 0.5, Z, ['#8fbf6a', '#ffce5c', '#e9d6ab'], ripe ? 16 : 6, 2.6); if (ripe) { g.drop(X, p.y + 0.6, Z, kind as ItemId, CROPS[kind].yields + (CROPS[kind].best.includes(g.season as SeasonId) ? 1 : 0) + (c?.[6] ? 1 : 0) + (Math.random() < 0.4 * g.stats.luck ? 1 : 0)); g.xp(6); g.log('harvest'); g.log('harvest:' + kind); g.sfx('pickup'); } const seeds = (ripe && Math.random() < 0.55 ? 2 : 1) - (sow ? 1 : 0); if (seeds) g.drop(X, p.y + 0.5, Z, `seed_${kind}` as ItemId, seeds);
   }
   update(dt: number) {
     { const h = this.g.hero, p = h.pos; if ((this.step -= dt) < 0 && h.speed > 0.5 && this.wading(p.x, p.y, p.z)) { this.step = 0.34; this.g.bits.burst(p.x, p.y + 0.75, p.z, ['#bfeaf0', '#7fc4d6', '#e8fbff'], 6, 1.8); this.g.sfx('splash', 0.16, p.x, p.z); } }
     if ((this.wait -= dt) > 0) return; const g = this.g, w = g.world, step = 1 - this.wait; this.wait = 1; let ripe = 0;
     if (this.stale || --this.look <= 0) { this.look = 15; if (this.stale || g.save.ditch!.length) this.flow(); else this.seep.clear(); } const old = new Set(g.save.oldcrops), rain = g.rain > 0.35;
     const keep = g.save.soil!.filter(r => { if (Math.hypot(r[0] - g.hero.pos.x, r[2] - g.hero.pos.z) > 90) return true; const [x, y, z] = r, id = w.get(x, y - 1, z), q = w.propAt(x, z, y); if ((id !== B.farmland && id !== B.wet_soil) || (q && q.y === y && isCrop(q.type))) return false; const soaked = rain || this.near(x, y, z); if (soaked) r[3] = g.day; if (!soaked && g.day - r[3] >= 2) { w.set(x, y - 1, z, B.dirt, true); return false; } const wet = soaked || (r[3] === g.day && id === B.wet_soil); if (wet !== (id === B.wet_soil)) w.set(x, y - 1, z, wet ? B.wet_soil : B.farmland, true); return true; }); if (keep.length !== g.save.soil!.length) g.save.soil = keep;
+    const now = g.day + g.time, passed = this.clock < 0 ? 0 : Math.max(0, Math.min(1, now - this.clock)) * 540, frozen = g.creative && !passed, grow = frozen ? step : passed, slept = passed > 20; this.clock = now; // the calendar counts, so a night in bed does too
     for (const c of g.save.crops) {
-      const k = CROPS[c[0] as CropId]; if (!k) continue; if (rain) c[5] = g.day; const wet = c[5] === g.day || this.near(c[1], c[2], c[3]), id = w.get(c[1], c[2] - 1, c[3]); if (c[5] !== undefined && c[5] !== g.day) c.length = 5; if (wet ? id === B.farmland : id === B.wet_soil) w.set(c[1], c[2] - 1, c[3], wet ? B.wet_soil : B.farmland, true);
-      if (c[4] >= k.secs) continue; const lit = g.creative || g.dark(c[1], c[3]) < 0.5, was = c[4]; c[4] = Math.min(k.secs, c[4] + step * (lit ? (g.creative ? 6 : 1) * (wet ? 1.8 : old.has(c[1] + ',' + c[2] + ',' + c[3]) || g.creative ? 0.9 : 0) * this.sky * this.pace(c[0] as CropId, c[1], c[3]) : 0)); const at = (v: number) => (v >= k.secs ? 2 : v > k.secs * 0.45 ? 1 : 0);
+      const k = CROPS[c[0] as CropId]; if (!k) continue; if (rain) c[5] = g.day; const wet = c[5] === g.day || (slept && c[5] === g.day - 1) || this.near(c[1], c[2], c[3]), id = w.get(c[1], c[2] - 1, c[3]); if (c[5] !== undefined && c[5] !== g.day) c[5] = -1; if (wet ? id === B.farmland : id === B.wet_soil) w.set(c[1], c[2] - 1, c[3], wet ? B.wet_soil : B.farmland, true);
+      if (c[4] >= GROW) continue; const lit = g.creative || g.dark(c[1], c[3]) < 0.5, was = c[4]; c[4] = Math.min(GROW, c[4] + grow * (lit && (wet || g.creative || old.has(c[1] + ',' + c[2] + ',' + c[3])) ? (c[6] ? 1.5 : 1) * Math.max(0.9, Math.min(1.1, this.sky)) * this.pace(c[0] as CropId, c[1], c[3]) : 0)); const at = (v: number) => (v >= GROW ? 2 : v > GROW * 0.45 ? 1 : 0);
       if (at(c[4]) !== at(was)) { const near = Math.hypot(c[1] - g.hero.pos.x, c[3] - g.hero.pos.z) < 60; w.addProp((at(c[4]) === 2 ? 'ripe_' : 'stalk_') + c[0] as never, c[1], c[2], c[3], 0); if (near) { g.bits.sparkle(c[1] + 0.5, c[2] + 0.5, c[3] + 0.5, ['#8fbf6a', '#ffce5c'], 7, 2); if (at(c[4]) === 2) ripe++; } }
     }
     if (ripe && !g.save.flags['l:ripe']) { g.save.flags['l:ripe'] = 1; g.say('Lumi: It GREW! We did nothing and it grew! Farming is the best kind of fighting.', 5); }

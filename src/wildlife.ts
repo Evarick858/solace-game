@@ -11,6 +11,8 @@ import type { Biome, Prop } from './world';
 export { FAUNA, faunaPicture } from './fauna';
 export type { AnimalId } from './fauna';
 
+import { ANGRY, MORE, MOST, STEEDS } from './steeds';
+import { saddleOf } from './fauna';
 const TAU = Math.PI * 2, /** wild ones around the hero */ CAP = 16, /** tame ones in the whole world */ HERD = 24, GROWN = 2, turnTo = (a: number, b: number) => { const e = b - a; return Math.atan2(Math.sin(e), Math.cos(e)); };
 const pick = <T>(l: readonly T[]): T => l[Math.floor(Math.random() * l.length)];
 const LIGHTER = new Set<string>(['clear', 'rainbow', 'petals', 'aurora', 'starshower', 'spores', 'wind', 'fog', 'rain', 'snowfall', 'heat', 'ashfall']);
@@ -45,8 +47,10 @@ const NUT = small(0.11, 0.1, '#b98a4a', '#6b4631'), STICK = bake([[-0.25, -0.03,
 /* ---------- one animal ---------- */
 type Mood = 'idle' | 'graze' | 'walk' | 'go' | 'flee' | 'follow' | 'sleep' | 'peek' | 'hunt' | 'fight' | 'drink' | 'dig' | 'gnaw' | 'climb' | 'fly' | 'proud';
 /** A tame animal. It exists here even while nobody is near enough to see it. */
-interface Rec { id: AnimalId; v: number; x: number; y: number; z: number; /** day of the last gift */ day: number; name: string; /** 0 = grown up, else the day it was born */ born: number; follow: boolean; a: Animal | null; /** day of the last meal */ fed: number; bred: number; /** where it stays */ hx: number; hz: number }
-class Animal {
+interface Rec { id: AnimalId; v: number; x: number; y: number; z: number; /** day of the last gift */ day: number; name: string; /** 0 = grown up, else the day it was born */ born: number; follow: boolean; a: Animal | null; /** day of the last meal */ fed: number; bred: number; /** where it stays */ hx: number; hz: number; /** 0 bare, 1 saddled, 2 ridden in */ sad?: number; /** number of its saddlebag */ bag?: number }
+const gearOfRec = (r: Rec) => (r.sad ?? 0) + (r.bag ?? 0) * 10, readGear = (n?: number) => ({ sad: (n ?? 0) % 10, bag: Math.floor((n ?? 0) / 10) });
+export class Animal {
+  /** somebody sits on it: how far the climb up is (0..1), and how it throws itself about */ ridden = false; rk = 0; hop = 0; tiltX = 0; tiltZ = 0; /** stamping before it comes: seconds left */ warn = 0; /** what the bites so far have earned */ luck = 0;
   p: Parts; bareNow = 0; vy = 0; yaw = Math.random() * TAU; aim = 0; mood: Mood = 'idle'; t = rnd(0.5, 3); step = 0; love = 0; sq = 0; phase = Math.random() * 9; stuck = 0; gone = false; inv = 0; tick = Math.random() * 0.5; k: Species; tone = rnd(0.94, 1.05);
   hp: number; flash = 0; dead = 0; side = 1; /** knocked back */ kx = 0; kz = 0; rec: Rec | null = null; baby = false; mother: Animal | null = null; lead: Animal | null = null; fed = 0; given = 0; met = false;
   /** walking somewhere for a reason */ tx = 0; tz = 0; then: Mood = 'idle'; prey: Animal | null = null; hunger = rnd(8, 50); thirst = rnd(20, 70); lay = rnd(60, 260); work = 0; carry: THREE.BufferGeometry | null = null; hold: ItemId | null = null; holdT = 0;
@@ -116,18 +120,18 @@ export class Wildlife {
   private lodger() { const g = this.g, h = g.hero.pos; let n = 0; for (const a of this.list) if (a.k.cave) n++; if (n > 3) return; for (let q = 0; q < 8; q++) { const a = Math.random() * TAU, r = rnd(7, 14), x = h.x + Math.sin(a) * r, z = h.z + Math.cos(a) * r, y = g.world.floorAt(x, h.y + 2, z); if (Math.abs(y - h.y) > 3 || g.world.ceilingAt(x, y, z) >= H || !this.free(x, y, z)) continue; this.make(SPECIES[Math.random() < 0.5 ? 'lampsnail' : 'glowbeetle'], Math.floor(Math.random() * 2), x, y, z); return; } }
 
   /* ---------- the herd: tame animals ---------- */
-  private load() { for (const q of this.g.save.herd ?? []) { const s = SPECIES[q?.[0]]; if (!s || !q.slice(1, 6).every(n => typeof n === 'number' && isFinite(n))) continue; const born = Math.floor(q[1] / 100); this.herd.push({ id: s.id, v: q[1] % 50, follow: q[1] % 100 >= 50, born, x: q[2], y: q[3], z: q[4], day: q[5], name: String(q[6] || pick(NAMES)), a: null, fed: 0, bred: 0, hx: q[2], hz: q[4] }); } }
-  private row(r: Rec): Game['save']['herd'][number] { const a = r.a; if (a) { r.x = a.x; r.y = a.y; r.z = a.z; } return [r.id, r.v + (r.follow ? 50 : 0) + r.born * 100, r.x, r.y, r.z, r.day, r.name]; }
+  private load() { for (const q of this.g.save.herd ?? []) { const s = SPECIES[q?.[0]]; if (!s || !q.slice(1, 6).every(n => typeof n === 'number' && isFinite(n))) continue; const born = Math.floor(q[1] / 100); this.herd.push({ id: s.id, v: q[1] % 50, follow: q[1] % 100 >= 50, born, x: q[2], y: q[3], z: q[4], day: q[5], name: String(q[6] || pick(NAMES)), a: null, fed: 0, bred: 0, hx: q[2], hz: q[4], ...readGear(q[7]) }); } }
+  private row(r: Rec): Game['save']['herd'][number] { const a = r.a; if (a) { r.x = a.x; r.y = a.y; r.z = a.z; } return [r.id, r.v + (r.follow ? 50 : 0) + r.born * 100, r.x, r.y, r.z, r.day, r.name, gearOfRec(r)]; }
   private part(r: Rec) { const q = this.row(r); if (r.a) { r.a.rec = null; r.a.gone = true; r.a = null; } this.herd.splice(this.herd.indexOf(r), 1); return q; }
   /** Takes every tame animal standing in some place out of the world, for a ship or a wagon to carry. */
   stow(f: (x: number, y: number, z: number) => boolean) { const l = this.herd.filter(r => { const a = r.a ?? r; return f(a.x, a.y, a.z); }).map(r => this.part(r)); this.save(); return l; }
-  land(l: Game['save']['herd']) { for (const q of l) this.herd.push({ id: q[0] as AnimalId, v: q[1] % 50, follow: q[1] % 100 >= 50, born: Math.floor(q[1] / 100), x: q[2], y: q[3], z: q[4], day: q[5], name: q[6], a: null, fed: 0, bred: 0, hx: q[2], hz: q[4] }); this.save(); this.slow = 0; }
+  land(l: Game['save']['herd']) { for (const q of l) this.herd.push({ id: q[0] as AnimalId, v: q[1] % 50, follow: q[1] % 100 >= 50, born: Math.floor(q[1] / 100), x: q[2], y: q[3], z: q[4], day: q[5], name: q[6], a: null, fed: 0, bred: 0, hx: q[2], hz: q[4], ...readGear(q[7]) }); this.save(); this.slow = 0; }
   private byMe(x: number, z: number, r: number): Rec | null { let b: Rec | null = null, d = r; for (const q of this.herd) if (q.a && !q.a.dead) { const e = Math.hypot(q.a.x - x, q.a.z - z); if (e < d) { d = e; b = q; } } return b; }
   nearBy(x: number, z: number, r: number) { return this.byMe(x, z, r)?.name ?? null; }
   pickUp(x: number, z: number, r: number) { const q = this.byMe(x, z, r); if (!q) return null; const o = this.part(q); this.save(); return o; }
   show(q: Game['save']['herd'][number]): THREE.Object3D | null { const s = SPECIES[q[0]]; if (!s) return null; const m = new THREE.Mesh(faunaPicture(q[0] as AnimalId, q[1] % 50), fur); m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox!, l = Math.max((b.max.z - b.min.z) / 1.15, (b.max.x - b.min.x) / 0.85); m.scale.setScalar(Math.min(s.size * (q[1] >= 100 ? 0.56 : 1), 1 / l)); m.position.y = 0; m.castShadow = true; const o = new THREE.Group(); o.add(m); return o; }
   /** Writes the herd into the save. Called by itself whenever something changes. */
-  save() { this.g.save.herd = this.herd.map(r => { const a = r.a, n = (q: number) => Math.round(q * 10) / 10; if (a) { r.x = a.x; r.y = a.air || a.k.lift ? this.under(a, a.x, a.y + 0.4, a.z) : a.y; r.z = a.z; } return [r.id, r.v + (r.follow ? 50 : 0) + r.born * 100, n(r.x), n(r.y), n(r.z), r.day, r.name]; }); }
+  save() { this.g.save.herd = this.herd.map(r => { const a = r.a, n = (q: number) => Math.round(q * 10) / 10; if (a) { r.x = a.x; r.y = a.air || a.k.lift ? this.under(a, a.x, a.y + 0.4, a.z) : a.y; r.z = a.z; } return [r.id, r.v + (r.follow ? 50 : 0) + r.born * 100, n(r.x), n(r.y), n(r.z), r.day, r.name, gearOfRec(r)]; }); }
   /** Tame ones appear when the hero is near, and followers catch up if they were left behind. */
   private tend() {
     const g = this.g, h = g.hero.pos; for (const r of this.herd) {
@@ -156,19 +160,50 @@ export class Wildlife {
   /** What F does with the animal beside the hero. Null when there is none, or when it is in no mood. */
   offer(x: number, z: number, r = 1.7): AnimalOffer | null {
     const g = this.g, a = this.find(x, z, r, q => q.mood !== 'fight' && q.mood !== 'hunt'); if (!a) return null; const k = a.k, t = a.rec, held = g.held()?.id, fond = !!held && k.food.includes(held), say = (label: string, go: () => void): AnimalOffer => ({ label, id: a.id, name: t?.name ?? '', go });
-    if (fond && (t ? t.fed !== g.day : true)) return say('Feed', () => this.feed(a, held!)); if (this.ready(a)) return say(k.gift.label, () => this.collect(a));
+    const big = STEEDS[a.id]; if (big && !t && fond) return say('Offer food', () => this.coax(a, held!));
+    if (fond && (t ? t.fed !== g.day : true)) return say('Feed', () => this.feed(a, held!));
+    if (big && t && !a.baby) { if (t.sad) return say(t.name, () => void this.menu(a)); if (held?.startsWith('saddle_') || g.count(big.saddle)) return say('Put on the saddle', () => this.tack(a, held?.startsWith('saddle_') ? held : big.saddle)); } if (this.ready(a)) return say(k.gift.label, () => this.collect(a));
     if (t) return say(t.follow ? 'Stay here' : 'Follow me', () => { t.follow = !t.follow; const q = a; t.hx = q.x; t.hz = q.z; q.love = 0; q.mood = t.follow ? 'follow' : 'idle'; q.t = 1; q.sq = 0.8; this.sign(q, t.follow ? 'note' : 'heart'); g.sfx(k.sfx, k.vol + 0.15, q.x, q.z); g.sfx(t.follow ? 'whistle' : 'lumi', 0.3); g.ui.toast(t.follow ? `${t.name} is coming along` : `${t.name} stays here`); this.save(); });
     if (k.temper === 'hunter' && a.mood !== 'sleep' && !g.creative) return null; return say('Pet', () => { g.log('pets'); this.pet(a); });
   }
+  /** What the one on its back may do; game.ts fills this in. */ onRide: ((a: Animal) => void) | null = null;
+  /** One bite for a big wild one: it stays, it thinks about it, or it takes offence. */
+  private coax(a: Animal, id: ItemId) {
+    const g = this.g, q = STEEDS[a.id]; if (this.herd.length >= HERD) { g.say('Lumi: Twenty-four. I counted. That is not a herd, that is a village.', 3.5); return; } if (!g.take(id, 1)) return;
+    a.sq = 1; a.aim = Math.atan2(g.hero.pos.x - a.x, g.hero.pos.z - a.z); a.mood = 'proud'; a.t = 1.6; g.sfx('eat', 0.5); g.log('fed'); g.bits.burst(a.x + Math.sin(a.yaw) * a.rad, a.y + a.p.m.neck[0] * a.size, a.z + Math.cos(a.yaw) * a.rad, ['#e2483d', '#ffd98a', '#8cc156'], 7, 1.6);
+    const roll = Math.random(), odds = Math.min(MOST, q.luck + a.luck), lost = roll < ANGRY; if (!lost && roll < ANGRY + odds) { this.adopt(a); g.ui.toast(`Next: a ${g.def(q.saddle)?.name.toLowerCase()}`, q.saddle); return; }
+    a.luck += MORE; if (lost && !g.creative) { this.enrage(a); g.ui.toast(`${a.k.name}: it did NOT like that`, id); if (!g.save.flags['l:coax']) { g.save.flags['l:coax'] = 1; g.say('Lumi: It is stamping. Stamping means MOVE. We try again when it has calmed down.', 5); } return; }
+    g.sfx(a.k.sfx, a.k.vol + 0.1, a.x, a.z); this.sign(a, 'note'); g.ui.toast(`${a.k.name}: not yet. It is thinking about it`, id);
+  }
+  private tack(a: Animal, id: ItemId) {
+    const g = this.g, t = a.rec!, q = STEEDS[a.id]; if (id !== q.saddle) { g.sfx('deny', 0.5); g.say(`Lumi: Wrong size. ${t.name} needs the ${g.def(q.saddle)?.name.toLowerCase()}.`, 3.5); return; } if (!g.take(id, 1)) return;
+    t.sad = 1; a.sq = 1; a.mood = 'proud'; a.t = 1.2; g.sfx('equip', 0.8); this.sign(a, 'heart'); this.save(); if (!g.save.flags['l:saddle']) { g.save.flags['l:saddle'] = 1; g.say(`Lumi: It fits. Now somebody has to sit on it. ${t.name} has views about that. Hold on tight.`, 5); }
+  }
+  private async menu(a: Animal) {
+    const g = this.g, t = a.rec; if (!t) return; const todo: [string, () => void][] = [['Ride', () => this.onRide?.(a)], [t.follow ? 'Stay here' : 'Follow me', () => this.heel(a)]];
+    if (a.id === 'elephant' && t.sad === 2) todo.push(['Open the saddlebag', () => { if (!t.bag) { t.bag = g.save.flags.bags = (g.save.flags.bags ?? 0) + 1; this.save(); } const id = `bag:${t.bag}`; g.save.chests[id] ??= Array.from({ length: 24 }, () => null); g.sfx('chest', 0.5); g.ui.chest(id, `${t.name}'s saddlebag`); }]);
+    if (this.ready(a)) todo.push([`${a.k.gift.label} ${g.def(a.k.gift.id)?.name.toLowerCase() ?? ''}`.trim(), () => this.collect(a)]);
+    a.mood = 'proud'; a.t = 1; const i = await g.ui.talk([{ who: t.name, portrait: '', text: t.sad === 2 ? pick(['(Looks at you. Looks at the horizon. Looks at you.)', '(Shifts its weight so the saddle sits right.)', '(Breathes on your hand. Warm.)']) : '(Has noticed the saddle. Has not forgiven the saddle.)', choices: [...todo.map(q => q[0]), 'Never mind'] }]);
+    if (a.rec === t && !a.gone) todo[i]?.[1]();
+  }
+  private heel(a: Animal) { const t = a.rec!, g = this.g; t.follow = !t.follow; t.hx = a.x; t.hz = a.z; a.mood = t.follow ? 'follow' : 'idle'; a.t = 1; a.sq = 0.8; this.sign(a, t.follow ? 'note' : 'heart'); g.sfx(a.k.sfx, a.k.vol + 0.15, a.x, a.z); g.ui.toast(t.follow ? `${t.name} is coming along` : `${t.name} stays here`); this.save(); }
+  /** It held out, the rider did not: now and then that undoes everything. */
+  thrown(a: Animal) {
+    const g = this.g, t = a.rec; if (!t) return; const q = STEEDS[a.id]; a.sq = 1; g.sfx(a.k.sfx, a.k.vol + 0.25, a.x, a.z); if (Math.random() >= q.lose) { a.mood = 'proud'; a.t = 1.5; this.sign(a, 'mark'); g.ui.toast(`${t.name} threw you off. Try again`, q.saddle); return; }
+    this.herd.splice(this.herd.indexOf(t), 1); a.rec = null; a.luck = 0; a.love = 0; a.mood = 'flee'; a.t = 2.2; a.aim = a.yaw; g.drop(a.x, a.y + 1, a.z, q.saddle, 1); for (let i = 0; i < 3; i++) this.sign(a, 'mark', i * 0.3); this.save(); g.ui.toast(`${t.name} went wild again`, q.saddle); g.say(`Lumi: And it is gone. It left the saddle. That is almost polite. We start over with the ${this.nameOf(q.food[0])}.`, 5);
+  }
+  /** It gave in. */
+  broken(a: Animal) { const g = this.g, t = a.rec; if (!t) return; t.sad = 2; for (let i = 0; i < 6; i++) this.sign(a, 'heart', i * 0.15); g.sfx('levelup', 0.6); g.bits.sparkle(a.x, a.y + a.tall * 0.7, a.z, ['#ffce5c', '#ffffff', '#8fdcc4'], 24, 4); g.log('rode:' + a.id); g.xp(20); g.say(`Lumi: You are still up there! ${t.name} has decided that counts.`, 4); this.save(); }
+  settleHere(a: Animal) { const t = a.rec; a.ridden = false; a.rk = a.hop = a.tiltX = a.tiltZ = 0; a.vy = 0; a.mood = 'idle'; a.t = 1.5; if (t) { t.hx = a.x; t.hz = a.z; this.save(); } }
   private feed(a: Animal, id: ItemId) {
     const g = this.g, t = a.rec; if (!t && this.herd.length >= HERD) { g.say(`Lumi: Twenty-four. I counted. That is not a herd, that is a village.`, 3.5); return; } if (!g.take(id, 1)) return;
     a.fed++; a.love = t ? 0 : 26; a.rage = 0; a.mood = t ? 'proud' : 'follow'; a.t = 1.4; a.sq = 1; a.aim = Math.atan2(g.hero.pos.x - a.x, g.hero.pos.z - a.z); a.hp = Math.min(a.k.hp, a.hp + 4); if (a.hold) this.giveBack(a); g.sfx('eat', 0.5); g.sfx(a.k.sfx, a.k.vol + 0.15, a.x, a.z); g.bits.burst(a.x + Math.sin(a.yaw) * a.rad, a.y + a.p.m.neck[0] * a.size, a.z + Math.cos(a.yaw) * a.rad, ['#e2483d', '#ffd98a', '#8cc156'], 7, 1.6); for (let i = 0; i < 3; i++) this.sign(a, 'heart', i * 0.25); g.log('fed');
     if (!t) { if (a.fed >= a.k.trust) this.adopt(a); else g.ui.toast(`${a.k.name}: ${a.k.trust - a.fed} more and it stays`, id); return; }
-    t.fed = g.day; if (a.baby) return; const o = this.herd.find(r => r !== t && r.id === t.id && r.a && !r.a.baby && r.fed === g.day && r.bred !== g.day && Math.hypot(r.a.x - a.x, r.a.z - a.z) < 10); if (o && t.bred !== g.day) { if (this.herd.length >= HERD) { g.say('Lumi: They would like a small one. There is no more room for small ones.', 4); return; } o.bred = t.bred = g.day; o.a!.mood = 'proud'; o.a!.t = 2; a.t = 2; for (const q of [a, o.a!]) for (let i = 0; i < 3; i++) this.sign(q, 'heart', 0.3 + i * 0.3); this.babies.push({ t: 2, a: t, b: o }); }
+    t.fed = g.day; if (a.baby) return; if (/^(cow|sheep|goat|pig|horse|chicken|duck|goose|camel|zebra|moose|ostrich|cloudram|elephant|rhino|boar)$/.test(a.id)) g.drop(a.x - Math.sin(a.yaw) * (a.rad + 0.4), a.y + 0.3, a.z - Math.cos(a.yaw) * (a.rad + 0.4), 'fertilizer', 1); const o = this.herd.find(r => r !== t && r.id === t.id && r.a && !r.a.baby && r.fed === g.day && r.bred !== g.day && Math.hypot(r.a.x - a.x, r.a.z - a.z) < 10); if (o && t.bred !== g.day) { if (this.herd.length >= HERD) { g.say('Lumi: They would like a small one. There is no more room for small ones.', 4); return; } o.bred = t.bred = g.day; o.a!.mood = 'proud'; o.a!.t = 2; a.t = 2; for (const q of [a, o.a!]) for (let i = 0; i < 3; i++) this.sign(q, 'heart', 0.3 + i * 0.3); this.babies.push({ t: 2, a: t, b: o }); }
   }
   /** Milk, wool, a feather: once a day, and nobody minds. */
   private collect(a: Animal) {
-    const g = this.g, q = a.k.gift, t = a.rec, extra = t ? (this.well(t.hx, t.hz) ? q.n : Math.random() < 0.25 ? 1 : 0) : 0; if (t) { t.day = g.day; this.save(); } else a.given = g.day; if (q.label === 'Shear') { a.bareNow = 110; g.bits.burst(a.x, a.y + a.tall * 0.5, a.z, a.k.bits, 14, 2.4); g.sfx('equip', 0.6); } a.sq = 1; a.mood = 'proud'; a.t = 1.2; a.aim = Math.atan2(g.hero.pos.x - a.x, g.hero.pos.z - a.z);
+    const g = this.g, q = a.k.gift, t = a.rec, extra = t ? (this.well(t.hx, t.hz) || t.fed === g.day ? q.n : Math.random() < 0.25 ? 1 : 0) : 0; if (t) { t.day = g.day; this.save(); } else a.given = g.day; if (q.label === 'Shear') { a.bareNow = 110; g.bits.burst(a.x, a.y + a.tall * 0.5, a.z, a.k.bits, 14, 2.4); g.sfx('equip', 0.6); } a.sq = 1; a.mood = 'proud'; a.t = 1.2; a.aim = Math.atan2(g.hero.pos.x - a.x, g.hero.pos.z - a.z);
     this.sign(a, 'heart'); g.sfx(a.k.sfx, a.k.vol + 0.1, a.x, a.z); g.drop(a.x, a.y + 0.7, a.z, q.id, q.n + extra); g.log('gifts'); g.log(q.label === 'Shear' ? 'sheared' : q.label === 'Milk' ? 'milked' : 'collected');
   }
   petNearest(): boolean { const p = this.g.hero.pos, a = this.find(p.x, p.z, 1.9); if (!a) return false; this.pet(a); return true; }
@@ -186,18 +221,18 @@ export class Wildlife {
   /** Arrows, Lumi's powers, falling rocks: everybody within r is hurt. Returns how many. y = height of the ground there. */
   hitCircle(x: number, z: number, r: number, dmg: number, y = this.g.hero.pos.y, fromX = this.g.hero.pos.x, fromZ = this.g.hero.pos.z): number { return this.blow(x, z, r, dmg, fromX, fromZ, y); }
   private blow(x: number, z: number, r: number, dmg: number, fx: number, fz: number, y: number): number {
-    let n = 0; for (const a of this.list) { if (a.dead || a.inv > 0 || Math.abs(a.y - y) > 1.7 + (a.air ? 1.5 : 0) || this.reach(a, x, z) > r || (a.rec && dmg > 0)) continue; n++; this.hurt(a, dmg, fx, fz); } return n;
+    let n = 0; for (const a of this.list) { if (a.dead || a.ridden || a.inv > 0 || Math.abs(a.y - y) > 1.7 + (a.air ? 1.5 : 0) || this.reach(a, x, z) > r || (a.rec && dmg > 0)) continue; n++; this.hurt(a, dmg, fx, fz); } return n;
   }
   private hurt(a: Animal, dmg: number, fx: number, fz: number, byAnimal = false) {
     const g = this.g, l = Math.hypot(a.x - fx, a.z - fz) || 1; a.inv = 0.28; a.sq = 1; a.vy = Math.max(a.vy, a.k.rad > 0.45 ? 1.5 : 3.6); a.love = 0; if (a.hold) this.giveBack(a); g.sfx(a.k.sfx, a.k.vol + 0.2, a.x, a.z); if (a.air) { a.air = 0; a.vy = 0; }
     if (a.baby && dmg > 0) { dmg = 0; if (g.t - this.scolded > 20) { this.scolded = g.t; g.say('Lumi: That is a BABY. Its mother is looking at you. So am I.', 3.5); } const m = a.mother; if (m && !m.dead && m.k.temper !== 'shy') this.enrage(m); }
-    if (dmg <= 0) { g.sfx('land', 0.6); g.bits.burst(a.x, a.y + 0.5, a.z, a.k.bits, 7, 2.2); if (!a.rec) this.scare(a, 3.5, fx, fz); return; }
+    if (dmg <= 0) { g.sfx('land', 0.6); g.bits.burst(a.x, a.y + 0.5, a.z, a.k.bits, 7, 2.2); if (!a.rec) { if (STEEDS[a.id] && !byAnimal && !a.baby) this.enrage(a); else this.scare(a, 3.5, fx, fz); } return; }
     a.hp -= dmg; a.flash = 0.12; a.kx = ((a.x - fx) / l) * 5 / (1 + a.rad * 2); a.kz = ((a.z - fz) / l) * 5 / (1 + a.rad * 2); g.sfx('hit', 0.6, a.x, a.z); g.bits.burst(a.x, a.y + a.tall * 0.5, a.z, a.k.bits, 9, 2.8); if (!byAnimal) { (g.enemies as unknown as { fx?: { word?: (s: string, x: number, y: number, z: number, c: string, k: number) => void } }).fx?.word?.(String(Math.max(1, Math.round(dmg))), a.x, a.y + a.tall + 0.3, a.z, '#fff6e0', 0.9); g.hitStop(0.03); }
     if (a.hp <= 0) { a.dead = 0.001; a.side = Math.random() < 0.5 ? 1 : -1; a.mood = 'idle'; g.sfx('land', 0.5, a.x, a.z); if (byAnimal) a.given = -1; return; }
     const angry = a.k.temper === 'bold' || a.k.temper === 'hunter'; if (angry && !byAnimal) this.enrage(a); else this.scare(a, rnd(3, 5), fx, fz);
-    for (const o of this.list) if (o !== a && o.id === a.id && !o.rec && !o.dead && Math.hypot(o.x - a.x, o.z - a.z) < 9) { if (angry && !o.baby && !byAnimal && o.k.group > 1) this.enrage(o); else if (o.mood !== 'fight') this.scare(o, rnd(2, 4), fx, fz); }
+    for (const o of this.list) if (o !== a && o.id === a.id && !o.rec && !o.dead && Math.hypot(o.x - a.x, o.z - a.z) < 9) { if (STEEDS[o.id] && !o.baby) continue; /* the big ones settle their own affairs */ if (angry && !o.baby && !byAnimal && o.k.group > 1) this.enrage(o); else if (o.mood !== 'fight') this.scare(o, rnd(2, 4), fx, fz); }
   }
-  private enrage(a: Animal) { if (this.g.creative || a.baby || a.rec) { if (!a.rec) this.scare(a, 3); return; } if (a.mood !== 'fight') this.sign(a, 'mark'); a.mood = 'fight'; a.onFoe = false; a.rage = 11; a.wind = a.lunge = 0; a.cool = Math.max(a.cool, 0.5); }
+  private enrage(a: Animal) { const big = STEEDS[a.id]; if (big && this.g.creative) return; if (big && !a.rec && !a.baby && a.mood !== 'fight') { a.warn = 1; this.g.sfx(a.k.sfx, a.k.vol + 0.25, a.x, a.z); } if (this.g.creative || a.baby || a.rec) { if (!a.rec) this.scare(a, 3); return; } if (a.mood !== 'fight') this.sign(a, 'mark'); a.mood = 'fight'; a.onFoe = false; a.rage = 11; a.wind = a.lunge = 0; a.cool = Math.max(a.cool, 0.5); }
   /** Tip over, a small puff, and what it leaves behind. */
   private fall(a: Animal) {
     const g = this.g, y = a.y + 0.4; a.gone = true; g.bits.burst(a.x, y, a.z, ['#ffffff', '#e8e4f0', ...a.k.bits], 16, 2.6); g.sfx('soul', 0.12, a.x, a.z); if (a.given === -1) return; // taken by a hunter, not by the hero
@@ -218,7 +253,7 @@ export class Wildlife {
     this.crowd.begin(); for (const a of l) this.pose(a, dt, p); this.crowd.end(); this.paint(dt);
   }
   /** Nobody stands inside anybody else. */
-  private apart(dt: number) { const l = this.list; for (let i = 0; i < l.length; i++) { const a = l[i]; if (a.air || a.dead) continue; for (let j = i + 1; j < l.length; j++) { const b = l[j]; if (b.air || b.dead) continue; const dx = b.x - a.x, dz = b.z - a.z, r = (a.rad + b.rad) * 0.95; if (dx > r || dx < -r || dz > r || dz < -r) continue; const d = Math.hypot(dx, dz) || 0.01; if (d >= r || Math.abs(a.y - b.y) > 1) continue; const q = (r - d) * Math.min(1, dt * 5) * 0.5, nx = (dx / d) * q, nz = (dz / d) * q; if (this.free(a.x - nx, a.y, a.z - nz, a)) { a.x -= nx; a.z -= nz; } if (this.free(b.x + nx, b.y, b.z + nz, b)) { b.x += nx; b.z += nz; } } } }
+  private apart(dt: number) { const l = this.list; for (let i = 0; i < l.length; i++) { const a = l[i]; if (a.air || a.dead || a.ridden) continue; for (let j = i + 1; j < l.length; j++) { const b = l[j]; if (b.air || b.dead || b.ridden) continue; const dx = b.x - a.x, dz = b.z - a.z, r = (a.rad + b.rad) * 0.95; if (dx > r || dx < -r || dz > r || dz < -r) continue; const d = Math.hypot(dx, dz) || 0.01; if (d >= r || Math.abs(a.y - b.y) > 1) continue; const q = (r - d) * Math.min(1, dt * 5) * 0.5, nx = (dx / d) * q, nz = (dz / d) * q; if (this.free(a.x - nx, a.y, a.z - nz, a)) { a.x -= nx; a.z -= nz; } if (this.free(b.x + nx, b.y, b.z + nz, b)) { b.x += nx; b.z += nz; } } } }
   private paint(dt: number) { // little pixel signs that always face the screen
     const c = this.art, R = this.g.view.right, U = this.g.view.up, yaw = this.g.view.yaw; c.begin();
     for (let i = this.signs.length - 1; i >= 0; i--) { const q = this.signs[i]; q.t += dt; if (q.t < 0) continue; if (q.t > 1.3) { this.signs.splice(i, 1); continue; } const [art, a, b] = SIGN[q.k], A = INK.get(a)!, B = INK.get(b)!, s = q.s * Math.min(1, q.t * 7) * Math.min(1, (1.3 - q.t) * 4), y = q.y + q.t * 0.85, w = Math.sin(q.t * 5 + i) * 0.1; for (let r = 0; r < 5; r++) for (let k = 0; k < 5; k++) if (art[r][k] === 'x') { const u = (k - 2) * s * 1.45 + w, v = (2 - r) * s * 1.45; c.add(q.x + R.x * u + U.x * v, y + U.y * v, q.z + R.z * u + U.z * v, s * 1.5, s * 1.5, s * 1.5, r === 1 && k === 1 ? B : A, 1, yaw, -0.82); } }
@@ -282,13 +317,17 @@ export class Wildlife {
     const g = this.g, dx = tx - a.x, dz = tz - a.z, d = Math.hypot(dx, dz), reach = a.rad + 0.95; a.cool -= dt; if (a.lunge > 0) { // the blow itself
       a.lunge -= dt; if (a.lunge <= 0) { a.cool = foe ? 1.1 : rnd(1.1, 1.7); const s = Math.sin(a.yaw), c = Math.cos(a.yaw); if (foe) { const dmg = 1 + a.k.dmg * 0.8; g.enemies.strike({ x: a.x, y: a.y, z: a.z, dirX: s, dirZ: c, reach: reach + 0.7, arc: 0.2, dmg: a.baby ? 1 : dmg, kb: 2.5 }); } else if (d < reach + 0.45 && Math.abs(ty - a.y) < 1.5 && (s * dx + c * dz) / (d || 1) > 0.3 && !g.creative) g.hurtHero(a.k.dmg, a.x, a.z, 5 + a.rad * 6); } return a.k.run * 0.9;
     }
-    a.aim = Math.atan2(dx, dz); if (a.wind > 0) { a.wind -= dt; if (a.wind <= 0) { a.lunge = 0.2; g.sfx('bite', 0.4, a.x, a.z); } return 0; }
+    a.aim = Math.atan2(dx, dz); if (a.warn > 0 && !foe) { // stamping: this is the moment to step aside
+      const was = Math.floor(a.warn * 4); a.warn -= dt; if (Math.floor(a.warn * 4) !== was) { a.sq = 0.55; g.sfx('land', 0.5, a.x, a.z); g.bits.burst(a.x + Math.sin(a.yaw) * a.rad, a.y + 0.1, a.z + Math.cos(a.yaw) * a.rad, ['#cbbf9a', '#a8a08a'], 6, 2); this.sign(a, 'mark'); } return 0; }
+    if (a.wind > 0) { a.wind -= dt; if (a.wind <= 0) { a.lunge = 0.2; g.sfx('bite', 0.4, a.x, a.z); } return 0; }
     if (d < reach + 0.35 && a.cool <= 0) { a.wind = foe ? 0.3 : 0.5 + a.rad * 0.3; a.sq = 0.5; if (!foe) { g.sfx(a.k.sfx, a.k.vol + 0.15, a.x, a.z); this.sign(a, 'mark'); } return 0; } return d < reach ? 0 : a.cool > 0.6 && !foe ? a.k.speed : Math.min(a.k.run * 0.78, 4.6);
   }
 
   /* ---------- one animal, one frame ---------- */
   private live(a: Animal, dt: number, hx: number, hy: number, hz: number) {
     const g = this.g, k = a.k, dx = hx - a.x, dz = hz - a.z, d = Math.hypot(dx, dz), run = g.hero.speed > 2.5, tame = a.rec; if (a.gone) return;
+    if (a.ridden) { const h = g.hero, q = a.rk * a.rk * (3 - 2 * a.rk); a.phase += dt; a.sq = Math.max(0, a.sq - dt * 4); a.love = a.stuck = 0; a.mood = 'idle'; a.t = 1; a.x += (hx - a.x) * q; a.z += (hz - a.z) * q; a.y += (h.visY - a.y) * q; if (a.rk >= 1) a.yaw = h.body.rotation.y; a.aim = a.yaw; a.vy = 0; return; }
+    const big = !tame && !!STEEDS[a.id];
     if (a.dead) { a.dead += dt; a.phase += dt; const f = this.under(a, a.x, a.y + 0.4, a.z); a.vy -= 17 * dt; a.y = Math.max(f, a.y + a.vy * dt); a.x += a.kx * dt; a.z += a.kz * dt; a.kx *= 1 - Math.min(1, dt * 6); a.kz *= 1 - Math.min(1, dt * 6); if (a.dead > 0.75) this.fall(a); return; }
     if (!tame && (d > 40 || (d > 26 && ((g.night > 0.5 && g.dark(a.x, a.z) > 0.8) || (a.phase > 90 && Math.random() < dt * 0.02))))) { // the ones out of sight move on in time, so new faces come by
       a.gone = true; return; }
@@ -300,14 +339,14 @@ export class Wildlife {
     if ((a.tick -= dt) < 0) {
       a.tick = rnd(0.35, 0.6); const e = g.enemies.nearest(a.x, a.z, tame ? 8 : 6.5);
       if (tame && !a.baby && (k.temper === 'bold' || k.temper === 'hunter' || k.id === 'fox') && e && Math.abs(e.y - a.y) < 2.5 && (tame.follow ? d < 14 : Math.hypot(e.x - tame.hx, e.z - tame.hz) < 9)) { if (a.mood !== 'fight') { a.wind = a.lunge = 0; a.cool = 0.2; } a.mood = 'fight'; a.onFoe = true; a.rage = 3; }
-      else if (e && a.mood !== 'fight' && a.mood !== 'flee' && !(tame?.follow && k.hp > 20)) this.scare(a, rnd(2, 3.5), e.x, e.z);
-      if (!g.creative && !tame && !a.baby && a.mood !== 'fight' && g.hp > 0 && Math.abs(hy - a.y) < 2.5 && a.love <= 0) {
+      else if (e && !STEEDS[a.id] && a.mood !== 'fight' && a.mood !== 'flee' && !(tame?.follow && k.hp > 20)) this.scare(a, rnd(2, 3.5), e.x, e.z);
+      if (!g.creative && !tame && !big && !a.baby && a.mood !== 'fight' && g.hp > 0 && Math.abs(hy - a.y) < 2.5 && a.love <= 0) {
         if (k.temper === 'hunter' && g.night > 0.7 && d < 8.5 && a.mood !== 'flee' && g.hero.speed >= 0) { let n = 0; for (const o of this.list) if (o.id === a.id && !o.baby && Math.hypot(o.x - a.x, o.z - a.z) < 9) n++; if (n > 1 && Math.random() < 0.25) for (const o of this.list) if (o.id === a.id && !o.rec && Math.hypot(o.x - a.x, o.z - a.z) < 9) this.enrage(o); }
         if (k.temper !== 'shy' && k.dmg >= 1.5) for (const o of this.list) if (o.mother === a && Math.hypot(o.x - hx, o.z - hz) < 2.6) { this.enrage(a); break; } // too close to the little one
       }
     }
     // moods that outrank plans
-    if (a.mood === 'fight') { a.rage -= dt; if (a.rage <= 0 || (!a.onFoe && (d > 15 || g.hp <= 0 || g.creative || Math.abs(hy - a.y) > 5))) { a.mood = 'idle'; a.t = 1; a.wind = a.lunge = 0; } }
+    if (a.mood === 'fight') { a.rage -= dt; if (a.rage <= 0 || (!a.onFoe && (d > (big ? 11 : 15) || g.hp <= 0 || g.creative || Math.abs(hy - a.y) > 5))) { a.mood = 'idle'; a.t = 1; a.wind = a.lunge = 0; } }
     else if (tame) { if (tame.follow && a.mood !== 'flee' && a.mood !== 'proud') { a.mood = 'follow'; } else if (!tame.follow && a.mood === 'follow') { a.mood = 'idle'; a.t = 1; } }
     else if (a.love > 0) { if (a.mood !== 'flee' && a.mood !== 'proud') a.mood = 'follow'; }
     else {
@@ -359,17 +398,17 @@ export class Wildlife {
     const p = a.p, m = p.m, k = a.k, id = a.id, t = a.phase, C = this.crowd, w = this.g.world, wet = !k.lift && w.isWater(Math.floor(a.x), Math.floor(a.z)) && a.y < WATER_Y + 0.05, fly = a.air > 0, on = a.y <= this.floor0(a) + 0.03, nap = a.mood === 'sleep', still = a.mood === 'graze' || a.mood === 'drink' || a.mood === 'dig' || a.mood === 'gnaw';
     const moved = Math.hypot(a.x - a.fxd, a.z - a.fzd) / Math.max(dt, 0.001); a.fxd = a.x; a.fzd = a.z; a.v0 += (Math.min(8, moved) - a.v0) * Math.min(1, dt * 10); const v = a.v0, go = v > 0.15 && !fly ? 1 : 0; a.gait += dt * (4 + v * 3.2) * (a.baby ? 1.5 : 1); const s = Math.sin(a.gait) * go, co = Math.cos(a.gait) * go, hop = !!k.hop && !wet, roll = k.trick === 'roll' && go && !nap, slide = id === 'penguin' && a.mood === 'flee' && !wet, fold = nap || wet || fly || slide, L = p.leg;
     const seated = nap ? -L * 0.88 : 0, bob = Math.abs(s) * 0.045 + (go ? 0 : Math.sin(t * 2.2) * 0.012) + (a.wind > 0 ? -0.05 : 0); a.by += (seated + bob - a.by) * Math.min(1, dt * 12); const by = a.by;
-    let look = 0; if (d < 5 && !go && !nap && !still && !fly) look = clamp(turnTo(a.yaw, Math.atan2(dx, dz)), -1, 1); a.hy += (look - a.hy) * Math.min(1, dt * 5);
+    let look = 0; if (a.ridden) look = 0; else if (d < 5 && !go && !nap && !still && !fly) look = clamp(turnTo(a.yaw, Math.atan2(dx, dz)), -1, 1); a.hy += (look - a.hy) * Math.min(1, dt * 5);
     const busy = a.mood === 'dig' || a.mood === 'gnaw' ? Math.sin(t * 16) * 0.18 : 0, dip = a.mood === 'graze' && k.trick === 'graze-high' ? -0.15 + Math.sin(t * 3) * 0.06 : a.mood === 'gnaw' ? 0.15 + busy : still ? (m.long ? (id === 'camel' || id === 'giraffe' ? 1.5 : 2.05) : 0.75) + Math.sin(t * 7) * 0.12 + busy : nap ? (m.long ? 0.9 : 0.45) : a.wind > 0 ? -0.35 : a.lunge > 0 ? 0.6 : fly && m.long ? 0.9 : Math.sin(t * 1.3) * 0.05 + (m.long ? s * 0.06 : 0); a.hx += (dip - a.hx) * Math.min(1, dt * 8);
     // the whole animal
     const z = a.size, lift = k.lift ? k.lift * (nap ? 0.25 : 1) * (a.baby ? 0.8 : 1) + Math.sin(t * 1.7) * 0.09 : 0, q = a.sq > 0 ? Math.sin(a.sq * Math.PI * 2) * 0.16 * a.sq : hop && !on && !fly ? 0.1 : 0, tip = a.dead ? Math.min(1, a.dead / 0.32) ** 2 * 1.5 * a.side : 0, shrink = a.dead > 0.6 ? Math.max(0.05, 1 - (a.dead - 0.6) * 6) : 1; let rx = slide ? 1.25 : a.mood === 'climb' && a.low > 0 ? -1.35 : hop && !on && !fly ? clamp(-a.vy * 0.09, -0.4, 0.4) : 0, rz = tip + (id === 'penguin' && go && !slide ? s * 0.16 : id === 'chicken' && a.mood === 'flee' ? Math.sin(t * 30) * 0.14 : k.lift && k.lift > 1.3 ? Math.sin(t * 0.8) * 0.08 : 0), ry = a.yaw, dy = lift + a.air + (slide ? 0.2 : 0) + (a.dead ? Math.abs(tip) * a.rad * 0.6 : 0) + (wet ? Math.sin(t * 2.4) * 0.03 : 0);
-    if (a.lunge > 0) rx += 0.18; else if (a.wind > 0) rx -= 0.14; if (id === 'snake' && go) ry += Math.sin(t * 9) * 0.18; if (roll) a.roll += v * dt / 0.32; else a.roll *= Math.max(0, 1 - dt * 6);
+    if (a.ridden) { rx += a.tiltX; rz += a.tiltZ; dy += a.hop; } if (a.lunge > 0) rx += 0.18; else if (a.wind > 0) rx -= 0.14; if (id === 'snake' && go) ry += Math.sin(t * 9) * 0.18; if (roll) a.roll += v * dt / 0.32; else a.roll *= Math.max(0, 1 - dt * 6);
     set(ROOT, a.x, a.y + dy, a.z, rx, ry, rz, z * shrink * (1 - q * 0.6), z * shrink * (1 + q), z * shrink * (1 - q * 0.6)); if (roll || Math.abs(a.roll % TAU) > 0.05) { set(PART, 0, 0.32, 0, a.roll % TAU, 0, 0, 1); ROOT.multiply(PART); set(PART, 0, -0.32, 0, 0, 0, 0, 1); ROOT.multiply(PART); }
     const tone = a.flash > 0 ? 3.2 : a.tone, put = (g: THREE.BufferGeometry | null, sh = true) => { if (g) C.add(g, OUT.multiplyMatrices(ROOT, PART), tone, sh); };
     set(PART, 0, by, 0, 0, 0, 0, 1); put(a.bareNow > 0 && p.bare ? p.bare : p.body);
     const n = m.neck, fat = a.baby ? 1.38 : 1, down = still && !m.long && k.trick !== 'graze-high' ? Math.min(0.26, n[0] * 0.4) : nap && !m.long ? n[0] * 0.08 : 0; set(PART, 0, n[0] + by - down, n[1] + (down ? 0.05 : 0), a.hx, a.hy, 0, fat); put(p.head);
     if (a.carry) { set(PART, 0, n[0] + by - down + (m.long ? 0.3 : -0.04), n[1] + 0.36 + a.rad * 0.2, 0, 0.3, 0, 1 / z); put(a.carry, false); } else if (a.mood === 'drink' && k.eats === 'fish' && a.t < 0.8 && a.work > 2.6) { set(PART, 0, n[0] + by, n[1] + 0.4, 0, 0, 0.3, 1 / z); put(FISH, false); }
-    if (a.rec) { set(PART, 0, by, 0, 0, 0, 0, 1); put(p.scarf, false); }
+    if (a.rec) { set(PART, 0, by, 0, 0, 0, 0, 1); put(p.scarf, false); if (a.rec.sad) put(saddleOf(id, a.v).g); }
     if (p.a && !fold) { const up = Math.min(0.12, L * 0.3), st = Math.min(0.26, 0.05 + L * 0.2) * Math.min(1, 0.4 + v * 0.3), air = hop && !on; set(PART, 0, air ? 0.03 : Math.max(0, s) * up, hop ? 0 : co * st, 0, 0, 0, 1); put(p.a, false); set(PART, 0, air ? 0.03 : Math.max(0, -s) * up, hop ? 0 : -co * st, 0, 0, 0, 1); put(p.b, false); }
     else if (p.a && (slide || (fly && m.back === 99))) { set(PART, 0, 0.08, -0.12, 0.9, 0, 0, 1); put(p.a, false); put(p.b, false); }
     if (p.tail) { const wag = id === 'snake' ? Math.sin(t * 9 - 1.2) * 0.5 * (go || 0.15) : k.id === 'veilcalf' ? 0 : Math.sin(t * (a.love > 0 || a.mood === 'proud' ? 14 : 3)) * (a.love > 0 || a.mood === 'proud' ? 0.4 : 0.14); set(PART, 0, m.tp![0] + by, m.tp![1], k.id === 'veilcalf' ? Math.sin(t * 2.2) * 0.28 : id === 'driftjelly' ? Math.sin(t * 2.4) * 0.12 : 0, wag, 0, 1, id === 'driftjelly' ? 1 + Math.sin(t * 2.4) * 0.12 : 1, 1); put(p.tail, a.rad > 0.45); }
@@ -378,5 +417,5 @@ export class Wildlife {
   }
   private floor0(a: Animal) { return a.mood === 'climb' ? a.y : this.under(a, a.x, a.y + 0.4, a.z); }
   /** The strange ones leave a little light behind. */
-  private shimmer(a: Animal, dy: number) { const c = a.id === 'emberfox' || a.id === 'cindernewt' || a.id === 'wickbird' ? '#ff9a3c' : a.id === 'veilcalf' || a.id === 'lanternmoth' ? '#ffe08a' : a.id === 'moonhare' ? '#dfe6ff' : a.id === 'glassstag' ? '#a8f4ff' : a.id === 'driftjelly' ? '#e4b8ff' : a.id === 'glowbeetle' || a.id === 'lampsnail' ? '#a8f8c0' : ''; if (c && a.mood !== 'sleep') this.g.bits.spark(a.x + rnd(-0.3, 0.3), a.y + dy + a.p.tall * a.size * rnd(0.4, 0.9), a.z + rnd(-0.3, 0.3), 0, a.id === 'veilcalf' ? -0.5 : 0.5, 0, c, 0.9, 0.07, 0); }
+  private shimmer(a: Animal, dy: number) { const c = a.id === 'emberfox' || a.id === 'cindernewt' || a.id === 'wickbird' ? '#ff9a3c' : a.id === 'veilcalf' || a.id === 'lanternmoth' ? '#ffe08a' : a.id === 'moonhare' ? '#dfe6ff' : a.id === 'glassstag' ? '#a8f4ff' : a.id === 'driftjelly' ? '#e4b8ff' : a.id === 'glowbeetle' || a.id === 'lampsnail' || a.id === 'mosshorn' ? '#a8f8c0' : ''; if (c && a.mood !== 'sleep') this.g.bits.spark(a.x + rnd(-0.3, 0.3), a.y + dy + a.p.tall * a.size * rnd(0.4, 0.9), a.z + rnd(-0.3, 0.3), 0, a.id === 'veilcalf' ? -0.5 : 0.5, 0, c, 0.9, 0.07, 0); }
 }

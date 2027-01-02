@@ -1,4 +1,5 @@
 // The contract every module is built against. Types only, plus tiny shared helpers. Do not add behaviour here.
+import type { CropId, DishId } from './crops';
 import type * as THREE from 'three';
 import type { World, Biome } from './world';
 import type { PixelView } from './pixel';
@@ -13,19 +14,20 @@ export type WeaponClass = 'sword' | 'dagger' | 'axe' | 'spear' | 'bow' | 'pick' 
 export type CoreId = 'ember' | 'frost' | 'storm' | 'soul';
 export const CORE_COLOR: Record<CoreId, string> = { ember: '#ff8a3c', frost: '#8fe3ff', storm: '#ffe95c', soul: '#c08bff' };
 /** Item ids. Gear is `${WeaponClass}_${tierKey}` (sword_copper, pick_diamond...) plus two legends (shadowbane, widow_cutlass) and four Extreme weapons (heatstrike, skyreach, ashura, dawnpiercer). */
-export type MaterialId = 'wood' | 'stone' | 'puffwheat' | 'soil' | 'sand' | 'snow' | 'coal' | 'copper' | 'iron' | 'obsidian' | 'diamond' | 'gel' | 'bone' | 'fiber' | 'wool' | 'shadow_dust' | 'light_shard' | 'dragon_scale' | 'coin'
+export type MaterialId = 'fertilizer' | 'wood' | 'stone' | 'puffwheat' | 'soil' | 'sand' | 'snow' | 'coal' | 'copper' | 'iron' | 'obsidian' | 'diamond' | 'gel' | 'bone' | 'fiber' | 'wool' | 'shadow_dust' | 'light_shard' | 'dragon_scale' | 'coin'
   /* 4.0, from animals */ | 'hide' | 'feather' | 'horn' | 'shell' | 'moonfluff' | 'stardust' /* from monsters */ | 'dragon_heart' | 'drowned_pearl' | 'warden_link' | 'yesterlight' /* 6.0, from Yesterday */ | 'first_light' /* what the four lords leave, for the Extreme weapons */ | 'silk' | 'stinger' | 'frost_heart' | 'stone_heart' | 'wing' /* from plants and rocks */ | 'resin' | 'crystal_shard' | 'bamboo' | 'spore';
 export type FoodId = 'berries' | 'apple' | 'mushroom' | 'cooked_mushroom' | 'berry_pie' | 'moon_stew' | 'lumi_tea' | 'sunroot' | 'emberpepper' | 'moonmelon' | 'flatbread' | 'ember_curry' | 'sun_salad' | 'moon_tart'
   /* 4.0, raw */ | 'meat' | 'poultry' | 'egg' | 'milk' | 'honey' | 'truffle' | 'coconut' | 'mango' | 'starfruit' | 'frostberry' | 'pumpkin' | 'glowcap'
   /* cooked */ | 'steak' | 'roast_poultry' | 'omelette' | 'hunter_stew' | 'cheese' | 'honey_cake' | 'fruit_bowl' | 'gel_jelly' | 'truffle_roast' | 'glow_soup' | 'pumpkin_pie' | 'frost_sorbet' | 'crab_claws'
+  /* 6.13 */ | CropId | DishId
   /* 5.1 */ | 'frostkale' | 'kale_soup' | 'porridge' | 'miners_pie' | 'fish_chowder' | 'berry_jam' | 'smoked_meat';
 /** Caught with the rod. */
 export type FishId = 'fish_minnow' | 'fish_perch' | 'fish_koi' | 'fish_sandeel' | 'fish_icefin' | 'fish_ghost' | 'fish_ember' | 'fish_moon' | 'fish_tide' | 'fish_lamp' | 'fish_king';
 export type BlockItemId = 'plank' | 'stone_brick' | 'thatch' | 'glass' | 'lantern' | 'torch' | 'campfire' | 'table' | 'forge' | 'chest' | 'fence' | 'bed'
   | 'plaster_cream' | 'plaster_rose' | 'plaster_sage' | 'plaster_sky' | 'roof_red' | 'roof_blue' | 'roof_teal' | 'roof_plum' | 'roof_amber' | 'slate' | 'marble' | 'paver' | 'timber' | 'hedge' | 'amber_lamp' | 'stained_glass'
   | 'turf' | 'forest_turf' | 'petal_turf' | 'rock_block' | 'basalt' | 'dark_brick' | 'mossy_brick' | 'gold_block' | 'log' | 'leaves' | 'wool_block' | 'path' | 'farmland' | 'lava' | 'coal_ore' | 'copper_ore' | 'iron_ore' | 'obsidian_ore' | 'diamond_ore'
-  | 'seed_puffwheat' | 'seed_sunroot' | 'seed_emberpepper' | 'seed_moonmelon'
-  | 'seed_pumpkin' | 'seed_frostberry' | 'seed_frostkale' | 'gate' | 'nestbox' | 'stove' | 'larder'
+  | `seed_${CropId}`
+  | 'gate' | 'nestbox' | 'stove' | 'larder'
   | 'grave_turf' | 'grave_soil' | 'lush_turf' | 'mud' | 'gold_turf' | 'myco_turf' | 'prism_rock' | 'ash_sand' | 'ice' | 'bamboo_wall' | 'crystal_block' | 'shroom_block' | 'shroom_stem' | 'palm_log'
   | 'rail' | 'pulley' | 'sealamp' | 'lone_door' | 'evelamp'
   | 'well' | 'fountain' | 'handcart' | 'woodpile' | 'laundry' | 'rosearch' | 'scarecrow' | 'birdhouse' | 'letterbox' | 'picnic' | 'topiary' | 'flowerbox'
@@ -37,7 +39,7 @@ export type SetId = 'leather' | 'copper' | 'fur' | 'bone' | 'iron' | 'shell' | '
 export type SlotId = 'head' | 'chest' | 'legs' | 'feet';
 export type ArmorId = `${'helm' | 'armor' | 'legs' | 'boots'}_${SetId}`;
 export type Worn = Record<SlotId, ArmorId | null>;
-export type ItemId = MaterialId | FoodId | BlockItemId | ArmorId | `core_${CoreId}` | `${WeaponClass}_${'stone' | 'copper' | 'iron' | 'obsidian' | 'diamond'}` | 'bucket' | 'bucket_water' | 'shadowbane' | 'widow_cutlass' | 'heatstrike' | 'skyreach' | 'ashura' | 'dawnpiercer' | 'glider' | 'arrow' | 'rod' | 'whistle' | 'watering_can' | 'raft' | 'sailboat' | 'houseboat' | 'lightcart' | 'wagon_seat' | 'wagon_chest' | 'wagon_pen' | 'bottle_map' | 'map_keep' | 'map_galleon' | 'map_nest' | 'map_far' | 'map_door' | 'map_grave' | 'map_scrap' | 'dream_candle' | FishId | 'grilled_fish' | 'star_soup';
+export type ItemId = MaterialId | FoodId | BlockItemId | ArmorId | `core_${CoreId}` | `${WeaponClass}_${'stone' | 'copper' | 'iron' | 'obsidian' | 'diamond'}` | 'bucket' | 'bucket_water' | 'saddle_leather' | 'saddle_iron' | 'saddle_light' | 'shadowbane' | 'widow_cutlass' | 'heatstrike' | 'skyreach' | 'ashura' | 'dawnpiercer' | 'glider' | 'arrow' | 'rod' | 'whistle' | 'watering_can' | 'raft' | 'sailboat' | 'houseboat' | 'lightcart' | 'wagon_seat' | 'wagon_chest' | 'wagon_pen' | 'bottle_map' | 'map_keep' | 'map_galleon' | 'map_nest' | 'map_far' | 'map_door' | 'map_grave' | 'map_scrap' | 'dream_candle' | FishId | 'grilled_fish' | 'star_soup';
 export interface ItemDef { id: ItemId; name: string; desc: string; kind: 'material' | 'food' | 'block' | 'armor' | 'core' | 'weapon' | 'gear'; stack: number; tier?: Tier; weapon?: WeaponClass; dmg?: number; heal?: number; def?: number; block?: number; prop?: string; core?: CoreId }
 export interface Stack { id: ItemId; n: number; core?: CoreId | null }
 export type Station = 'hand' | 'table' | 'forge' | 'campfire';
@@ -88,8 +90,8 @@ export interface SaveState {
   lit: string[]; /** beacon structure ids that burn */ bosses: BossId[]; quest: number; flags: Record<string, number>;
   edits: [number, number, number, number][]; props: [string, number, number, number, number][]; gone: [number, number][]; opened: string[]; chests: Record<string, (Stack | null)[]>; seen: string[]; bonds: Record<string, number>;
   /** added in 2.0; missing in older saves, game.ts fills them in */ xp: number; stars: string[]; log: Record<string, number>; power: string;
-  /** added in 3.0 */ mode: Mode; name: string; look: Look; flat?: boolean; /** planted things: kind, x, y, z, minutes grown */ crops: [string, number, number, number, number, /** day it was watered */ number?][];
-  /** added in 4.0. 1 = a world from before 4.0: new lands and places only start far from home */ gen: number; /** tamed animals: kind, variant, x, y, z, day of the last gift, name */ herd: [string, number, number, number, number, number, string][];
+  /** added in 3.0 */ mode: Mode; name: string; look: Look; flat?: boolean; /** planted things: kind, x, y, z, minutes grown */ crops: [string, number, number, number, number, /** day it was watered, -1 = not lately */ number?, /** 1 = fertilized */ number?][];
+  /** added in 4.0. 1 = a world from before 4.0: new lands and places only start far from home */ gen: number; /** tamed animals: kind, variant, x, y, z, day of the last gift, name */ herd: [string, number, number, number, number, number, string, /** 6.14: 1 = saddled, 2 = has also been ridden in; + 10 x the number of its saddlebag */ number?][];
 }
 
 /* ---------- what the stars change about the hero ---------- */

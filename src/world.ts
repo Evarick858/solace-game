@@ -1,4 +1,6 @@
 // World data: terrain, caves, block storage, props, player edits. Buildings come from structures.ts. No rendering in here.
+import { WILD_IN } from './crops';
+import type { CropId } from './crops';
 import type { ItemId, Structure } from './api';
 import { Planner, Site } from './structures';
 import { growElder, sunk, type Elder } from './elder';
@@ -68,7 +70,7 @@ export type PropType = 'oak' | 'pine' | 'snowpine' | 'cactus' | 'rock' | 'bush' 
   // 3.0: things people make, and can place
   | 'chair' | 'stool' | 'roundtable' | 'shelf' | 'rug' | 'flowerpot' | 'planter' | 'banner' | 'lamppost' | 'stringpost' | 'bench' | 'easel' | 'statue' | 'haystack' | 'potrack' | 'windchime'
   // 3.0: the garden
-  | 'sprout' | `${'stalk' | 'ripe'}_${'puffwheat' | 'sunroot' | 'emberpepper' | 'moonmelon' | 'pumpkin' | 'frostberry' | 'frostkale'}`
+  | 'sprout' | `${'stalk' | 'ripe' | 'wild'}_${CropId}`
   // 5.1: the homestead
   | 'gate' | 'gate_open' | 'nestbox' | 'stove' | 'stove_lit' | 'larder'
   // 4.0: things people make
@@ -85,6 +87,7 @@ export type PropType = 'oak' | 'pine' | 'snowpine' | 'cactus' | 'rock' | 'bush' 
   // 3.0: the lantern-keepers' villages
   | 'lanterntree' | 'finial' | 'windsail' | 'awning' | 'oven' | 'niche';
 export interface Prop { type: PropType; x: number; y: number; z: number; rot: number; tint: number; hp: number; shake: number; /** string-lantern posts: the way to the tops of other posts */ links?: [number, number, number][] }
+/** what a wild crop may push aside, and what it grows in */ const SOFT_GREEN = new Set<PropType>(['tuft', 'tallgrass', 'drygrass', 'fern']), SOILS = new Set<number>([B.grass, B.forest, B.petal_grass, B.sand, B.snow, B.dirt, B.lush_turf, B.mud, B.gold_turf, B.myco_turf, B.prism_rock, B.ash_sand, B.basalt, B.grave_turf, B.grave_soil]);
 export const SOLID_PROP: Partial<Record<PropType, number>> = {
   gravestone: 0.34, crypt: 1.25, bonewood: 0.3, gravelamp: 0.16,
   oak: 0.32, pine: 0.3, snowpine: 0.3, cactus: 0.32, rock: 0.42, birch: 0.26, autumn: 0.32, deadtree: 0.26, boulder: 0.75, beacon: 0.85, chest: 0.42, table: 0.46, forge: 0.5, campfire: 0.36, fence: 0.4, altar: 0.5, bed: 0.46, sign: 0.14, crystal: 0.34, crate: 0.42, barrel: 0.36,
@@ -194,14 +197,14 @@ export class World {
   /** One generous patch of every new land at a fair distance on every seed: x, z, radius, land. The rest grows wherever the climate suits it. */
   newLands(): [number, number, number, Biome][] {
     if (this.hearts && this.heartGen === this.gen) return this.hearts; const out: [number, number, number, Biome][] = [], far = this.gen === 1 ? NEW_FAR + 90 : this.gen < 4 ? 170   : this.gen < 5 ? 290 : 560 * this.w6, wide = this.gen < 4 ? 110 : this.gen < 5 ? 190 : 340 * this.w6, k = this.gen < 5 ? this.k : 0.25 / this.w6, c5 = this.kb; this.heartGen = this.gen;
-    for (const [i, b] of (['jungle', 'glowwood', 'savanna', 'marsh', 'crystal', 'ash'] as Biome[]).entries()) {
+    for (const [i, b] of ([...['jungle', 'glowwood', 'savanna', 'marsh', 'crystal', 'ash'], ...(this.gen > 11 ? ['snow', 'desert', 'blossom'] : [])] as Biome[]).entries()) {
       let best: [number, number, number] = [0, 0, 1e9];
       for (let n = 0; n < (this.gen < 5 ? 90 : 160); n++) {
-        const a = hash(n, i, this.seed + 851) * 6.2832, d = far + hash(n, i, this.seed + 852) * wide, x = Math.round(HOME + Math.cos(a) * d), z = Math.round(HOME + Math.sin(a) * d); let c = 0;
+        const a = hash(n, i, this.seed + 851) * 6.2832, d = (i > 5 ? 1500 : far) + hash(n, i, this.seed + 852) * (i > 5 ? 700 : wide), x = Math.round(HOME + Math.cos(a) * d), z = Math.round(HOME + Math.sin(a) * d); let c = 0;
         for (const o of out) c += Math.max(0, 155 / k - Math.hypot(o[0] - x, o[1] - z)) * (this.gen < 5 ? 0.03 * k : 0.04);
         for (const [p, q, w] of [[0, 0, 2], [34, 0, 1], [-34, 0, 1], [0, 34, 1], [0, -34, 1]]) {
           const X = x + p / k, Z = z + q / k, t = this.noise(X * c5 * 0.0062, Z * c5 * 0.0062, 1), m = this.noise(X * c5 * 0.0085, Z * c5 * 0.0085, 2), h = this.genHeight(X, Z) - SEA;
-          c += w * (b === 'jungle' ? Math.max(0, 0.14 - t) * 6 + Math.max(0, 0.08 - m) * 4 + (h < 1 ? 0.7 : 0) : b === 'savanna' ? Math.abs(t - 0.17) * 6 + Math.max(0, m) * 3 + (h < 1 ? 1 : h > 9 ? 0.6 : 0) : b === 'marsh' ? Math.abs(h) * 0.35 + Math.max(0, Math.abs(t) - 0.12) * 5 + Math.max(0, -m) * 2 : b === 'glowwood' ? Math.max(0, 0.08 - m) * 7 + Math.max(0, Math.abs(t) - 0.12) * 7 + (h < 1 ? 1 : h > 10 ? 0.5 : 0) : b === 'crystal' ? Math.max(0, t + 0.14) * 7 + (h < 1 ? 1 : 0) - Math.min(h, 14) * 0.03 : Math.max(0, 0.22 - t) * 7 + (h < 1 ? 1 : 0) - Math.min(h, 14) * 0.03) + this.sea(X, Z) * 2 * w;
+          c += w * (b === 'jungle' ? Math.max(0, 0.14 - t) * 6 + Math.max(0, 0.08 - m) * 4 + (h < 1 ? 0.7 : 0) : b === 'savanna' ? Math.abs(t - 0.17) * 6 + Math.max(0, m) * 3 + (h < 1 ? 1 : h > 9 ? 0.6 : 0) : b === 'marsh' ? Math.abs(h) * 0.35 + Math.max(0, Math.abs(t) - 0.12) * 5 + Math.max(0, -m) * 2 : b === 'glowwood' ? Math.max(0, 0.08 - m) * 7 + Math.max(0, Math.abs(t) - 0.12) * 7 + (h < 1 ? 1 : h > 10 ? 0.5 : 0) : b === 'crystal' ? Math.max(0, t + 0.14) * 7 + (h < 1 ? 1 : 0) - Math.min(h, 14) * 0.03 : b === 'snow' ? Math.max(0, t + 0.19) * 7 + (h < 1 ? 1 : 0) : b === 'blossom' ? Math.abs(t) * 5 + (h < 1 ? 1 : 0) : b === 'desert' ? Math.max(0, 0.22 - t) * 7 + (h < 1 ? 1 : h > 9 ? 0.5 : 0) : Math.max(0, 0.22 - t) * 7 + (h < 1 ? 1 : 0) - Math.min(h, 14) * 0.03) + this.sea(X, Z) * 2 * w;
         }
         if (c < best[2]) best = [x, z, c];
       }
@@ -433,11 +436,28 @@ export class World {
       for (const p of part.props) { const q = this.make(p.type, p.x, p.y, p.z, p.rot); if (p.links) q.links = p.links; set.set((p.z - Z0) * CS + p.x - X0, q); }
       for (let q = 0; q < part.dry.length; q += 2) ground[part.dry[q]] = part.dry[q + 1];
     }
+    if (!pit && !inEve(X0, Z0)) this.garden(X0, Z0, blocks, ground, set, sites);
     if (this.goneProps.size) for (const [at, p] of [...set]) if (this.goneProps.has(p.x + ',' + p.z)) set.delete(at);
     for (const e of this.editsBy.get(k) ?? []) blocks[(e[1] * CS + e[2] - Z0) * CS + e[0] - X0] = e[3];
     const props = [...set.values(), ...leaves.filter(p => !this.goneProps.has(p.x + ',' + p.z))];
     for (const a of this.addedProps) if (Math.floor(a[1] / CS) === cx && Math.floor(a[3] / CS) === cz) { const p = this.make(a[0] as PropType, a[1], a[2], a[3], a[4]); if (p.type === 'stringpost') p.links = this.linksOf(p.x, p.y, p.z); props.push(p); }
     return { cx, cz, blocks, ground, props, dirty: true, propsDirty: true };
+  }
+
+  /** What kind of crop grows wild in this spot, if any: a loose patch in two of every three squares of 26 blocks. */
+  wildCrop(x: number, z: number, b: Biome): CropId | null {
+    const l = WILD_IN[b]; if (!l) return null; const G = 26, a = Math.floor(x / G), c = Math.floor(z / G), s = this.seed + 1300; if (hash(a, c, s) > 0.66) return null;
+    const dx = x - a * G - 4 - hash(a, c, s + 1) * (G - 8), dz = z - c * G - 4 - hash(a, c, s + 2) * (G - 8); if (dx * dx + dz * dz > 9 || hash(x, z, s + 3) > 0.34) return null; return l[Math.floor(hash(a, c, s + 4) * l.length)];
+  }
+  /** Wild crops (6.13), also in older worlds: only on untouched natural ground, never where somebody has built or dug. */
+  private garden(X0: number, Z0: number, blocks: Uint8Array, ground: Uint8Array, set: Map<number, Prop>, sites: Site[]) {
+    let mine: [number, number][] | null = null;
+    for (let at = 0; at < 256; at++) {
+      const x = X0 + (at & 15), z = Z0 + (at >> 4), id = this.wildCrop(x, z, this.biome(x, z)); if (!id) continue; const old = set.get(at); if (old && !SOFT_GREEN.has(old.type)) continue;
+      const y = ground[at]; if (y <= SEA || y > SEA + 22 || blocks[y * 256 + at] || !SOILS.has(blocks[(y - 1) * 256 + at]) || sites.some(s => (x - s.x) ** 2 + (z - s.z) ** 2 <= (s.pad.r + 3) ** 2)) continue;
+      if (!mine) { mine = []; const r = this.gen > 12 ? 0 : 1; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) for (const e of this.editsBy.get((X0 / CS + i) + ',' + (Z0 / CS + j)) ?? []) mine.push([e[0], e[2]]); for (const a of this.addedProps) if (Math.abs(a[1] - X0 - 8) < 16 && Math.abs(a[3] - Z0 - 8) < 16) mine.push([a[1], a[3]]); }
+      const far = this.gen > 12 ? 0 : 5; if (mine.some(q => Math.abs(q[0] - x) <= far && Math.abs(q[1] - z) <= far)) continue; set.set(at, this.prop(`wild_${id}`, x, y, z));
+    }
   }
 
   /** Stone or something better: small clusters, richer with depth. */

@@ -39,6 +39,28 @@ Gali tanpa tombol: diamkan jari di balok atau pohon selama 1 detik; alat yang co
 
 Gali dan pasang di HP: tahan tombol aksi, muncul tanda "+", geser jari yang sama untuk memindahkannya. Posisi dan ukuran tombol bisa diatur: Menu, Settings, Move the buttons.
 
+## Yang baru di 6.14
+
+- **4 tunggangan:** kuda, beruang, gajah, dan Mosshorn (baru, langka, di Underlight Grove). Angka dan makanannya di `steeds.ts`.
+- **Sistem jinak baru** untuk keempatnya: 30% marah tiap disuapi, sisanya jinak atau belum mau, dan tiap gagal menambah peluang 5%. Mereka tidak lari, tapi menyerang balik kalau dipukul (mengentak dulu 1 detik).
+- **3 saddle:** kulit, besi, dan cahaya.
+- **Memberontak** saat pertama dinaiki: tahan keseimbangan. Kalau terlempar, ada peluang harus dijinakkan ulang.
+- **Keahlian** di tombol serang: kuda berlari kencang, beruang mencakar, gajah merobohkan pohon dan membawa tas 24 kotak, Mosshorn menerobos batu. Kode: `mount.ts`.
+
+## Yang baru di 6.13
+
+- **19 tanaman baru** (total 26): padi, jagung, wortel, kentang, tomat, bawang, kol, stroberi, terong, tebu, kapas, anggur, nanas, kopi, dan 5 tanaman fantasi. Datanya di `crops.ts`, bentuk dan ikonnya di `cropshapes.ts`.
+- **Tanaman liar** tumbuh di semua biome dan memberi bibit, juga di dunia lama (hanya di tanah yang belum disentuh). Kode: `garden` di `world.ts`.
+- **Tumbuh 2 hari** menurut kalender game, tidur ikut dihitung. Musim favorit memberi hasil lebih banyak.
+- **19 makanan baru** dan beberapa resep lama berubah.
+- **Pupuk** dari ternak yang diberi makan: tanaman siap 1,5x lebih cepat dan hasilnya bertambah.
+
+## Yang baru di 6.12.1
+
+- **Semua jenis tempat pasti ada.** Dunia baru selalu punya minimal 5 dari setiap bangunan (desa, kamp, reruntuhan, gua, oasis, kuil, kapal karam, dan lainnya), 5 kota bertembok, tepat 1 sarang untuk tiap boss, dan semua biome. Yang pertama lebih dekat rumah, sisanya makin jauh. Kode: `promises` di `structures.ts`.
+- **Teleport Creative** selalu menemukan tempatnya, juga di dunia lama (dicari lebih jauh). Tekan tempat yang sama lagi untuk pindah ke yang berikutnya.
+- Dunia lama tidak berubah.
+
 ## Yang baru di 6.12
 
 - **Cangkul.** Benih cuma bisa ditanam di lahan yang sudah dicangkul. Batu dan tembaga: 1 kotak; besi dan obsidian: 3; berlian: 9.
