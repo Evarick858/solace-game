@@ -28,7 +28,7 @@ export const THEME: Record<string, ArmTheme> = {
   widow_cutlass: { metal: ['#1f4a54', '#4a7e88', '#8fbcc2', '#c4ecec', '#f2fffc'], trim: ['#a8741e', '#e0a63a', '#ffdc7a'], grip: ['#2a1824', '#4a2a3a', '#6e4256'], glow: '#4df0c8', fx: ['#062a38', '#127a80', '#35d0b4', '#9ffbe4', '#f4fffb'] },
   heatstrike: { metal: ['#18121a', '#30262e', '#524650', '#86707a', '#e8b8a0'], trim: ['#7a2a0e', '#c9531a', '#ff8a3a'], grip: ['#2f2014', '#5a3f27', '#80603c'], glow: '#ffb03a', fx: ['#3a0a06', '#b0280e', '#ff7a1e', '#ffd05a', '#fffbe0'] },
   skyreach: { metal: ['#0a1420', '#16283a', '#2c4a64', '#5b98c2', '#b8e4f8'], trim: ['#2a6a90', '#66b4dc', '#c8f0ff'], grip: ['#0c1420', '#1a2636', '#30445c'], glow: '#a6e8ff', fx: ['#081a30', '#26588a', '#58b0e0', '#b4ecff', '#ffffff'] },
-  ashura: { metal: ['#1a0608', '#3e0d14', '#7a1620', '#c42a30', '#ff7a5a'], trim: ['#2a2024', '#54434a', '#8a747c'], grip: ['#120b0d', '#2a171c', '#48282e'], glow: '#ff3a3a', fx: ['#1c0208', '#6e0a18', '#d6222c', '#ff7a4a', '#fff0d8'] },
+  ashura: { metal: ['#0e0618', '#26104a', '#4c1d8c', '#8336d6', '#c98aff'], trim: ['#211c2c', '#48405c', '#7f7498'], grip: ['#0d0a14', '#201930', '#382b52'], glow: '#b44dff', fx: ['#10031f', '#43108a', '#8a22ea', '#bb55ff', '#f4dcff'] },
   dawnpiercer: { metal: ['#8a5a1e', '#d09a3c', '#ffdc86', '#fff3c4', '#ffffff'], trim: ['#b06a5a', '#f0a08a', '#ffd6c4'], grip: ['#5a4a6a', '#8a7a9e', '#bcaed0'], glow: '#fff2a8', fx: ['#7a3a10', '#e08a2a', '#ffd36b', '#fff2b8', '#ffffff'] },
 };
 /** The colours of any weapon id. */

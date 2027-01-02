@@ -87,3 +87,34 @@ export class Tally {
   update(dt: number, most: number, spare = false) { if ((this.t -= dt) > 0) return; this.t = this.every; for (const [u, d] of this.m) if (!u.dead) this.k.sap(u, Math.min(d, most), this.color, spare); this.m.clear(); }
 }
 export const turn = (i: number) => (i * 2.39996) % TAU;
+
+/* ================= fire on a chain ================= */
+/** Cubes of flame that go from white to violet to soot, step by step and never in between. */
+export class Embers {
+  private m: THREE.InstancedMesh; private list: { on: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; d: number; s: number; up: number }[] = []; private at = 0; private ramp: THREE.Color[]; private o = new THREE.Object3D();
+  constructor(scene: THREE.Scene, private cap: number, colors: readonly [string, number][]) { this.ramp = colors.map(([c, k]) => new THREE.Color(c).multiplyScalar(k)); this.m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ fog: false }), cap); this.m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.m.frustumCulled = false; this.m.count = 0; this.m.visible = false; this.m.setColorAt(0, this.ramp[0]); scene.add(this.m); for (let i = 0; i < cap; i++) this.list.push({ on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, d: 1, s: 0.1, up: 0 }); }
+  add(x: number, y: number, z: number, vx: number, vy: number, vz: number, secs: number, size: number, up = 5) { const q = this.list[this.at]; this.at = (this.at + 1) % this.cap; q.on = true; q.x = x; q.y = y; q.z = z; q.vx = vx; q.vy = vy; q.vz = vz; q.t = 0; q.d = secs; q.s = size; q.up = up; }
+  update(dt: number) { let n = 0; const o = this.o, drag = Math.exp(-dt * 3.2); for (const q of this.list) { if (!q.on) continue; q.t += dt; const u = q.t / q.d; if (u >= 1) { q.on = false; continue; } q.vx *= drag; q.vz *= drag; q.vy = q.vy * drag + q.up * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; const s = q.s * (u < 0.12 ? 0.6 + u * 3.3 : Math.ceil((1 - u) * 5) / 5); o.position.set(Math.round(q.x * 16) / 16, Math.round(q.y * 16) / 16, Math.round(q.z * 16) / 16); o.scale.setScalar(s); o.updateMatrix(); this.m.setMatrixAt(n, o.matrix); this.m.setColorAt(n, this.ramp[Math.min(this.ramp.length - 1, Math.floor(u * this.ramp.length))]); n++; } this.m.count = n; this.m.visible = n > 0; if (n) { this.m.instanceMatrix.needsUpdate = true; this.m.instanceColor!.needsUpdate = true; } }
+}
+/** A sheet of flame that hangs on a moving line and is blown back by its speed. The faster a link flies, the higher it burns. */
+export class FireLine {
+  private m: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; private pos: Float32Array; private tex: Float32Array; private was: THREE.Vector3[] = []; private wind: THREE.Vector3[] = []; private high: number[] = []; private fresh = true;
+  constructor(scene: THREE.Scene, private n: number, colors: readonly [string, string, string, string]) {
+    this.pos = new Float32Array(n * 6); this.tex = new Float32Array(n * 6); const idx: number[] = []; for (let i = 0; i < n; i++) { this.was.push(new THREE.Vector3()); this.wind.push(new THREE.Vector3(0, 1, 0)); this.high.push(0); if (i < n - 1) idx.push(i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aT', new THREE.BufferAttribute(this.tex, 3).setUsage(THREE.DynamicDrawUsage)); g.setIndex(idx); const C = colors.map(c => new THREE.Color(c));
+    this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uK: { value: 0 }, uTime: uniforms.uTime, uC0: { value: C[0] }, uC1: { value: C[1] }, uC2: { value: C[2] }, uC3: { value: C[3] } }, vertexShader: 'attribute vec3 aT;varying vec3 vT;void main(){vT=aT;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: `varying vec3 vT;uniform float uK,uTime;uniform vec3 uC0,uC1,uC2,uC3;${NOISE}
+        void main(){float H=max(vT.z,.05);vec2 q=floor(vec2(vT.x,vT.y*H)*13.)/13.;float v=q.y/H,n=vn(vec2(q.x*2.6,q.y*2.2-uTime*8.))*.6+vn(vec2(q.x*6.5,q.y*4.6-uTime*15.))*.4;
+          float f=(1.-v)*1.2+(n-.5)*1.75-.36-(1.-uK)*.5;if(f<0.)discard;vec3 c=f>.72?uC3:f>.44?uC2:f>.17?uC1:uC0;gl_FragColor=vec4(c,1.);}` })); this.m.frustumCulled = false; this.m.visible = false; this.m.renderOrder = 4; scene.add(this.m);
+  }
+  reset() { this.fresh = true; this.m.visible = false; }
+  /** standing on the ground instead: points and heights, straight up; a height of 0 breaks the line */
+  stand(P: readonly { x: number; y: number; z: number; h: number; l: number }[], k: number) { let any = false; for (let i = 0; i < this.n; i++) { const p = P[Math.min(i, P.length - 1)], h = p ? p.h : 0, a = i * 6; if (!p) { this.m.visible = false; return; } any ||= h > 0.03; this.pos[a] = this.pos[a + 3] = p.x; this.pos[a + 1] = p.y; this.pos[a + 4] = p.y + h; this.pos[a + 2] = this.pos[a + 5] = p.z; this.tex[a] = this.tex[a + 3] = p.l; this.tex[a + 1] = 0; this.tex[a + 4] = 1; this.tex[a + 2] = this.tex[a + 5] = h; } this.m.visible = any; if (!any) return; this.m.material.uniforms.uK.value = k; this.m.geometry.attributes.position.needsUpdate = true; this.m.geometry.attributes.aT.needsUpdate = true; }
+  /** k: how hard it burns, 0..1.3; calls out(x,y,z,speed) for every link that moves fast, for sparks */
+  update(P: readonly THREE.Vector3[], dt: number, k: number, out?: (x: number, y: number, z: number, vx: number, vy: number, vz: number, v: number) => void) {
+    if (k < 0.03 || dt <= 0) { this.m.visible = false; return; } const e = Math.min(1, dt * 14); let L = 0; for (let i = 0; i < this.n; i++) {
+      const p = P[i], w = this.was[i], W = this.wind[i]; let vx = (p.x - w.x) / dt, vy = (p.y - w.y) / dt, vz = (p.z - w.z) / dt; if (this.fresh) vx = vy = vz = 0; w.copy(p); const v = Math.hypot(vx, vy, vz), b = Math.min(1, v / 14) / (v || 1); W.x += (-vx * b * 1.15 - W.x) * e; W.y += (0.75 - vy * b * 0.5 - W.y) * e; W.z += (-vz * b * 1.15 - W.z) * e; const end = Math.min(1, i / 2.5), want = k * end * (0.5 + 1.15 * Math.min(1, v / 15)); this.high[i] += (want - this.high[i]) * e; const h = this.high[i], l = W.length() || 1; if (i) L += p.distanceTo(P[i - 1]);
+      const a = i * 6; this.pos[a] = p.x - (W.x / l) * 0.06; this.pos[a + 1] = p.y - (W.y / l) * 0.06; this.pos[a + 2] = p.z - (W.z / l) * 0.06; this.pos[a + 3] = p.x + (W.x / l) * h; this.pos[a + 4] = p.y + (W.y / l) * h; this.pos[a + 5] = p.z + (W.z / l) * h; this.tex[a] = this.tex[a + 3] = L; this.tex[a + 1] = 0; this.tex[a + 4] = 1; this.tex[a + 2] = this.tex[a + 5] = h; if (out && i) out(p.x, p.y, p.z, vx, vy, vz, v); }
+    this.fresh = false; this.m.visible = true; this.m.material.uniforms.uK.value = Math.min(1, k); this.m.geometry.attributes.position.needsUpdate = true; this.m.geometry.attributes.aT.needsUpdate = true;
+  }
+}

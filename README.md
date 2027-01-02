@@ -39,6 +39,12 @@ Gali tanpa tombol: diamkan jari di balok atau pohon selama 1 detik; alat yang co
 
 Gali dan pasang di HP: tahan tombol aksi, muncul tanda "+", geser jari yang sama untuk memindahkannya. Posisi dan ukuran tombol bisa diatur: Menu, Settings, Move the buttons.
 
+## Yang baru di 6.9
+
+- **Ashura jadi ungu**: blade, rantai, jejak, ledakan, bar, ikon dan ulti (`arms.ts`, `hue` 3 di `pixel.ts`). Blade-nya dibentuk ulang: lebih besar, lebih melengkung, bergerigi, dengan celah yang menyala.
+- **Api ungu di serangan biasa** (`FireLine` dan `Embers` di `extreme-ult.ts`): rantai terbakar, makin cepat makin tinggi; tanah bekas lintasan blade ikut terbakar; musuh yang kena terbelah garis cahaya; apinya membesar dari gerakan pertama sampai keempat. Damage tidak berubah.
+- Lingkaran peringatan musuh tetap merah saat dunia menggelap di semua ulti.
+
 ## Yang baru di 6.8
 
 - **Energi senjata Extreme terisi 3x lebih lambat lagi** (`PACE` di `extreme-core.ts`): sekitar satu seperempat menit bertarung terus-menerus sampai penuh.
