@@ -1,5 +1,6 @@
 // Solace as a laptop app: one window around game/index.html, which is the one-file build of solace-remake.
 const { app, BrowserWindow, protocol, session } = require('electron');
+const SERVER = process.argv.includes('--server'); if (SERVER) require('./server/main.js')(); // JALANKAN-SERVER.bat: only the server window, no game
 const { readFile } = require('node:fs/promises');
 const fs = require('node:fs'), path = require('node:path');
 
@@ -30,7 +31,8 @@ function open() {
   win.loadURL(HOME);
 }
 
-if (!app.requestSingleInstanceLock()) app.quit(); // two windows would write over the same save
+if (SERVER) { /* see server/main.js */ }
+else if (!app.requestSingleInstanceLock()) app.quit(); // two windows would write over the same save
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.whenReady().then(() => {

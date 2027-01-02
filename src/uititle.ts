@@ -1,9 +1,10 @@
 // The title screen: logo over the living world, one card for every save, and the form for a new one.
 import type { Look, Mode, TitleChoice, WorldInfo } from './api';
 import { portrait } from './icons';
+import { cleanCode, lastGuest, type knock } from './party';
 import { button, check, h, plural } from './uikit';
 
-export interface TitleHooks { editLook: (() => Promise<Look | null>) | null; face: ((look: Look | null) => HTMLElement) | null; /** laptop app only */ exit?: (() => void) | null; settings: (back: () => void) => HTMLElement; sfx: (n: 'lumi' | 'click' | 'deny') => void }
+export interface TitleHooks { editLook: (() => Promise<Look | null>) | null; face: ((look: Look | null) => HTMLElement) | null; /** play in somebody else's world */ knock?: typeof knock | null; /** laptop app only */ exit?: (() => void) | null; settings: (back: () => void) => HTMLElement; sfx: (n: 'lumi' | 'click' | 'deny') => void }
 const FIRST = ['Lower', 'Mild', 'Damp', 'Greater', 'Sleepy', 'Upper', 'Slightly', 'Old', 'Little', 'Mostly', 'New', 'Far'], SECOND = ['Pudding', 'Lantern', 'Otter', 'Biscuit', 'Moss', 'Turnip', 'Goose', 'Kettle', 'Bramble', 'Mitten', 'Button', 'Gravy'], THIRD = ['on-Sea', 'Hollow', 'End', 'Regis', 'Fields', 'Without', 'Heath', 'Under Hill', 'Maybe', 'Parva'];
 const any = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 /** Suggests names no map-maker would accept. */
@@ -45,7 +46,20 @@ export function openTitle(worlds: WorldInfo[], on: TitleHooks, done: (c: TitleCh
   const main = () => {
     el.classList.remove('deep'); el.back = undefined; side.className = `tside${worlds.length ? '' : ' none'}`;
     const make = button(worlds.length ? 'btn' : 'btn gold big', worlds.length ? 'New world' : 'Begin a new world', form, worlds.length ? 'g_plus' : 'beacon_lit');
-    side.replaceChildren(...(worlds.length ? [h('div', 'worlds scroll', ...worlds.map((w, i) => card(w, !i)))] : [h('p', 'tline', 'The beacons went out. Somebody small and bright is waiting for you in the grass.')]), h('div', 'tfoot', make, settings, on.exit ? button('btn quiet', 'Exit the game', on.exit, 'g_power') : null)); focus(worlds.length ? '.btn.gold' : '.btn');
+    side.replaceChildren(...(worlds.length ? [h('div', 'worlds scroll', ...worlds.map((w, i) => card(w, !i)))] : [h('p', 'tline', 'The beacons went out. Somebody small and bright is waiting for you in the grass.')]), h('div', 'tfoot', make, on.knock ? button('btn', 'Join a friend', join, 'g_look') : null, settings, on.exit ? button('btn quiet', 'Exit the game', on.exit, 'g_power') : null)); focus(worlds.length ? '.btn.gold' : '.btn');
+  };
+  /** the code of a server, a name and a face; then knock and wait */
+  const join = () => {
+    el.classList.add('deep'); side.className = 'tside form'; const was = lastGuest(); look ??= was?.look ?? null; let now: { cancel: () => void } | null = null, turn = 0;
+    const back = () => { now?.cancel(); now = null; main(); }; el.back = back; const code = h('input', 'field'), name = h('input', 'field'); code.type = name.type = 'text'; code.maxLength = 14; name.maxLength = 16; code.placeholder = 'LUMI-4827'; code.value = was?.code ?? ''; name.value = was?.name ?? ''; name.placeholder = 'What the others see'; code.ariaLabel = 'Code of the world'; name.ariaLabel = 'Your name'; for (const i of [code, name]) { i.autocomplete = 'off'; i.spellcheck = false; i.enterKeyHint = 'done'; } code.style.textTransform = 'uppercase'; code.autocapitalize = 'characters';
+    const mug = h('div', 'wface', face(look)), say = h('p', 'jsay', 'Ask for the code of the laptop that runs the server. You do not have to be on the same Wi-Fi.'); say.setAttribute('role', 'status');
+    const dress = button('btn', 'Your look', async () => { if (!on.editLook) return; el.classList.add('away'); try { look = (await on.editLook()) ?? look; } finally { el.classList.remove('away'); mug.replaceChildren(face(look)); dress.focus({ preventScroll: true }); } }, 'g_look'); if (!on.editLook) dress.disabled = true;
+    const lock = (q: boolean) => { code.disabled = name.disabled = dress.disabled = q; go.lastElementChild!.textContent = q ? 'Stop' : 'Knock'; };
+    const go = button('btn gold big', 'Knock', async () => {
+      if (now) { now.cancel(); return; } const c = cleanCode(code.value), n = name.value.trim(); if (!c) { on.sfx('deny'); say.textContent = 'A code is a word and four digits, like LUMI-4827.'; code.focus(); return; } if (!n) { on.sfx('deny'); say.textContent = 'The others need a name to shout.'; name.focus(); return; }
+      code.value = c; const my = ++turn, k = (now = on.knock!({ code: c, name: n, look: look ?? ({} as Look) }, s => { if (my === turn) say.textContent = s; })); lock(true); const t = await k.done; if (now !== k) return; now = null; lock(false); if (t) done({ k: 'join', ticket: t }); else if (/^(Looking|Knocked)/.test(say.textContent!)) say.textContent = 'Stopped.';
+    }, 'g_look');
+    side.replaceChildren(h('div', 'win newworld joinwin', h('header', '', h('h2', '', 'Join a friend'), button('btn sq', 'Back', back, 'close')), h('div', 'nwbody scroll', h('div', '', h('label', 'lab', 'Code'), code), h('div', '', h('label', 'lab', 'Your name'), name), h('div', 'nwlook', mug, dress), say), h('div', 'nwfoot', go))); (code.value ? go : code).focus({ preventScroll: true });
   };
   const form = () => {
     el.classList.add('deep'); el.back = main; side.className = 'tside form'; let mode: Mode = 'story', flat = false;

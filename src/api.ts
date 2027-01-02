@@ -73,7 +73,7 @@ export interface Look {
 export type Mode = 'story' | 'creative';
 /** One card on the title screen. */
 export interface WorldInfo { id: string; name: string; mode: Mode; day: number; level: number; lit: number; place: string; /** ms since 1970 */ played: number; look: Look | null }
-export type TitleChoice = { k: 'play'; id: string } | { k: 'new'; name: string; mode: Mode; look: Look; /** empty = random */ seed: string; /** creative only: a wide flat meadow */ flat: boolean } | { k: 'delete'; id: string };
+export type TitleChoice = { k: 'play'; id: string } | { k: 'new'; name: string; mode: Mode; look: Look; /** empty = random */ seed: string; /** creative only: a wide flat meadow */ flat: boolean } | { k: 'delete'; id: string } | { k: 'join'; ticket: import('./party').Ticket };
 /** What the building bar shows. Only while building (a block or tool in hand) or in creative. */
 export type Brush = 'single' | 'paint' | 'line' | 'box' | 'pick';
 export interface BuildState { creative: boolean; brush: Brush; flying: boolean; canUndo: boolean; canRedo: boolean; /** hint under the cursor: "Out of reach", "12 blocks"... */ note: string }

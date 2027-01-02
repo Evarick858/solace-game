@@ -46,6 +46,7 @@ import { CropId, Farm, isCrop } from './farm';
 import { isMeal } from './stars';
 import { Homestead } from './homestead';
 import { FLORA } from './flora';
+import { Party, knock, type Ticket } from './party';
 import { WILD_IN } from './crops';
 import { Visits } from './visits';
 import { weatherEffect } from './weather';
@@ -84,12 +85,13 @@ interface Fresh { name: string; mode: Mode; look: Look; seed: string; flat: bool
 function freshSave(seed: number, o?: Fresh): SaveState {
   return { v: 1, seed, time: 0.3, day: 1, hero: { x: 0, y: 0, z: 0, hp: 10 }, inv: newInventory(), lit: [], bosses: [], quest: 0, flags: {}, edits: [], props: [], gone: [], opened: [], chests: {}, seen: [], bonds: {}, xp: 0, stars: [], log: {}, power: 'flare', mode: o?.mode ?? 'story', name: o?.name || 'First light', look: fixLook(o?.look ?? DEFAULT_LOOK), flat: !!o?.flat, crops: [], gen: (import.meta.env.DEV && Number(url.get('gen'))) || 13, herd: [] };
 }
-type Go = { play: string } | { fresh: Fresh }; let go: Go | null = null; try { go = JSON.parse(sessionStorage.getItem('solace-go') || 'null'); sessionStorage.removeItem('solace-go'); } catch { /* no session storage */ }
+type Go = { play: string } | { fresh: Fresh } | { join: Ticket }; let go: Go | null = null; try { go = JSON.parse(sessionStorage.getItem('solace-go') || 'null'); sessionStorage.removeItem('solace-go'); } catch { /* no session storage */ }
 const url = new URLSearchParams(location.search), urlSeed = Number(url.get('seed')); if (import.meta.env.DEV && url.get('go')) go ??= { fresh: { name: 'Test', mode: url.get('go') as Mode, look: DEFAULT_LOOK, seed: String(urlSeed), flat: !!url.get('flat'), id: 'test' } };
 if (!go) curtain();
 const seedOf = (s: string) => { if (!s) return 1 + Math.floor(Math.random() * 99999); const n = Number(s); if (Number.isInteger(n) && n > 0 && n < 1e9) return n; let h = 7; for (const c of s) h = (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0; return 1 + (h % 99999); };
-const fresh = go && 'fresh' in go ? go.fresh : null, worldId = go && 'play' in go ? go.play : fresh ? fresh.id : urlSeed ? '' : readWorlds()[0]?.id ?? '', old = worldId && !fresh ? readSave(worldId) : null;
-const loaded = !!old, save: SaveState = old ?? freshSave(fresh ? seedOf(fresh.seed) : urlSeed || seedOf(''), fresh ?? undefined), creative = save.mode === 'creative';
+/** a guest in the world of a server (party.ts): nothing of it is saved here */ const guest = go && 'join' in go ? go.join : null; let party: Party | null = null;
+const fresh = go && 'fresh' in go ? go.fresh : null, worldId = guest ? '' : go && 'play' in go ? go.play : fresh ? fresh.id : urlSeed ? '' : readWorlds()[0]?.id ?? '', old = worldId && !fresh ? readSave(worldId) : null;
+const loaded = !!old, save: SaveState = old ?? (guest ? { ...freshSave(guest.land.seed, { name: guest.land.name, mode: 'creative', look: guest.look, seed: '', flat: false, id: '' }), gen: guest.land.gen, time: guest.land.time, day: guest.land.day } : freshSave(fresh ? seedOf(fresh.seed) : urlSeed || seedOf(''), fresh ?? undefined)), creative = save.mode === 'creative';
 
 /* ---------- scene ---------- */
 const world = new World(save.seed); world.flat = !!save.flat; world.gen = save.gen; { // 6.2: where the unburied are. Found once, then written down; in a world that is already known it keeps out of places the player has walked or built in.
@@ -105,7 +107,7 @@ const hero = new Hero(), lumi = new Lumi(), bits = new Bits(); scene.add(hero.ro
 const spawn = world.findSpawn(), focus = new THREE.Vector3();
 let boats: Boats | undefined, ship: Ship | undefined, rails: Rails | undefined, sea: Deep | undefined;
 function place(x: number, y: number, z: number) { hero.pos.set(x, y, z); hero.visY = y; hero.vy = 0; focus.copy(hero.pos); lumi.root.position.set(x - 1, y + 2, z); boats?.leave(true); ship?.leave(); rails?.off(true); sea?.stop(); }
-place(...(loaded ? [save.hero.x, save.hero.y, save.hero.z] as [number, number, number] : spawn));
+place(...(loaded ? [save.hero.x, save.hero.y, save.hero.z] as [number, number, number] : guest?.at ? [guest.at[0], guest.at[1], guest.at[2]] as [number, number, number] : spawn));
 
 /* ---------- the Game object ---------- */
 const listeners: ((e: GameEvent) => void)[] = [];
@@ -279,9 +281,11 @@ function moveLoot(dt: number) {
 let lastTouch = -9999, /** when the first finger came down */ firstDown = -9999; const keys = new Set<string>(), stick = { id: -1, x: 0, y: 0, ox: 0, oy: 0, /** this push began with a double tap: run */ run: false, up: -9999, short: false }, mouse = { x: 0, y: 0, down: false }; let jump = false, glide = false, attackDown = false;
 /** sprinting: W twice, or a tap on the stick and then a push. Burns energy until it is let go or runs out. */ const sprint = { on: false, tap: 0, dust: 0 }; const SPRINT = 1.45, BURN = 0.15, REFILL = 0.28;
 function startSprint() { if (!playing || g.stamina < 0.15 || flying || hero.swimming || hero.riding > 0.05) return; sprint.on = true; save.flags['did:sprint'] = 1; }
-function attack(down: boolean) { if (down === attackDown) return; attackDown = down; if (!playing) return; if (!down) { build.release(); fishing.release(); combat.release(); return; } if (ui.open || (hero.swimming && !creative && !/^(raft|sailboat|houseboat|bottle_map)$/.test(g.held()?.id ?? ''))) return;
+let notYetAt = -99;
+/** 6.15: guests walk and wave their swords; building together comes next */ function notYet() { if (g.t - notYetAt < 4) return; notYetAt = g.t; g.sfx('deny', 0.4); g.say('Lumi: We are guests here. Looking and walking for now; building together comes next.', 4); }
+function attack(down: boolean) { if (down === attackDown) return; attackDown = down; if (!playing) return; if (!down) { build.release(); fishing.release(); combat.release(); return; } if (guest) { if (ui.open || hero.swimming) return; const k = g.held()?.id; if (!k || (ITEMS[k].kind === 'weapon' && !/^(rod|raft|sailboat|houseboat|bottle_map)$/.test(k))) combat.press(); else notYet(); return; } if (ui.open || (hero.swimming && !creative && !/^(raft|sailboat|houseboat|bottle_map)$/.test(g.held()?.id ?? ''))) return;
   if (mount.beast) { if (mount.bucking) return; if (ITEMS[g.held()?.id as ItemId]?.kind !== 'food') { mount.act(); return; } } stand(); const id = g.held()?.id; if (!dream.active && build.tool && (!mount.riding || (mount.dismount(), true)) && build.press(byMouse)) return; if (id === 'whistle') { whistle(); return; } if (id && /^map_(keep|galleon|nest|far|door|grave)$/.test(id)) { peddler.read(id); return; } if (id === 'dream_candle') { g.say('Lumi: By a beacon, or by a bed. After dark. I do not make the rules.', 3.5); return; } if (eve.on && id && /^(raft|sailboat|houseboat|lightcart|wagon_\w+|bottle_map)$/.test(id)) { g.sfx('deny', 0.5); g.say('Lumi: Not here. It is barely a puddle yet.', 3); return; } if ((id === 'raft' || id === 'sailboat') && !dream.active && !abyss.on) { if (boats!.launch(id)) changed(); return; } if (id && /^(houseboat|lightcart|wagon_\w+|bottle_map)$/.test(id)) { if (!dream.active && !abyss.on && !carried() && (id === 'houseboat' ? ship!.launch() : id === 'bottle_map' ? sea!.read() : rails!.put(id as 'lightcart'))) changed(); return; } if (id === 'fertilizer' && !dream.active && !eve.on && !abyss.on) { if (farm.feed()) { hero.gesture('pour', 0.7); changed(); } return; } if (id === 'watering_can' && !dream.active) { if (home.swing()) hero.gesture('pour', 0.9); return; } if (mount.riding && id && ITEMS[id].kind !== 'food') mount.dismount(); if (id === 'rod' && !dream.active && fishing.press()) return; combat.press(); }
-function whistle() { if (ui.open || !playing || g.hp <= 0 || dream.active) return; if (abyss.on || eve.on) { g.say(eve.on ? 'Lumi: He will not come through a door. He is a stag. He has standards.' : 'Lumi: No. You would not do that to a friend.', 3); return; } stand(); if (g.count('whistle')) { fishing.cancel(); mount.toggle(); } }
+function whistle() { if (guest) { if (playing && !ui.open) notYet(); return; } if (ui.open || !playing || g.hp <= 0 || dream.active) return; if (abyss.on || eve.on) { g.say(eve.on ? 'Lumi: He will not come through a door. He is a stag. He has standards.' : 'Lumi: No. You would not do that to a friend.', 3); return; } stand(); if (g.count('whistle')) { fishing.cancel(); mount.toggle(); } }
 const rayO = new THREE.Vector3(), rayD = new THREE.Vector3();
 /** the way from the hero to a point of the screen, on the ground plane; null right on top of her */
 function wayTo(mx: number, my: number): number | null {
@@ -374,7 +378,7 @@ const span = () => { const [a, b] = [...fingers].filter(f => f[0] !== stick.id).
 /** a finger that stays where it is for a second digs what lies under it */ let hold: { id: number; x: number; y: number; t: number; on: boolean } | null = null; const HOLD = 1000;
 function endHold(keep = false) { if (hold?.on) { if (keep) build.release(); else build.cancel(); } hold = null; }
 function holding() {
-  if (!hold) return; if (mount.beast || !playing || ui.open || g.hp <= 0 || dream.active || attackDown || pinch || carried() || (hero.swimming && !creative)) { endHold(); return; } if (hold.on) { if (!build.held) hold = null; return; }
+  if (!hold) return; if (guest) { hold = null; return; } if (mount.beast || !playing || ui.open || g.hp <= 0 || dream.active || attackDown || pinch || carried() || (hero.swimming && !creative)) { endHold(); return; } if (hold.on) { if (!build.held) hold = null; return; }
   const n = performance.now(), f = (n - hold.t) / HOLD; if (f < 0.28) return; /* a quick tap is a blow, not a dig */ if (!build.under(hold.x, hold.y)) { hold.t = n; return; } if (f < 1) { build.waiting(hold.x, hold.y, f); return; }
   hold.on = true; if (orbit?.id === hold.id) orbit = null; if (stick.id === hold.id) dropStick(); stand(); if (mount.riding) mount.dismount(); byMouse = false; build.grab(hold.x, hold.y); g.sfx('click', 0.4); try { navigator.vibrate?.(18); } catch { /* not here */ }
 }
@@ -503,6 +507,7 @@ function crash(x: number, y: number, z: number, dx: number, dz: number, what: 't
   if (hit) { g.sfx(what === 'tree' ? 'fell' : 'break', 0.7); changed(); } return hit;
 }
 function hitProp(p: Prop, crushed = false) {
+  if (guest) return;
   const type = p.type as string, s = g.held(), def = s && ITEMS[s.id], wild = FLORA[type], tree = TREES.has(type) || !!wild?.tree, soft = !SOLID_PROP[p.type] || type === 'bush', right = tree ? def?.weapon === 'axe' : type === 'rock' || type === 'boulder' || type === 'crystal' || wild?.rock ? def?.weapon === 'pick' : true;
   if (type === 'helm' || type === 'mainmast') { g.sfx('deny', 0.5); g.say('Lumi: Not that part. That part is the boat.', 2.5); return; } if (eve.on && type === 'yesterbloom') { wildPick()?.go(); return; } if (eve.on) { g.sfx('deny', 0.4); g.say('Lumi: Leave it. Somebody is going to want that tomorrow. ...I mean today. I mean then.', 3.5); return; } if (isCrop(type)) { farm.pull(p); return; } if ((type === 'chest' || FIXED.has(type)) && !isPlaced(p)) return; const mine = PLACED.has(type) && isPlaced(p);
   p.hp -= (right ? (1 + ((def?.tier || 1) - 1) * 0.45) / 1.5 : def?.weapon ? 0.13 : 0.2) * g.stats.gather; if (!right && !soft && !mine && !crushed) wrongTool(tree); if (soft || mine) p.hp -= 1; p.shake = 1; world.touchProp(p); shaking.add(p); if (!soft) { stop = 0.045; shake = Math.max(shake, 0.06); }
@@ -544,6 +549,7 @@ function near(type: string | null, r: number): Prop | null {
 }
 type Use = { label: string; go: () => void } | null; let target: Use = null;
 function findUse(): Use {
+  if (guest) return null;
   if (mount.beast) return mount.bucking ? null : { label: 'Get off', go: () => mount.dismount() };
   if (events.near()) return { label: 'Pick up the star', go: () => events.gather() }; if (dream.active) return null;
   if (eve.on) { const c = eve.find(); if (c) return c; const p = near(null, 2.2), t = p?.type as string | undefined; if (p && (t === 'chair' || t === 'stool' || t === 'bench')) return seat ? null : { label: 'Sit down', go: () => sit(p) }; return wildPick(); }
@@ -685,6 +691,7 @@ ui.onWarp = (kind, wake) => {
   });
 };
 ui.cheats = cheat; ui.onCheat = (k, v) => {
+  if (guest && k !== 'weather') { notYet(); return; } // one clock and one world for everybody
   if (k === 'time') g.time = Number(v); else if (k === 'freeze') cheat.freeze = !!v; else if (k === 'season') { cheat.season = v as SeasonId | ''; turnYear(); } else if (k === 'weather') { cheat.weather = String(v); ambience.setWeather(v as never, 1e9); } else if (k === 'monsters') { cheat.monsters = !!v; enemies.quiet = !v; if (!v) enemies.clear(); } else if (k === 'elite') cheat.elite = !!v;
   else if (k === 'animal') wildlife.spawnAnimal(v as never, hero.pos.x + Math.sin(hero.yaw) * 3, hero.pos.z + Math.cos(hero.yaw) * 3);
   else if (k === 'boss') { const x = hero.pos.x + Math.sin(hero.yaw) * 6, z = hero.pos.z + Math.cos(hero.yaw) * 6; enemies.clear(); enemies.dismiss(); enemies.startBoss(v as BossId, x, world.floorAt(x, hero.pos.y + 6, z), z); }
@@ -694,12 +701,13 @@ ui.cheats = cheat; ui.onCheat = (k, v) => {
 };
 ui.onBuild = (k, v) => { if (k === 'brush') brush(v!); else if (k === 'undo') build.undo(); else if (k === 'redo') build.redo(); else if (k === 'fly') fly(!flying); else if (k === 'catalog') ui.catalog(); showBuild(); };
 let photoZoom = 0; ui.onPhoto = (k, v) => { if (k === 'zoom') photoZoom = v ?? 1; else if (k === 'close') { photoZoom = 0; ui.photo(false); } else { view.render(scene); const a = document.createElement('a'); a.download = `solace-day-${g.day}.png`; a.href = view.shot().toDataURL('image/png'); a.click(); g.sfx('click'); flash = 0.7; } };
-function showBuild() { const on = playing && !dream.active && (creative || (!!build.tool && build.tool === 'put')); ui.build(on ? { creative, brush: build.brush, flying, canUndo: build.canUndo, canRedo: build.canRedo, note: build.held ? build.note : '' } : null); }
+function showBuild() { const on = playing && !guest && !dream.active && (creative || (!!build.tool && build.tool === 'put')); ui.build(on ? { creative, brush: build.brush, flying, canUndo: build.canUndo, canRedo: build.canRedo, note: build.held ? build.note : '' } : null); }
 ui.onOptions = () => { view.glowOn = ui.options.glow; if (view.rows !== ui.options.rows) { view.rows = ui.options.rows; view.resize(); } }; ui.onOptions();
 ui.saveText = () => { store(); return btoa(unescape(encodeURIComponent(JSON.stringify(save)))); };
 ui.loadText = t => { try { const s = grown(JSON.parse(decodeURIComponent(escape(atob(t.replace(/\s+/g, '')))))); if (!s || !Array.isArray(s.lit) || !Array.isArray(s.inv.slots) || !Array.isArray(s.edits)) return false; playing = false; const id = 'w' + Date.now().toString(36); localStorage.setItem(keyOf(id), JSON.stringify(s)); localStorage.setItem(INDEX, JSON.stringify([infoOf(id, s), ...readWorlds()])); location.href = location.pathname; return true; } catch { return false; } };
 ui.onTravel = id => { const s = beaconById(id); if (!s) return; if (enemies.boss || rites.locked) { g.sfx('deny'); return; } ui.closeAll(); void ui.fade(1, 0.5, '#fff6e0').then(async () => { place(...freeSpot(s.x, s.z)); stream(5); lightMap(); g.sfx('lumi'); await ui.fade(0, 0.7, '#fff6e0'); store(); }); };
-ui.onQuit = () => { store(); reload(); };
+ui.onQuit = () => { store(); party?.leave(); if (party) setTimeout(reload, 200); else reload(); };
+ui.onKnock = knock;
 if (location.protocol === 'solace:' || 'SOLACE_APP' in window || (import.meta.env.DEV && url.get('app'))) ui.onExit = () => { if (playing) store(); window.close(); }; // the laptop app has no window frame to click away, the phone app no tab to close
 
 /* ---------- sun, moon, roofs ---------- */
@@ -760,7 +768,7 @@ function step(dt: number) {
   const before = g.time; if (!dream.active && !abyss.on && !eve.on && !cheat.freeze) g.time = (g.time + dt / DAY * (events.hurry ? 45 : 1)) % 1; if (g.time < before) nextDay();
   move(dt); farOut(dt); rites.shroud.hold(hero.pos, hero.push); if (mouse.down && !combat.busy && !fishing.active && !enemies.focus) facePointer(); { const [a, b] = wish(), to = autoYaw(); hero.steer = to ?? (performance.now() < tapAim.until ? tapAim.yaw : stick.id >= 0 && Math.hypot(a, b) > 0.25 ? Math.atan2(a, b) : null); if (hero.steer !== null && hero.charge > 0 && !build.held) hero.yaw = hero.steer; } combat.update(dt); farm.update(dt); home.update(dt); if (!eve.on) remains.update(dt); grove.update(dt); ui.belly(creative || dream.active ? null : home.full); wishes.update(dt); if (creative) { g.stamina = 1; powers.light = 1; } if (!hero.sprinting) g.stamina = Math.min(1, g.stamina + dt * REFILL * g.stats.breath / Math.max(0.35, g.stats.rollCost)); if (g.stamina > 0.999) combat.spent = false;
   turnYear(); weather(dt);
-  abyss.update(dt); eve.update(dt); if (!creative) trails.update(dt); enemies.update(dt); if (!dream.active) { rites.update(dt); npcs.update(dt); if (!abyss.on && !eve.on) { wildlife.update(dt); peddler.update(dt); } if (!creative) { story.update(dt); bosses(); relics(dt); } keepVigil(dt); } owed(dt); moveLoot(dt); stars.update(dt); events.update(dt); dream.update(dt); journal.update(dt);
+  abyss.update(dt); eve.update(dt); if (!creative) trails.update(dt); enemies.update(dt); if (!dream.active) { rites.update(dt); npcs.update(dt); if (!abyss.on && !eve.on) { if (!guest) { wildlife.update(dt); peddler.update(dt); } } if (!creative) { story.update(dt); bosses(); relics(dt); } keepVigil(dt); } owed(dt); moveLoot(dt); stars.update(dt); events.update(dt); dream.update(dt); journal.update(dt);
   if (!dream.active && !abyss.on) { if (world.chunks.size > 420) world.trim(Math.floor(hero.pos.x / CS), Math.floor(hero.pos.z / CS)); }
   for (const p of shaking) { p.shake *= -0.8; if (Math.abs(p.shake) < 0.06) { p.shake = 0; shaking.delete(p); } world.touchProp(p); }
   regen = g.t - lastHurt > 8 ? regen + dt : 0; if (regen > (stars.has('warm') ? 2.5 : 5) * home.mend) { regen = 0; if (g.hp < g.maxHp) g.heal(1); }
@@ -852,14 +860,14 @@ function tick(real: number) {
   if (ui.bench?.on) { ui.bench.update(real); ui.update(real); sound.update(real, { ...air0, title: false }); return; } // leaning over a table: the world waits, unseen
   let dt = real; if (stop > 0) { stop -= real; dt = real * 0.06; }
   const live = playing && !ui.open && !dying && !dressing && !settling; if (live) step(dt);
-  cinema(); g.t += dt; uniforms.uTime.value = g.t; if (!live) hero.speed = 0; hero.animate(dt, g.t); mount.update(dt); if (ui.steed !== mount.verb) { ui.steed = mount.verb; if (mount.beast) ui.tackIcon = STEEDS[mount.beast.id].saddle; ui.refresh(); } fishing.update(dt); roofs(real); inFog(); light();
+  cinema(); g.t += dt; uniforms.uTime.value = g.t; if (!live) hero.speed = 0; party?.update(real, g.t); hero.animate(dt, g.t); mount.update(dt); if (ui.steed !== mount.verb) { ui.steed = mount.verb; if (mount.beast) ui.tackIcon = STEEDS[mount.beast.id].saddle; ui.refresh(); } fishing.update(dt); roofs(real); inFog(); light();
   { const k = Math.ceil(combat.rest * 24) / 24; if (k !== restWas) { restWas = k; $('bAct').style.setProperty('--cd', k * 360 + 'deg'); } const c = Math.ceil((combat.extreme.gauge?.hold ?? 0) * 40) / 40; if (c !== holdWas) { holdWas = c; $('bAct').style.setProperty('--ch', c * 360 + 'deg'); } } // the button fills up again while the arm recovers
   { const u = playing ? enemies.focus ?? autoFoe() : null; mark.update(dt, u && !u.hidden ? u : null, !!enemies.focus, view.yaw); }
   lumi.update(hero, view.yaw, live ? dt : Math.min(dt, 0.03), g.t, dream.active ? 0.12 : Math.max(g.night, g.underground, heroDark * 0.55)); if (live) powers.update(dt); boats!.update(dt); ship!.update(); rails!.update(); sea!.update(dt); if (boats!.lamp(bow) || ship!.lamp(bow) || rails!.lamp(bow)) lumi.root.position.copy(bow); if (film.lumi) { lumi.root.position.copy(film.lumi); lumi.light.intensity *= 0.42; } uniforms.uLumi.value.copy(lumi.root.position); uniforms.uPlayer.value.copy(hero.root.position);
   if (dream.active || abyss.on || eve.on) (ambience as unknown as { wet: number }).wet = 0; rites.shroud.update(real); ambience.hush = dream.active ? 0 : rites.dread; ambience.update(dt); beacons.update(dt); bits.update(dt);
   if (waving) { waving.r = Math.min(healR(), waving.r + real * lerp(9, 20, Math.min(1, waving.r / 30)) * healR() / HEAL_R); uniforms.uWave.value.set(waving.s.x, waving.s.z, waving.r, smooth(healR(), healR() - 14, waving.r)); lightMap(); }
   heroDark += (g.dark(hero.pos.x, hero.pos.z) - heroDark) * Math.min(1, real * 2.5); if ((slow -= real) <= 0) { slow = 0.25; slowly(); } flicker();
-  build.update(dt, live && !waving && !seat && g.hp > 0 && !mount.riding && !fishing.active); holding();
+  build.update(dt, live && !guest && !waving && !seat && g.hp > 0 && !mount.riding && !fishing.active); holding();
   rage += ((playing ? combat.extreme.mood : 0) - rage) * Math.min(1, real * 9); if (rage < 0.005) rage = 0; lens += ((playing && combat.extreme.mood > 0.05 ? combat.extreme.lens : 0) - lens) * Math.min(1, real * 6); view.rage(rage, combat.extreme.hue);
   if (!igniting) { const z = photoZoom || (playing ? ui.options.zoom * (1 + lens * (ui.options.zoom > 0.5 ? 1 : 0)) * (1 - 0.13 * build.close * (ui.options.zoom > 0.5 ? 1 : 0)) * (enemies.boss?.id === 'dark' ? 1.4 : enemies.boss?.id === 'warden' ? 1.5 : enemies.boss ? 1.45 : rites.at && !dream.active ? 1.22 : court && !covered ? 1.18 : 1) : 1); view.setZoom(lerp(view.zoom, z, Math.min(1, real * 5))); }
   { const p = hero.pos, vx = Math.sin(view.yaw), vz = Math.cos(view.yaw), y = Math.floor(p.y + 0.05), hole = live && build.close > 0.3 && !flying && [0.8, 1.6].some(d => world.get(Math.floor(p.x + vx * d), y, Math.floor(p.z + vz * d))); uniforms.uPit.value += ((hole ? 1 : 0) - uniforms.uPit.value) * Math.min(1, real * 6); if (uniforms.uPit.value < 0.02) uniforms.uPit.value = 0; }
@@ -871,17 +879,22 @@ function tick(real: number) {
   if (film.land) { const f = film.land; eye.set(f.x, f.y, f.z); view.yaw = view.yawTo = f.yaw; view.pitch = view.pitchTo = f.pitch; view.dist = f.dist; view.aim(eye, 0); if (before && !before.down) { before.down = true; view.resize(); } } else view.aim(eye, real, camClear); if (playing && !film.on) { lumi.root.visible = view.camera.position.distanceTo(lumi.root.position) > (view.first ? 2.6 : 1.7); inHand(); } view.spot(hero.pos.x, hero.root.position.y + 0.85, hero.pos.z); if (film.space) film.space(view.renderer); else view.render(scene);
 }
 async function begin() {
-  if (creative) { save.flags.lumi = 1; g.ended = false; enemies.quiet = true; } hearts(); enemies.fx.v.warm(hero.pos.x, hero.pos.y + 0.5, hero.pos.z); if (loaded) { eve.clean(); unstick(); } if (loaded) g.hp = Math.min(g.maxHp, save.hero.hp); else if (creative) g.hp = g.maxHp; lightMap(); if (!loaded && !creative) uniforms.uLit.value[0].set(hero.pos.x, hero.pos.z, 13, 0); heroDark = g.dark(hero.pos.x, hero.pos.z); changed(); stream(5); farm.tidy(); view.setZoom(ui.options.zoom);
+  if (creative) { save.flags.lumi = 1; g.ended = false; enemies.quiet = true; } hearts(); enemies.fx.v.warm(hero.pos.x, hero.pos.y + 0.5, hero.pos.z); if (loaded) { eve.clean(); unstick(); } if (guest?.at) unstick(); else if (guest) for (let i = 0, a = Math.random() * 6.28; i < 12; i++, a += 0.52) { /* beside the others, not inside them */ const x = spawn[0] + Math.sin(a) * 2.2, z = spawn[2] + Math.cos(a) * 2.2, y = world.floorAt(x, spawn[1] + 2, z), q = world.propAt(Math.floor(x), Math.floor(z), y); if (Math.abs(y - spawn[1]) > 1 || world.isWater(Math.floor(x), Math.floor(z)) || (q && SOLID_PROP[q.type])) continue; place(x, y, z); break; } if (loaded) g.hp = Math.min(g.maxHp, save.hero.hp); else if (creative) g.hp = g.maxHp; lightMap(); if (!loaded && !creative) uniforms.uLit.value[0].set(hero.pos.x, hero.pos.z, 13, 0); heroDark = g.dark(hero.pos.x, hero.pos.z); changed(); stream(5); farm.tidy(); view.setZoom(ui.options.zoom);
   if (go && !loaded && !creative) void prepare(); // the film's planet
   // the land grows while the intro plays; what is still missing after it, the cat waits for
   { const land = settle(intro.on ? 1 : 3, 20); if (!go) { await showIntro(); sound.resume(); } await land; last = performance.now(); requestAnimationFrame(frame); const t = last; await new Promise<void>(r => { const look = () => (far.calm && performance.now() - t > 120) || performance.now() - t > 4000 ? r() : void setTimeout(look, 30); look(); }); catOff(); }
   while (!go) {
     const c = await ui.title(readWorlds()); if (c.k === 'delete') { localStorage.removeItem(keyOf(c.id)); localStorage.setItem(INDEX, JSON.stringify(readWorlds().filter(w => w.id !== c.id))); continue; }
     if (c.k === 'play' && c.id === worldId && loaded) break;
-    sessionStorage.setItem('solace-go', JSON.stringify(c.k === 'play' ? { play: c.id } : { fresh: { name: c.name, mode: c.mode, look: fixLook(c.look), seed: c.seed, flat: c.flat, id: 'w' + Date.now().toString(36) } })); reload(); return;
+    sessionStorage.setItem('solace-go', JSON.stringify(c.k === 'join' ? { join: c.ticket } : c.k === 'play' ? { play: c.id } : { fresh: { name: c.name, mode: c.mode, look: fixLook(c.look), seed: c.seed, flat: c.flat, id: 'w' + Date.now().toString(36) } })); reload(); return;
   }
   view.yaw = view.yawTo = Math.PI / 4; playing = true; changed(); { const f = hero.onDodge; let at = -9; hero.onDodge = () => { f?.(); if (g.t - at > 0.6) { at = g.t; g.log('perfect'); powers.fill(0.06); } }; }
-  if (creative) { if (!loaded) { save.inv.slots.fill(null); (['turf', 'plank', 'stone_brick', 'glass', 'lantern', 'thatch', 'pick_diamond', 'sword_diamond'] as ItemId[]).forEach((id, i) => { if (ITEMS[id]) save.inv.slots[i] = { id, n: ITEMS[id].stack }; }); changed(); ui.banner(save.name, 'Everything is yours. Nothing bites.'); g.say(document.body.classList.contains('touch') ? 'Lumi: Hold the big button and slide your finger to aim. Jump twice to fly!' : 'Lumi: Point and click to build. Press X for everything there is, Space twice to fly!', 8); } } else await story.start(!loaded);
+  if (guest) {
+    save.inv.slots.fill(null); (['sword_diamond', 'bow_diamond', 'axe_diamond', 'lantern'] as ItemId[]).forEach((id, i) => { if (ITEMS[id]) save.inv.slots[i] = { id, n: 1 }; }); changed(); ui.banner(guest.land.name, 'You are a guest here.');
+    party = new Party({ ...guest, look: save.look }, { hero, view, scene, held: () => g.held()?.id ?? '', worn: () => save.inv.worn!, toast: t => ui.toast(t), lost: () => g.sfx('deny', 0.6), hidden: () => ui.open || !!photoZoom || dream.active || abyss.on,
+      sky: (time, day) => { const d = Math.abs(time - g.time); if (Math.min(d, 1 - d) > 0.004) g.time = time; if (day !== g.day && Math.min(d, 1 - d) < 0.25) g.day = day; } });
+    if (import.meta.env.DEV) Object.assign(window, { party });
+  } else if (creative) { if (!loaded) { save.inv.slots.fill(null); (['turf', 'plank', 'stone_brick', 'glass', 'lantern', 'thatch', 'pick_diamond', 'sword_diamond'] as ItemId[]).forEach((id, i) => { if (ITEMS[id]) save.inv.slots[i] = { id, n: ITEMS[id].stack }; }); changed(); ui.banner(save.name, 'Everything is yours. Nothing bites.'); g.say(document.body.classList.contains('touch') ? 'Lumi: Hold the big button and slide your finger to aim. Jump twice to fly!' : 'Lumi: Point and click to build. Press X for everything there is, Space twice to fly!', 8); } } else await story.start(!loaded);
   store();
 }
 if (import.meta.env.DEV) Object.assign(window, { game: g, dev: { eve, peddler, trails, boats, ship, rails, sea, findUse, far, horizon, build, farm, wishes, fly, brush, setZoom, fishing, mount, whistle, run: async (secs: number) => { manual = true; for (let i = 0; i < secs * 30; i++) { tick(1 / 30); if (i % 6 === 0) await new Promise(r => setTimeout(r, 0)); } manual = false; }, god: () => (god = !god), go: (x: number, z: number, y?: number) => { place(x + 0.5, y ?? world.floorAt(x + 0.5, H - 1, z + 0.5), z + 0.5); stream(25); lightMap(); }, light: (id: string) => ignite(beaconById(id)!), quick: (id: string) => { save.lit.push(id); lightMap(); }, step, store, play: () => { playing = true; }, rites, abyss, tryBeacon, combat, stars, powers, events, dream, journal, story, wildlife, beacons, ambience, use, attack, keys, info: () => view.renderer.info } });

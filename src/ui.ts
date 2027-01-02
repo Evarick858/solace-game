@@ -457,9 +457,10 @@ export class UI implements UIApi {
     for (const [at, t] of lines.entries()) { if (stop) break; [...dots.children].forEach((d, i) => d.classList.toggle('on', i <= at)); el.querySelector('p')?.remove(); el.prepend(h('p', '', t)); const born = performance.now(); await new Promise<void>(r => { const id = setTimeout(r, 2200 + t.length * 58); go = () => { if (stop || performance.now() - born > 250) { clearTimeout(id); r(); } }; }); }
     this.showing = null; el.classList.add('bye'); this.sync(); await wait(0.5); el.remove();
   }
+  /** set by game.ts: asks a server to let this player in */ onKnock: typeof import('./party').knock | null = null;
   title(worlds: WorldInfo[]): Promise<TitleChoice> {
     this.titleEl?.remove(); return new Promise(done => {
-      const el = openTitle(worlds, { editLook: this.editLook ? () => this.editLook!() : null, face: this.lookFace, exit: this.onExit, sfx: n => this.g.sfx(n, 0.5), settings: back => h('div', 'win tset', h('header', '', h('h2', '', 'Settings'), button('btn sq', 'Back', back, 'close')), h('div', 'sets scroll', ...this.setRows(), h('section', 'cheat', h('h3', '', 'Touch'), button('btn', 'Move the buttons', async () => { this.titleEl?.classList.add('away'); await this.moveButtons(); this.titleEl?.classList.remove('away'); }, 'g_pads')))) },
+      const el = openTitle(worlds, { editLook: this.editLook ? () => this.editLook!() : null, face: this.lookFace, exit: this.onExit, knock: this.onKnock, sfx: n => this.g.sfx(n, 0.5), settings: back => h('div', 'win tset', h('header', '', h('h2', '', 'Settings'), button('btn sq', 'Back', back, 'close')), h('div', 'sets scroll', ...this.setRows(), h('section', 'cheat', h('h3', '', 'Touch'), button('btn', 'Move the buttons', async () => { this.titleEl?.classList.add('away'); await this.moveButtons(); this.titleEl?.classList.remove('away'); }, 'g_pads')))) },
         c => { if (this.titleEl !== el) return; this.titleEl = null; el.classList.add('bye'); (document.activeElement as HTMLElement)?.blur?.(); if (c.k !== 'delete') this.g.sfx('lumi'); this.sync(); setTimeout(() => el.remove(), c.k === 'delete' ? 0 : 460); done(c); });
       this.titleEl = el; this.root.insertBefore(el, this.fadeEl); this.sync(); (el.querySelector('.btn.gold') as HTMLElement | null)?.focus({ preventScroll: true });
     });

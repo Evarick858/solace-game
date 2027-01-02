@@ -1,6 +1,6 @@
 {
   "name": "solace",
-  "version": "6.14.0",
+  "version": "6.15.0",
   "description": "Solace: The Long Light",
   "main": "main.js",
   "author": "Evarick",
@@ -15,6 +15,7 @@
     "productName": "Solace",
     "files": [
       "main.js",
+      "server/**/*",
       "game/**/*",
       "icon.png",
       "package.json"

@@ -39,6 +39,14 @@ Gali tanpa tombol: diamkan jari di balok atau pohon selama 1 detik; alat yang co
 
 Gali dan pasang di HP: tahan tombol aksi, muncul tanda "+", geser jari yang sama untuk memindahkannya. Posisi dan ukuran tombol bisa diatur: Menu, Settings, Move the buttons.
 
+## Yang baru di 6.15: main bareng, versi kecil
+
+- **Server di laptop:** `JALANKAN-SERVER.bat` di folder `Solace Laptop` membuka jendela server dengan kode masuk, misalnya `LUMI-4827`. Dunia server disimpan di `Solace Laptop/dunia-server`, terpisah dari semua save.
+- **Masuk:** di layar judul pilih **Join a friend**, ketik kode dan nama, lalu **Knock**. Pemilik server menekan **Izinkan**; setelah itu pemain diingat. Maksimal 4 pemain.
+- Pemain saling melihat: gerakan, baju, senjata, nama di atas kepala, dan jarak kalau jauh. Jam sama untuk semua. Kalau sambungan putus, game mencoba masuk lagi sendiri.
+- **Belum bisa:** membangun, menambang, peti, monster, hewan. Cuaca masih berbeda di tiap perangkat.
+- Perangkat saling menemukan lewat server publik PeerJS dan STUN Google, lalu tersambung langsung (WebRTC). Tidak ada server penerus (TURN), jadi sebagian jaringan bisa menolak. Kode: `src/party.ts` dan `Solace Laptop/server`.
+
 ## Yang baru di 6.14
 
 - **4 tunggangan:** kuda, beruang, gajah, dan Mosshorn (baru, langka, di Underlight Grove). Angka dan makanannya di `steeds.ts`.
