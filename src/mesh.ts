@@ -1,7 +1,7 @@
 // Turns world data into triangles. Everything is vertex-coloured; the pixel look comes later in pixel.ts.
 import * as THREE from 'three';
-import { B, CS, Chunk, H, Prop, PropType, SEA, WATER_Y, World, hash } from './world';
-import { buildProp, buildString, looks } from './props';
+import { B, CS, Chunk, H, Prop, PropType, SEA, WATER_Y, WAYS, World, hash } from './world';
+import { buildProp, buildString, looks, fenceShape } from './props';
 import { FLORA } from './flora';
 
 const col = (h: string) => new THREE.Color(h);
@@ -473,12 +473,17 @@ interface Frozen { pos: Float32Array; nor: Float32Array; col: Float32Array; sway
 const FROZEN = new Map<Builder, Frozen>();
 const frozen = (b: Builder) => { let f = FROZEN.get(b); if (!f) FROZEN.set(b, (f = { pos: new Float32Array(b.pos), nor: new Float32Array(b.nor), col: new Float32Array(b.col), sway: new Float32Array(b.sway), idx: new Uint32Array(b.idx) })); return f; };
 
-export function meshProps(props: Prop[]): THREE.BufferGeometry {
+/** A fence as it stands: a post, and half a hurdle towards every neighbour. */
+const RAILS = new Map<number, Builder>();
+function railing(m: number): Builder {
+  let b = RAILS.get(m); if (b) return b; b = new Builder(); fenceShape(b, WAYS.flatMap(([i, j], k) => { const v = (m >> (k * 2)) & 3; return v ? [[i, j, v === 2 ? 1 : v === 3 ? -1 : 0]] : []; })); RAILS.set(m, b); return b;
+}
+export function meshProps(props: Prop[], w?: World): THREE.BufferGeometry {
   const s = sheet; s.reset();
   for (const p of props) {
     const v = p.type === 'oak' ? (p.tint > 0.93 ? 2 : p.tint > 0.3 ? 1 : 0) : Math.floor(p.tint * 40) % looks(p.type);
-    const o = frozen(model(p.type, v)), n = o.sway.length, m = o.idx.length; s.room(n, m);
-    const { pos, nor, col, sway, idx } = s, c = [1, 0, -1, 0][p.rot & 3], q = [0, 1, 0, -1][p.rot & 3], b = 0.9 + ((p.tint * 7) % 1) * 0.2, X = p.x + 0.5, Z = p.z + 0.5, sh = p.shake * 0.05, n0 = s.n;
+    const join = w && p.type === 'fence' ? w.fenceJoin(p) : 0, o = frozen(join ? railing(join) : model(p.type, v)), n = o.sway.length, m = o.idx.length; s.room(n, m);
+    const { pos, nor, col, sway, idx } = s, R = join ? 0 : p.rot & 3, c = [1, 0, -1, 0][R], q = [0, 1, 0, -1][R], b = 0.9 + ((p.tint * 7) % 1) * 0.2, X = p.x + 0.5, Z = p.z + 0.5, sh = p.shake * 0.05, n0 = s.n;
     for (let k = 0, t = n0 * 3; k < n * 3; k += 3, t += 3) {
       const px = o.pos[k], py = o.pos[k + 1], pz = o.pos[k + 2], nx = o.nor[k], nz = o.nor[k + 2];
       pos[t] = X + px * c + pz * q + sh * py; pos[t + 1] = p.y + py; pos[t + 2] = Z - px * q + pz * c;

@@ -123,17 +123,20 @@ const STEPS: Record<WeaponClass, Step[]> = {
   spear: [{ act: 'thrust', pose: 'spA', dur: 0.54, beat: 0.8, mul: 2, reach: 3.4, arc: 0.985, wide: 0.4, kb: 6, push: 2 }, { act: 'thrust', pose: 'spB', dur: 0.52, beat: 0.8, mul: 2, reach: 3.4, arc: 0.985, wide: 0.4, kb: 6, push: 2 }, { act: 'sweep', pose: 'spC', dur: 0.66, beat: 1.15, mul: 2.8, reach: 2.9, arc: -0.1, kb: 11, push: 1, heavy: true }],
   bow: [{ act: 'shoot', pose: 'bwA', dur: 0.34, beat: 0.5, mul: 1.38, reach: 0, arc: 1, kb: 5 }],
   pick: [{ act: 'pick', pose: 'pkA', dur: 0.52, beat: 0.78, mul: 1.95, reach: 1.75, arc: 0.5, kb: 5, stun: 0.15 }, { act: 'pick', pose: 'pkB', dur: 0.52, beat: 0.78, mul: 1.95, reach: 1.75, arc: 0.5, kb: 5, stun: 0.15 }],
+  hoe: [{ act: 'pick', pose: 'hoe', dur: 0.6, beat: 0.95, mul: 1.7, reach: 1.85, arc: 0.5, kb: 4 }],
+  sickle: [{ act: 'slash0', pose: 'scythe', dur: 0.74, beat: 1.15, mul: 1.45, reach: 2.4, arc: -0.05, kb: 4 }],
 };
 /** An axe on a tree and a pick on rock: work, as quick as it always was. Everything else keeps the pace of a weapon, so a sword does not race just because there is grass in front of it. */ const WORK: Partial<Record<WeaponClass, number>> = { axe: 0.56, pick: 0.4 };
 const CHARGED: Record<WeaponClass, Step> = {
   sword: { act: 'spin2', pose: 'swX', dur: 0.78, beat: 1.5, mul: 1.6, reach: 2.8, arc: -1, kb: 9, push: 6, heavy: true }, dagger: { act: 'stab0', pose: 'dgX', dur: 0.36, beat: 0.9, mul: 3.9, reach: 4.6, arc: 0.99, wide: 0.8, kb: 3, push: 26, heavy: true }, axe: { act: 'slam', pose: 'axX', dur: 0.84, beat: 1.6, mul: 3.3, reach: 3.4, arc: -1, kb: 12, push: 3, stun: 1.2, heavy: true },
   spear: { act: 'thrust', pose: 'spX', dur: 0.55, beat: 1.3, mul: 4.1, reach: 5.4, arc: 0.99, wide: 0.65, kb: 14, push: 15, heavy: true }, bow: { act: 'shoot', pose: 'bwX', dur: 0.42, beat: 0.7, mul: 3.1, reach: 0, arc: 1, kb: 10 }, pick: { act: 'slam', pose: 'pkX', dur: 0.72, beat: 1.25, mul: 3.5, reach: 2.4, arc: -1, kb: 9, push: 2, stun: 0.9, heavy: true },
+  hoe: { act: 'slam', pose: 'pkX', dur: 0.72, beat: 1.25, mul: 2.6, reach: 2.2, arc: -1, kb: 7, heavy: true }, sickle: { act: 'spin', pose: 'scythe', dur: 0.8, beat: 1.4, mul: 2.6, reach: 2.7, arc: -1, kb: 7, heavy: true },
 };
-const BASE: Record<WeaponClass, number> = { sword: 1, dagger: 0.6, axe: 1.4, spear: 0.95, bow: 1.1, pick: 0.6 };
+const BASE: Record<WeaponClass, number> = { sword: 1, dagger: 0.6, axe: 1.4, spear: 0.95, bow: 1.1, pick: 0.6, hoe: 0.5, sickle: 0.6 };
 /** how quick a weapon is, in a word, for the bag */
 /** what an Extreme weapon is the best of the four at */
 export function bestOf(id: string): string | null { return ({ heatstrike: 'One big foe, face to face', skyreach: 'Holding a crowd still', ashura: 'Being surrounded', dawnpiercer: 'Anything far away' } as Record<string, string>)[id] ?? null; }
-export function paceOf(id: string): string | null { const c = weaponClass(id); return !c ? null : id === 'ashura' || c === 'dagger' ? 'Very fast' : id === 'dawnpiercer' ? 'Fast' : id === 'heatstrike' ? 'Steady' : c === 'axe' ? 'Slow' : 'Steady'; }
+export function paceOf(id: string): string | null { const c = weaponClass(id); return !c ? null : id === 'ashura' || c === 'dagger' ? 'Very fast' : id === 'dawnpiercer' ? 'Fast' : id === 'heatstrike' ? 'Steady' : c === 'axe' || c === 'sickle' || c === 'hoe' ? 'Slow' : 'Steady'; }
 export class HeroCombat {
   /** true while a blow, a roll or a shot is under way. Drawing a bow or charging leaves the hero free to aim. */ busy = false; /** x walking speed while a blow is wound up; game.ts multiplies it in */ slowMul = 1; private blade: Stack | null = null; // what was in the hand when the swing began
   readonly fx: Fx; private down = false; private queued = false; private step: Step | null = null; private landed = true; private ticks = 0; private charged = false; private combo = 0; private idle = 9; private hold = 0; /** the pause after a blow: seconds until the next may begin, and how long it was */ private wait = 0; private waited = 1; /** how long ago the button asked for a blow */ private asked = 0; private fire = false; private ready = false;
@@ -173,14 +176,14 @@ export class HeroCombat {
     const g = this.g, h = g.hero, s = this.blade = g.held(); if (this.idle > 0.75) this.worked = false; this.queued = false; h.charge = 0; this.ready = false; this.hold = 0; this.ticks = 0; this.fell = false;
     if (!cls) { const food = s && g.def(s.id)?.kind === 'food'; this.step = { act: food ? 'eat' : 'poke', pose: food ? 'nibble' : 'jab', dur: food ? 0.85 : 0.28, mul: 0, reach: 0, arc: 0, kb: 0 }; h.play(this.step.pose!, this.step.dur); this.landed = false; this.charged = false; return; }
     const list = STEPS[cls]; if (this.idle > 0.95) this.combo = 0; const st = charged ? CHARGED[cls] : list[this.combo % list.length]; this.combo = charged ? 0 : (this.combo + 1) % list.length;
-    this.assist(st.reach + 1.6); this.step = st; this.charged = charged; this.landed = false; const job = this.toil(cls, st, charged), quick = job && (cls === 'axe' ? /^fell/.test(job) : job !== 'scythe') && !this.near(8) ? WORK[cls] : undefined, secs = quick ?? st.dur; this.pause(quick ? quick * 0.72 : st.beat ?? st.dur); h.play(job ?? st.pose ?? st.act, secs / statsOf(g).haste); g.sfx(cls === 'sword' ? (st.heavy ? 'fx:blade_2' : st.act === 'slash1' ? 'fx:blade_1' : 'fx:blade_0') : cls === 'spear' ? (st.act === 'sweep' ? 'fx:blade_2' : 'fx:spear') : cls === 'axe' ? 'fx:axe' : cls === 'dagger' ? 'fx:dagger' : st.heavy ? 'heavy' : 'swing', cls === 'dagger' ? 0.5 : 0.8);
+    this.assist(st.reach + 1.6); this.step = st; this.charged = charged; this.landed = false; const job = this.toil(cls, st, charged), quick = job && (cls === 'axe' ? /^fell/.test(job) : job !== 'scythe') && !this.near(8) ? WORK[cls] : undefined, secs = quick ?? st.dur; this.pause(quick ? quick * 0.72 : st.beat ?? st.dur); h.play(job ?? st.pose ?? st.act, secs / statsOf(g).haste); g.sfx(cls === 'sword' || cls === 'sickle' ? (st.heavy ? 'fx:blade_2' : st.act === 'slash1' ? 'fx:blade_1' : 'fx:blade_0') : cls === 'spear' ? (st.act === 'sweep' ? 'fx:blade_2' : 'fx:spear') : cls === 'axe' ? 'fx:axe' : cls === 'dagger' ? 'fx:dagger' : st.heavy ? 'heavy' : 'swing', cls === 'dagger' ? 0.5 : 0.8);
     if (st.push && (charged || this.near(5))) { const e = this.near(1.3), k = e && cls !== 'dagger' ? 0.2 : 1; h.push.x += Math.sin(h.yaw) * st.push * k; h.push.z += Math.cos(h.yaw) * st.push * k; }
   }
 
   /** With nobody to fight, the same tool works: trees are felled from the side, rock is broken from above, grass is mown. */
   private toil(cls: WeaponClass, st: Step, charged: boolean): Act | null {
     if (charged || this.near(st.reach + 1.8)) return null; const k = this.task?.(); if (!k) return null; this.turn = (this.turn + 1) % 2;
-    return k === 'tree' ? (this.turn ? 'fell1' : 'fell0') : k === 'soft' ? (cls === 'dagger' || cls === 'spear' ? null : 'scythe') : cls === 'sword' || cls === 'dagger' || cls === 'spear' ? null : k === 'low' ? 'mineLow' : k === 'high' ? 'mineHigh' : this.turn ? 'mine1' : 'mine0';
+    return k === 'tree' ? (this.turn ? 'fell1' : 'fell0') : k === 'soft' ? (cls === 'dagger' || cls === 'spear' ? null : 'scythe') : cls === 'sword' || cls === 'dagger' || cls === 'spear' || cls === 'sickle' ? null : k === 'low' ? 'mineLow' : k === 'high' ? 'mineHigh' : this.turn ? 'mine1' : 'mine0';
   }
   /** what the tool would work on right now; set by game.ts */ task: (() => 'tree' | 'rock' | 'soft' | 'low' | 'high' | null) | null = null; private turn = 0;
 
@@ -238,7 +241,7 @@ export class HeroCombat {
       if (h.swimming) { this.queued = false; h.charge = 0; }
       else if (free && cls === 'bow') this.bow(dt);
       else if (free) {
-        const list = cls ? STEPS[cls] : null, tool = cls === 'axe' || cls === 'pick', can = !!cls && !!list && this.combo === list.length - 1 && this.idle < 0.95 && (cls === 'pick' ? !!this.near(4) : !tool || !!this.near(7));
+        const list = cls ? STEPS[cls] : null, tool = cls === 'axe' || cls === 'pick' || cls === 'hoe' || cls === 'sickle', can = !!cls && !!list && this.combo === list.length - 1 && this.idle < 0.95 && (cls === 'pick' ? !!this.near(4) : !tool || !!this.near(7));
         if (h.charge > 0 && cls) { // winding up the finisher
           this.idle = 0; this.hold += dt * statsOf(g).haste; h.charge = Math.min(1, this.hold / 0.5); this.art.gather(this.style!, dt, h.charge, this.ready);
           if (h.charge >= 1 && !this.ready) { this.ready = true; g.sfx('fx:ready'); this.flare(); }

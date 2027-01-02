@@ -3,11 +3,12 @@ import * as THREE from 'three';
 import type { Brush, Game, ItemId } from './api';
 import { ITEMS } from './items';
 import { uniforms } from './pixel';
+import { weaponClass } from './arms';
 import * as W from './world';
 import { B, H, Prop, SEA, SOLID_PROP, inEve } from './world';
 
 export interface Target { x: number; y: number; z: number; /** outward normal of the face that was hit */ nx: number; ny: number; nz: number; p: Prop | null; /** only the water surface */ wet?: boolean }
-export interface Hooks { /** a rail was put down: join it up */ rail?(x: number, y: number, z: number): void; /** a tool bit into a block: show it */ work?(x: number, y: number, z: number, m: 'wood' | 'rock' | 'soft', broke: boolean, cols?: readonly string[]): void; /** what the hero would touch without a cursor */ front(): { kind: 'prop'; p: Prop } | { kind: 'dig' | 'put'; x: number; y: number; z: number } | null; blocked(x: number, y: number, z: number): boolean; hitProp(p: Prop): void; refuse(x: number, y: number, z: number): string | null; /** places that will not be changed: may neither be dug nor built on */ ward(x: number, y: number, z: number): string | null; plant(id: ItemId, x: number, y: number, z: number): void; changed(): void }
+export interface Hooks { /** a hoe came down on this block; answers whether anything happened */ till?(x: number, y: number, z: number): boolean; /** a bucket is held over this cell, or over open water */ pour?(x: number, y: number, z: number): void; /** a block was dug out here, or something was put into the hole */ dug?(x: number, y: number, z: number, was: number): void; filled?(x: number, y: number, z: number): void; /** a rail was put down: join it up */ rail?(x: number, y: number, z: number): void; /** a tool bit into a block: show it */ work?(x: number, y: number, z: number, m: 'wood' | 'rock' | 'soft', broke: boolean, cols?: readonly string[]): void; /** what the hero would touch without a cursor */ front(): { kind: 'prop'; p: Prop } | { kind: 'dig' | 'put'; x: number; y: number; z: number } | null; blocked(x: number, y: number, z: number): boolean; hitProp(p: Prop): void; refuse(x: number, y: number, z: number): string | null; /** places that will not be changed: may neither be dug nor built on */ ward(x: number, y: number, z: number): string | null; plant(id: ItemId, x: number, y: number, z: number): void; changed(): void }
 type Cell = [number, number, number]; interface Step { cells: [number, number, number, number, number][]; props: { add: boolean; type: string; x: number; y: number; z: number; rot: number }[] }
 
 const TALL: Record<string, number> = { oak: 3, autumn: 3, pine: 3, snowpine: 3, birch: 3, blossom: 3, willow: 3, deadtree: 2, cactus: 2, boulder: 1, beacon: 3, lanterntree: 3, lamppost: 2, stringpost: 2, statue: 2, banner: 2, windchime: 2, palm: 3, mangotree: 3, bamboo: 3, bonewood: 3, crypt: 3, gravelamp: 2, banyan: 3, thorntree: 3, bottletree: 3, mangrove: 3, candletree: 3, podtree: 3, moontree: 3, crystaltree: 3, glasswillow: 3, chartree: 3, honeytree: 3, gianthood: 3, junglegiant: 5, tallcap: 2, antspire: 2, skull_post: 2, silk_net: 2 };
@@ -31,7 +32,8 @@ export class Build {
     for (const id in ITEMS) { const d = ITEMS[id as ItemId]; if (d.block !== undefined && !this.items.has(d.block)) this.items.set(d.block, d.id); }
   }
   /** Does the thing in the hand work with a cursor? */
-  get tool(): 'dig' | 'put' | null { if (this.finger) return 'dig'; const s = this.g.held(); if (!s) return this.g.creative ? 'dig' : null; const d = ITEMS[s.id]; if (d.tier === 6) return null; return d.kind === 'block' ? 'put' : d.weapon === 'pick' || d.weapon === 'axe' ? 'dig' : null; }
+  get tool(): 'dig' | 'put' | null { if (this.finger) return 'dig'; const s = this.g.held(); if (!s) return this.g.creative ? 'dig' : null; const d = ITEMS[s.id]; if (d.tier === 6) return null; return d.kind === 'block' || this.pail ? 'put' : d.weapon === 'pick' || d.weapon === 'axe' || d.weapon === 'hoe' ? 'dig' : null; }
+  private get pail() { return /^bucket/.test(this.g.held()?.id ?? ''); } private get hoe() { return weaponClass(this.g.held()?.id ?? '') === 'hoe'; }
   get canUndo() { return this.g.creative && this.done.length > 0; } get canRedo() { return this.g.creative && this.undone.length > 0; }
   private get reach() { return this.g.creative ? FAR : REACH; }
 
@@ -73,7 +75,7 @@ export class Build {
   grab(x: number, y: number) { this.cancel(); this.finger = true; this.was = { sel: this.g.save.inv.sel, now: this.g.save.inv.sel, brush: this.brush }; this.brush = 'single'; this.held = true; this.mouse = false; this.touchMoved = true; this.aimed = true; this.busy = 0.05; this.plane = null; this.from = null; this.now = { cells: [], props: [] }; this.cx = x; this.cy = y; this.look(); }
   /** The best tool of the belt for what lies under the finger; the hand gets its own thing back afterwards. */
   private arm() {
-    const g = this.g, t = this.target, w = this.was; if (!w || !t || g.creative) return; const wood = t.p ? /tree|oak|pine|birch|autumn|blossom|willow|palm|cactus|trunk/.test(t.p.type) : WOODY.has(g.world.get(t.x, t.y, t.z)), want = wood ? 'axe' : 'pick', inv = g.save.inv; let best = -1, tier = -1;
+    const g = this.g, t = this.target, w = this.was; if (!w || !t || g.creative || (this.hoe && !(t.p && SOLID_PROP[t.p.type]))) return; const wood = t.p ? /tree|oak|pine|birch|autumn|blossom|willow|palm|cactus|trunk/.test(t.p.type) : WOODY.has(g.world.get(t.x, t.y, t.z)), want = wood ? 'axe' : 'pick', inv = g.save.inv; let best = -1, tier = -1;
     inv.slots.slice(0, 8).forEach((s, i) => { const d = s && ITEMS[s.id]; if (d && d.weapon === want && d.tier !== 6 && (d.tier || 1) > tier) { tier = d.tier || 1; best = i; } }); if (best >= 0 && best !== inv.sel) { inv.sel = w.now = best; this.h.changed(); }
   }
   private letGo() { const w = this.was, inv = this.g.save.inv; if (!this.finger) return; this.finger = false; this.was = null; if (w) { this.brush = w.brush; if (inv.sel === w.now && inv.sel !== w.sel) { inv.sel = w.sel; this.h.changed(); } } }
@@ -99,7 +101,8 @@ export class Build {
 
   /* ---------- placing ---------- */
   private act() {
-    const c = this.cellOf(this.target), g = this.g; if (!c) return; if (this.brush === 'pick') { this.sample(); return; } if (this.far({ x: c[0], y: c[1], z: c[2] })) { g.sfx('deny', 0.5); return; }
+    const c = this.cellOf(this.target), g = this.g; if (this.pail && this.brush !== 'pick') { if (this.lastCell) return; this.lastCell = 'poured'; const p = g.hero.pos, q = c && !this.far({ x: c[0], y: c[1], z: c[2] }) ? c : [Math.floor(p.x + Math.sin(g.hero.yaw) * 1.1), Math.floor(p.y + 0.05), Math.floor(p.z + Math.cos(g.hero.yaw) * 1.1)]; g.hero.play('pour', 0.6); this.h.pour?.(q[0], q[1], q[2]); this.h.changed(); return; }
+    if (!c) return; if (this.brush === 'pick') { this.sample(); return; } if (this.far({ x: c[0], y: c[1], z: c[2] })) { g.sfx('deny', 0.5); return; }
     this.lastCell = c.join(); this.busy = 0.07; if (this.put(c, true)) { g.sfx('place'); g.hero.play(this.g.held()?.id.startsWith('seed_') ? 'sow' : 'place', this.g.held()?.id.startsWith('seed_') ? 0.55 : 0.26); this.hit = 1; this.h.changed(); }
   }
   /** Put whatever is held into one cell. */
@@ -109,7 +112,7 @@ export class Build {
     const p = g.hero.pos, over = Math.abs(p.x - x - 0.5) < 0.77 && Math.abs(p.z - z - 0.5) < 0.77 && y + 1 > p.y + 0.01 && y < p.y + 1.5; if (over && !(d.prop && !SOLID_PROP[d.prop as never])) { if (y === Math.floor(p.y + 0.05) && !this.h.blocked(p.x, y + 1, p.z)) { p.y = y + 1; g.hero.vy = 0; } else return false; } // standing on your own tower
     if (d.prop === 'ladder' || d.prop === 'rope_ladder') return this.ladder(d.prop, x, y, z, s.id, loud);
     if ((d.prop === 'sapling' || d.prop === 'elder_sapling') && !SOIL.has(w.get(x, y - 1, z))) { if (loud) { g.sfx('deny'); g.say('Lumi: It needs soil to put its feet in.', 2.5); } return false; }
-    if (d.prop) { if (!w.get(x, y - 1, z)) return false; if (s.id.startsWith('seed_')) { this.h.plant(s.id, x, y, z); if (!g.creative) g.take(s.id, 1); g.emit({ k: 'place', id: s.id }); return true; } const rot = Math.round((g.hero.yaw + Math.PI) / (Math.PI / 2)) & 3; w.addProp(d.prop as never, x, y, z, rot); this.now?.props.push({ add: true, type: d.prop, x, y, z, rot }); if (d.prop === 'rail') this.h.rail?.(x, y, z); } else if (d.block) { this.now?.cells.push([x, y, z, 0, d.block]); w.set(x, y, z, d.block); } else return false;
+    if (d.prop) { if (!w.get(x, y - 1, z)) return false; if (s.id.startsWith('seed_')) { this.h.plant(s.id, x, y, z); if (!g.creative) g.take(s.id, 1); g.emit({ k: 'place', id: s.id }); return true; } const row = (i: number, j: number) => { const q = w.propAt(x + i, z + j, y); return +!!(q && q.y === y && W.FENCY.has(q.type)); }, ew = row(1, 0) + row(-1, 0), ns = row(0, 1) + row(0, -1), rot = d.prop === 'gate' && ew !== ns ? (ew > ns ? 0 : 1) : Math.round((g.hero.yaw + Math.PI) / (Math.PI / 2)) & 3; /* a gate turns to fit its fence */ w.addProp(d.prop as never, x, y, z, rot); this.now?.props.push({ add: true, type: d.prop, x, y, z, rot }); if (d.prop === 'rail') this.h.rail?.(x, y, z); } else if (d.block) { this.now?.cells.push([x, y, z, 0, d.block]); w.set(x, y, z, d.block); this.h.filled?.(x, y, z); } else return false;
     if (!g.creative) g.take(s.id, 1); g.bits.burst(x + 0.5, y + 0.3, z + 0.5, d.block ? dust(d.block) : ['#cbbf9a'], loud ? 6 : 2, 1.5); g.emit({ k: 'place', id: s.id }); return true;
   }
   /** A ladder leans on whatever is solid beside it, and grows from its own end. A rope ladder unrolls from the edge down to the ground. */
@@ -138,6 +141,7 @@ export class Build {
   /* ---------- digging ---------- */
   private work(dt: number) {
     const g = this.g, t = this.target!; void dt; if (this.busy > 0) return; if (this.finger) this.arm();
+    if (this.hoe && !(t.p && SOLID_PROP[t.p.type])) { this.busy = 0.52 / g.stats.haste; const c: Cell = [t.x, t.p ? t.y - 1 : t.y, t.z]; g.hero.play('hoe', this.busy * 0.95); setTimeout(() => { if (g.ui.open || g.hp <= 0) return; this.hit = 1; if (this.h.till?.(...c)) this.h.changed(); }, this.busy * 480); return; }
     if (g.creative) { this.busy = 0.13; if (t.p ? this.erase([t.p.x, t.p.y, t.p.z]) : this.erase([t.x, t.y, t.z])) { g.sfx('break', 0.5); g.hero.play('jab', 0.16); this.h.changed(); } return; }
     this.busy = 0.36 / g.stats.haste; const wood = t.p ? /tree|oak|pine|birch|autumn|blossom|willow|palm|cactus|trunk/.test(t.p.type) : WOODY.has(g.world.get(t.x, t.y, t.z)), n = ++this.blows & 1, y = t.y - Math.floor(g.hero.pos.y + 0.05); g.hero.play(wood ? (n ? 'fell1' : 'fell0') : y < 0 ? 'mineLow' : y > 1 ? 'mineHigh' : n ? 'mine1' : 'mine0', this.busy * 0.95); const q = t.p, key = [t.x, t.y, t.z].join();
     const own = !this.finger; setTimeout(() => { if (!this.held && (!own || g.ui.open || g.hp <= 0)) return; /* a tap is a whole blow too */ this.hit = 1; if (q) this.h.hitProp(q); else if ([this.target?.x, this.target?.y, this.target?.z].join() === key) this.strike(t.x, t.y, t.z); }, this.busy * 480);
@@ -149,11 +153,11 @@ export class Build {
     { const no = this.h.ward(x, y, z); if (no) { g.sfx('deny'); g.say(no, 3); return; } }
     if (need > tier) { g.sfx('deny'); g.say(tier ? 'Lumi: Too hard for this. We need a better pickaxe.' : 'Lumi: That needs a pickaxe.', 2.5); return; }
     const key = [x, y, z].join(); if (this.dig.key !== key) this.dig = { key, n: 0 }; const wood = WOODY.has(id), good = wood ? axe : axe ? need === 0 : true, base = T.BLOCK_HARD[id] || 1, tough = base * 1.5 + (base < 3 ? 0.05 : 0); if (!good && tier && g.t - this.told > 25) { this.told = g.t; g.say(axe ? 'Lumi: An axe on rock? This will take ages. Use the pickaxe.' : 'Lumi: An axe would do this far quicker.', 3); } g.bits.burst(x + 0.5, y + 0.8, z + 0.5, dust(id), 7, 2.6); g.sfx(WOODY.has(id) ? 'chop' : 'mine', 0.8); g.hitStop(0.02);
-    this.dig.n += (0.6 + tier * 0.45) * g.stats.gather * (good ? 1 : tier ? 0.2 : 0.5); this.h.work?.(x + 0.5, y + 0.7, z + 0.5, WOODY.has(id) ? 'wood' : 'rock', this.dig.n >= tough, dust(id)); if (this.dig.n < tough) return; this.dig.key = ''; w.set(x, y, z, B.air); g.sfx('break', 0.7); g.bits.burst(x + 0.5, y + 0.5, z + 0.5, dust(id), 12, 3.2); const o = T.BLOCK_DROP[id]; if (o) g.drop(x + 0.5, y + 0.5, z + 0.5, o); this.h.changed();
+    this.dig.n += (0.6 + tier * 0.45) * g.stats.gather * (good ? 1 : tier ? 0.2 : 0.5); this.h.work?.(x + 0.5, y + 0.7, z + 0.5, WOODY.has(id) ? 'wood' : 'rock', this.dig.n >= tough, dust(id)); if (this.dig.n < tough) return; this.dig.key = ''; w.set(x, y, z, B.air); this.h.dug?.(x, y, z, id); g.sfx('break', 0.7); g.bits.burst(x + 0.5, y + 0.5, z + 0.5, dust(id), 12, 3.2); const o = T.BLOCK_DROP[id]; if (o) g.drop(x + 0.5, y + 0.5, z + 0.5, o); this.h.changed();
   }
   private erase(c: Cell): boolean {
     const w = this.g.world, [x, y, z] = c, q = w.propAt(x, z, y); if (inEve(x, z)) return false; if (q && q.y === y) { if (this.h.refuse(x, y, z)) return false; w.removeProp(q); this.now?.props.push({ add: false, type: q.type, x, y, z, rot: q.rot }); this.g.bits.burst(x + 0.5, y + 0.4, z + 0.5, ['#8cc156', '#cbbf9a'], 6, 2.4); return true; }
-    const id = w.get(x, y, z); if (!id || id === B.bedrock) return false; const up = w.propAt(x, z, y + 1); if (up && up.y === y + 1) this.now?.props.push({ add: false, type: up.type, x, y: y + 1, z, rot: up.rot }); this.now?.cells.push([x, y, z, id, 0]); w.set(x, y, z, 0); this.g.bits.burst(x + 0.5, y + 0.5, z + 0.5, dust(id), 5, 2.6); return true;
+    const id = w.get(x, y, z); if (!id || id === B.bedrock) return false; const up = w.propAt(x, z, y + 1); if (up && up.y === y + 1) this.now?.props.push({ add: false, type: up.type, x, y: y + 1, z, rot: up.rot }); this.now?.cells.push([x, y, z, id, 0]); w.set(x, y, z, 0); this.h.dug?.(x, y, z, id); this.g.bits.burst(x + 0.5, y + 0.5, z + 0.5, dust(id), 5, 2.6); return true;
   }
 
   /* ---------- second thoughts (creative) ---------- */

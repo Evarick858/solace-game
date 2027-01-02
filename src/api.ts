@@ -9,7 +9,7 @@ import type { SeasonId } from './seasons';
 export type Tier = 1 | 2 | 3 | 4 | 5 | 6; // stone, copper, iron, obsidian, diamond, extreme
 export const TIER_KEY = ['', 'stone', 'copper', 'iron', 'obsidian', 'diamond'] as const;
 export const TIER_COLOR = ['', '#9aa0b0', '#e8955f', '#dfe6ee', '#7a5bd6', '#6fe8f0', '#ff5a3c'] as const;
-export type WeaponClass = 'sword' | 'dagger' | 'axe' | 'spear' | 'bow' | 'pick';
+export type WeaponClass = 'sword' | 'dagger' | 'axe' | 'spear' | 'bow' | 'pick' | 'hoe' | 'sickle';
 export type CoreId = 'ember' | 'frost' | 'storm' | 'soul';
 export const CORE_COLOR: Record<CoreId, string> = { ember: '#ff8a3c', frost: '#8fe3ff', storm: '#ffe95c', soul: '#c08bff' };
 /** Item ids. Gear is `${WeaponClass}_${tierKey}` (sword_copper, pick_diamond...) plus two legends (shadowbane, widow_cutlass) and four Extreme weapons (heatstrike, skyreach, ashura, dawnpiercer). */
@@ -37,7 +37,7 @@ export type SetId = 'leather' | 'copper' | 'fur' | 'bone' | 'iron' | 'shell' | '
 export type SlotId = 'head' | 'chest' | 'legs' | 'feet';
 export type ArmorId = `${'helm' | 'armor' | 'legs' | 'boots'}_${SetId}`;
 export type Worn = Record<SlotId, ArmorId | null>;
-export type ItemId = MaterialId | FoodId | BlockItemId | ArmorId | `core_${CoreId}` | `${WeaponClass}_${'stone' | 'copper' | 'iron' | 'obsidian' | 'diamond'}` | 'shadowbane' | 'widow_cutlass' | 'heatstrike' | 'skyreach' | 'ashura' | 'dawnpiercer' | 'glider' | 'arrow' | 'rod' | 'whistle' | 'watering_can' | 'raft' | 'sailboat' | 'houseboat' | 'lightcart' | 'wagon_seat' | 'wagon_chest' | 'wagon_pen' | 'bottle_map' | 'map_keep' | 'map_galleon' | 'map_nest' | 'map_far' | 'map_door' | 'map_grave' | 'map_scrap' | 'dream_candle' | FishId | 'grilled_fish' | 'star_soup';
+export type ItemId = MaterialId | FoodId | BlockItemId | ArmorId | `core_${CoreId}` | `${WeaponClass}_${'stone' | 'copper' | 'iron' | 'obsidian' | 'diamond'}` | 'bucket' | 'bucket_water' | 'shadowbane' | 'widow_cutlass' | 'heatstrike' | 'skyreach' | 'ashura' | 'dawnpiercer' | 'glider' | 'arrow' | 'rod' | 'whistle' | 'watering_can' | 'raft' | 'sailboat' | 'houseboat' | 'lightcart' | 'wagon_seat' | 'wagon_chest' | 'wagon_pen' | 'bottle_map' | 'map_keep' | 'map_galleon' | 'map_nest' | 'map_far' | 'map_door' | 'map_grave' | 'map_scrap' | 'dream_candle' | FishId | 'grilled_fish' | 'star_soup';
 export interface ItemDef { id: ItemId; name: string; desc: string; kind: 'material' | 'food' | 'block' | 'armor' | 'core' | 'weapon' | 'gear'; stack: number; tier?: Tier; weapon?: WeaponClass; dmg?: number; heal?: number; def?: number; block?: number; prop?: string; core?: CoreId }
 export interface Stack { id: ItemId; n: number; core?: CoreId | null }
 export type Station = 'hand' | 'table' | 'forge' | 'campfire';
@@ -80,6 +80,7 @@ export interface BuildState { creative: boolean; brush: Brush; flying: boolean; 
 export interface Chart { k: 'keep' | 'galleon' | 'nest' | 'far' | 'door' | 'grave'; x: number; z: number; r: number; id: string; name: string; note: string; icon: string }
 export interface SaveState {
   /** 6.0: maps bought from the map seller and not walked out yet: what, middle and radius of the circle on the map, and the place itself */ charts?: Chart[];
+  /** 6.12: tilled ground with nothing on it yet (x, height of what would grow there, z, last day it was wet), open holes water can run through, and water carried there in a bucket */ soil?: [number, number, number, number][]; ditch?: [number, number, number][]; pond?: [number, number, number][]; /** 6.12: this garden is from before there were hoes, so what already grew goes on as it always did */ oldcrops?: string[];
   /** 5.5 */ ship?: import('./ship').ShipSave; trains?: import('./rails').Train[]; /** the X of the map being followed */ treasure?: { x: number; z: number };
   /** 5.4 */ boats?: { k: 'raft' | 'sailboat'; x: number; z: number; yaw: number }[]; /** when each sapling was planted */ sprouts?: Record<string, number>;
   /** 5.3: bodies that still hold what was carried */ graves?: { k: string; x: number; y: number; z: number; left: number; worn: Worn }[];

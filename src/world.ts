@@ -142,6 +142,8 @@ export const toEve = (x: number, z: number): [number, number] => [EVE.x + clamp(
 export const fromEve = (x: number, z: number): [number, number] => [HOME + (x - EVE.x) * EVE_K, HOME + (z - EVE.z) * EVE_K];
 type Edit = [number, number, number, number]; type Added = [string, number, number, number, number];
 
+/** what a fence holds hands with */ export const FENCY = new Set<string>(['fence', 'gate', 'gate_open']);
+/** east, west, south, north, then the corners */ export const WAYS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]] as const;
 export class World {
   chunks = new Map<string, Chunk>();
   /** Player changes since the seed: everything a save file needs. */
@@ -572,7 +574,8 @@ export class World {
   /** Forget chunks far from here; edits and gone props bring them back exactly as they were. */
   trim(cx: number, cz: number, far = 9) { for (const [k, c] of this.chunks) if (Math.max(Math.abs(c.cx - cx), Math.abs(c.cz - cz)) > far) this.chunks.delete(k); this.last = null; }
   /** Told about a placed prop that lost the ground under it. */ onLost: ((p: Prop) => void) | null = null;
-  set(x: number, y: number, z: number, id: number) {
+  /** `keep`: only the ground changes its kind, what grows on it stays */
+  set(x: number, y: number, z: number, id: number, keep = false) {
     if (y < 1 || y >= H) return;
     const cx = Math.floor(x / CS), cz = Math.floor(z / CS), i = x - cx * CS, j = z - cz * CS, c = this.chunk(cx, cz);
     const k = x + ',' + y + ',' + z, ck = cx + ',' + cz; let e = this.edits.get(k);
@@ -583,6 +586,7 @@ export class World {
       const n = this.chunks.get(Math.floor((x + dx) / CS) + ',' + Math.floor((z + dz) / CS));
       if (n) n.dirty = true;
     }
+    this.refence(x, y, z); if (keep) return;
     // small plants standing on or in this cell disappear
     for (const p of c.props) if (p.x === x && p.z === z && (p.y === y || p.y === y + 1) && !KEEP.has(p.type)) { const own = this.addedProps.some(a => a[1] === p.x && a[2] === p.y && a[3] === p.z && a[0] === p.type); this.removeProp(p); if (own) this.onLost?.(p); break; }
   }
@@ -616,14 +620,24 @@ export class World {
   addProp(type: PropType, x: number, y: number, z: number, rot = 0): Prop {
     const c = this.chunk(Math.floor(x / CS), Math.floor(z / CS)), p = this.make(type, x, y, z, rot);
     for (const q of c.props) if (q.x === x && q.z === z && Math.abs(q.y - y) < 1) { this.removeProp(q); break; }
-    c.props.push(p); c.propsDirty = true; this.addedProps.push([type, x, y, z, rot & 3]); if (type === 'stringpost') this.relink(x, z);
+    c.props.push(p); c.propsDirty = true; this.addedProps.push([type, x, y, z, rot & 3]); if (FENCY.has(type)) this.refence(x, y, z); if (type === 'stringpost') this.relink(x, z);
     return p;
   }
   removeProp(p: Prop) {
     const c = this.chunk(Math.floor(p.x / CS), Math.floor(p.z / CS)), n = c.props.length;
-    c.props = c.props.filter(q => q !== p); if (c.props.length === n) return; c.propsDirty = true;
+    c.props = c.props.filter(q => q !== p); if (c.props.length === n) return; c.propsDirty = true; if (FENCY.has(p.type)) this.refence(p.x, p.y, p.z);
     const i = this.addedProps.findIndex(a => a[1] === p.x && a[2] === p.y && a[3] === p.z && a[0] === p.type);
     if (i >= 0) this.addedProps.splice(i, 1); else this.goneProps.add(p.x + ',' + p.z); if (p.type === 'stringpost') this.relink(p.x, p.z);
+  }
+  /** the fences next to a change are drawn anew */
+  private refence(x: number, y: number, z: number) { for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const n = this.chunks.get(Math.floor((x + i) / CS) + ',' + Math.floor((z + j) / CS)); if (n && !n.propsDirty && n.props.some(p => p.type === 'fence' && Math.abs(p.x - x) < 2 && Math.abs(p.z - z) < 2 && Math.abs(p.y - y) < 2)) n.propsDirty = true; } }
+  /** Where a fence reaches out to. Eight ways, two bits each: 0 nothing, 1 level, 2 one step up, 3 one step down. */
+  fenceJoin(p: Prop): number {
+    let m = 0, n = 0; const at = (i: number, j: number): number => { const X = p.x + i, Z = p.z + j; for (const [d, v] of [[0, 1], [1, 2], [-1, 3]]) { const q = this.propAt(X, Z, p.y + d); if (q && q.y === p.y + d && FENCY.has(q.type)) return v; } return 0; };
+    for (let k = 0; k < 4; k++) { const v = at(WAYS[k][0], WAYS[k][1]); if (v) { m |= v << (k * 2); n++; } }
+    for (let k = 4; k < 8; k++) { const [i, j] = WAYS[k]; if (at(i, 0) || at(0, j)) continue; const v = at(i, j); if (v) { m |= v << (k * 2); n++; } } // across a corner, when nothing else closes it
+    if (n < 2) for (let k = 0; k < 4 && n < 2; k++) { if ((m >> (k * 2)) & 3) continue; const id = this.get(p.x + WAYS[k][0], p.y, p.z + WAYS[k][1]); if (id && (!n || (m >> ((k ^ 1) * 2)) & 3)) { m |= 1 << (k * 2); n++; } } // the end of a row leans on a wall
+    return m;
   }
   /** Strings of lanterns hang by themselves between posts up to 7 cells apart: each post reaches for its two nearest neighbours further along. */
   private linksOf(x: number, y: number, z: number): [number, number, number][] {

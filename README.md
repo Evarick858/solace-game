@@ -1,4 +1,4 @@
-# Solace 6.1: Made by Hand
+# Solace 6.12: Good Ground
 
 Satu cahaya kecil melawan kegelapan yang sangat besar. Dunia balok 3D yang terlihat seperti pixel art, dilihat dari atas.
 
@@ -38,6 +38,23 @@ Di HP, tombol sentuh muncul sendiri. Separuh kiri layar untuk jalan (ketuk sekal
 Gali tanpa tombol: diamkan jari di balok atau pohon selama 1 detik; alat yang cocok dipilih sendiri. Ketuk layar untuk menyerang ke arah itu; tombol besar menyerang ke arah stik.
 
 Gali dan pasang di HP: tahan tombol aksi, muncul tanda "+", geser jari yang sama untuk memindahkannya. Posisi dan ukuran tombol bisa diatur: Menu, Settings, Move the buttons.
+
+## Yang baru di 6.12
+
+- **Cangkul.** Benih cuma bisa ditanam di lahan yang sudah dicangkul. Batu dan tembaga: 1 kotak; besi dan obsidian: 3; berlian: 9.
+- **Parit.** Gali tanah dari tepi danau atau sungai, airnya ikut mengalir sampai 12 balok. Lahan sampai 3 balok dari air selalu basah.
+- **Lahan kering.** Tanaman berhenti tumbuh tapi tidak mati. Lahan kosong yang kering 2 hari kembali jadi tanah. Hujan dan watering can tetap menyiram.
+- **Bucket.** Ambil air, tuang ke lubang untuk kolam kecil, atau siram lahan 3x3.
+- **Sabit.** Memanen yang matang di depanmu (3x3 sampai 5x5) dan menanamnya lagi. Bisa menyerang, tapi lambat dan lemah.
+- **Pagar** saling nyambung: lurus, sudut, miring, gerbang, naik turun satu balok, dan ke tembok. Hewan tidak bisa menyelinap lewat sudutnya.
+- Kebun yang sudah ditanam sebelum 6.12 tetap tumbuh dengan aturan lama.
+
+## Yang baru di 6.11
+
+- Musuh harus melihat atau mendengar kamu dulu. Tanah, tembok, dan atap menghalangi pandangan mereka.
+- Suara terdengar lebih jauh kalau kamu lari, menggali, atau bertarung. Dari balik tembok, suara keras yang dekat hanya memberi mereka perkiraan tempat (tanda "?").
+- Kalau kehilangan kamu, mereka memeriksa tempat terakhir kamu terlihat, melihat sekeliling, lalu pergi.
+- Mereka mencari jalan memutari tembok atau lewat pintu. Kalau tidak ada jalan, mereka menyerah.
 
 ## Yang baru di 6.10
 

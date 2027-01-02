@@ -56,6 +56,17 @@ const LEAFY: Record<string, string[][]> = {
 };
 const CLOTH = ['#d9654f', '#3f9c94', '#7d63b4', '#e8a040'];
 
+/** A fence between its neighbours: way x, way z, and whether that one stands a step higher or lower. */
+export function fenceShape(b: Builder, to: number[][]) {
+  const p = new Pen(b), straight = to.length === 2 && to[0][0] === -to[1][0] && to[0][1] === -to[1][1];
+  p.limb([0, 0, 0], straight ? 0.05 : 0.07, [0, straight ? 0.9 : 0.98, 0], straight ? 0.04 : 0.055, straight ? '#8a5650' : '#7a4a46', 4); if (!straight) b.box(-0.085, 0.96, -0.085, 0.17, 0.06, 0.17, c('#a5674e'));
+  for (const [i, j, up] of to) {
+    const e = i && j ? 0.5 : 0.51, l = Math.hypot(i, j), nx = -j / l, nz = i / l, at = (t: N, y: N, o: N) => [i * e * t + nx * o, y + up * 0.5 * t, j * e * t + nz * o];
+    p.limb(at(0.62, 0, 0), 0.045, at(0.62, 0.86, 0.02), 0.034, '#8a5650', 4);
+    for (let k = 0; k < 4; k++) { const y = 0.16 + k * 0.18, s = (k & 1 ? 1 : -1) * (i + j * 2 > 0 ? 1 : -1); p.limb(at(0, y, 0.05 * s), 0.046, at(0.62, y + 0.01, -0.06 * s), 0.046, k & 1 ? '#c08a58' : '#d6a264', 4); p.limb(at(0.62, y + 0.01, -0.06 * s), 0.046, at(1.03, y, 0.03 * s), 0.046, k & 1 ? '#d6a264' : '#c08a58', 4); }
+  }
+}
+
 /** Draws one prop into b. Returns false for the types that still live in mesh.ts. */
 export function buildProp(b: Builder, type: PropType, v: number): boolean {
   const p = new Pen(b), box = (x: N, y: N, z: N, w: N, h: N, d: N, k: string | RGB, g = 1, m = 63) => b.box(x, y, z, w, h, d, typeof k === 'string' ? c(k, g) : k, m, p.sw), R = (i: N, s: N) => hash(i, v, s);

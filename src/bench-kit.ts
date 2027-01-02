@@ -76,10 +76,10 @@ const shade = new Map<string, THREE.Color>();
 export function colourOf(id: string): THREE.Color { let c = shade.get(id); if (c) return c; const cv = iconBitmap(id), S = cv.width, d = cv.getContext('2d')!.getImageData(0, 0, S, S).data, s = [0, 0, 0]; let n = 0; for (let i = 0; i < S * S; i++) { if (d[i * 4 + 3] < 128) continue; const v = Math.max(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]), w = v < 70 ? 0.1 : 1; for (let k = 0; k < 3; k++) s[k] += d[i * 4 + k] * w; n += w; } c = new THREE.Color().setRGB(s[0] / n / 255, s[1] / n / 255, s[2] / n / 255, THREE.SRGBColorSpace); shade.set(id, c); return c; }
 /** three colours for chips and dust */ export const crumbs = (id: string) => { const c = colourOf(id); return [1.3, 1, 0.7].map(k => '#' + c.clone().multiplyScalar(k).getHexString()); };
 
-const LENGTH: Record<string, N> = { pick: 7, axe: 7.2, sword: 7.6, spear: 9, dagger: 5.4, bow: 7.4 };
+const LENGTH: Record<string, N> = { pick: 7, axe: 7.2, sword: 7.6, spear: 9, dagger: 5.4, bow: 7.4, hoe: 7.4, sickle: 6.4 };
 /** A tool as boxes lying on the table, head away from us, split into what each place turns into. Without a recipe everything is in T. */
 export function laidOut(item: string, r: Recipe | null): Partial<Record<Key, Box[]>> {
-  const cls = weaponClass(item); if (!cls) return {}; const grip = themeOf(item).grip as readonly string[], up = cls === 'pick' || cls === 'axe' || cls === 'bow', src = weaponBoxes(item), lo = Math.min(...src.map(b => b[2])), hi = Math.max(...src.map(b => b[2] + b[5])), S = Math.min(LENGTH[cls] / (hi - lo), 8), mid = (lo + hi) / 2;
+  const cls = weaponClass(item); if (!cls) return {}; const grip = themeOf(item).grip as readonly string[], up = cls === 'pick' || cls === 'axe' || cls === 'bow' || cls === 'hoe', src = weaponBoxes(item), lo = Math.min(...src.map(b => b[2])), hi = Math.max(...src.map(b => b[2] + b[5])), S = Math.min(LENGTH[cls] / (hi - lo), 8), mid = (lo + hi) / 2;
   const at = r ? plan(r).at : {}, woody = (k: Key) => at[k] === 'wood', parts: Partial<Record<Key, Box[]>> = {}, put = (k: Key, b: Box) => (parts[k] ??= []).push(b);
   for (const [x, y, z, w, h, d, c] of src) {
     const b: Box = up ? [y * S, x * S, (mid - z - d) * S, h * S, w * S, d * S, c] : [x * S, y * S, (mid - z - d) * S, w * S, h * S, d * S, c], u = b[0] + b[3] / 2, v = b[2] + b[5] / 2; if (!r || !shaped(r)) { put(grip.includes(c.replace('*', '')) ? 'B' : 'T', b); continue; }

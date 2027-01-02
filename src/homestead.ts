@@ -72,16 +72,16 @@ export class Homestead {
 
   /* ---------- watering ---------- */
   private get water() { return this.g.creative ? CAN : this.f.can ?? 0; }
-  private shore() { const w = this.g.world, p = this.g.hero.pos, X = Math.floor(p.x), Z = Math.floor(p.z); for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (w.isWater(X + i, Z + j) && Math.abs(p.y - 12) < 3) return true; return false; }
+  private shore() { const w = this.g.world, q = this.g.hero.pos; if (this.farm.source(q.x, q.y, q.z)) return true; const p = q, X = Math.floor(p.x), Z = Math.floor(p.z); for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (w.isWater(X + i, Z + j) && Math.abs(p.y - 12) < 3) return true; return false; }
   private can(held: boolean): HomeUse {
     const g = this.g; if (!g.count('watering_can')) return null; const p = g.hero.pos;
     if (this.water < CAN && this.shore() && (held || (this.water < 4 && g.save.crops.length))) return { label: 'Fill the can', go: () => { this.f.can = CAN; g.sfx('splash', 0.5); g.ui.toast(`Watering can: ${CAN} of ${CAN}`, 'watering_can'); } };
     const dry = this.farm.thirsty(p.x, p.z, p.y, 2.6); if (!dry.length || (this.water <= 0 && !held)) return null;
-    if (this.water <= 0) return { label: 'Water the crops', go: () => g.say('Lumi: The can is empty. Any river or lake will do.', 3) };
-    return { label: 'Water the crops', go: () => { const l = dry.slice(0, this.water); for (const c of l) { this.farm.soak(c); g.bits.burst(c[1] + 0.5, c[2] + 0.55, c[3] + 0.5, ['#8fd0f0', '#d8f2ff', '#5aa8dc'], 7, 1.7); } if (!g.creative) this.f.can = this.water - l.length; g.sfx('splash', 0.35); g.log('watered'); if (!this.f['l:water']) { this.f['l:water'] = 1; g.say('Lumi: Dark soil is wet soil. It grows about twice as fast until tomorrow. Rain does it for free.', 5); } } };
+    if (this.water <= 0) return { label: 'Water the crops', go: () => g.say('Lumi: The can is empty. Any river, lake or ditch will do.', 3) };
+    return { label: 'Water the crops', go: () => { const l = dry.slice(0, this.water); for (const c of l) { this.farm.soak(c); g.bits.burst(c[1] + 0.5, c[2] + 0.55, c[3] + 0.5, ['#8fd0f0', '#d8f2ff', '#5aa8dc'], 7, 1.7); } if (!g.creative) this.f.can = this.water - l.length; g.sfx('splash', 0.35); g.log('watered'); if (!this.f['l:water']) { this.f['l:water'] = 1; g.say('Lumi: Dark soil is wet soil, and crops only grow in wet soil. This lasts until tomorrow. Rain does it for free, and a ditch does it for good.', 5); } } };
   }
   /** The can was used like a tool. */
-  swing(): boolean { const u = this.can(true); if (!u) { this.g.say(this.water > 0 ? 'Lumi: Stand closer to something thirsty.' : 'Lumi: The can is empty. Any river or lake will do.', 2.5); return false; } u.go(); return true; }
+  swing(): boolean { const u = this.can(true); if (!u) { this.g.say(this.water > 0 ? 'Lumi: Stand closer to something thirsty.' : 'Lumi: The can is empty. Any river, lake or ditch will do.', 2.5); return false; } u.go(); return true; }
 
   /* ---------- what F does ---------- */
   find(p: Prop | null): HomeUse {

@@ -5,7 +5,7 @@ import { SETS, SET_IDS, SLOTS4, nothingOn, pieceDef, pieceId } from './armor';
 import type { CoreId, Inventory, ItemDef, ItemId, Recipe, SetId, Stack, Station, Tier, WeaponClass } from './api';
 
 export const SLOTS = 40, HOTBAR = 8;
-export const CLASSES: WeaponClass[] = ['sword', 'dagger', 'axe', 'spear', 'bow', 'pick'];
+export const CLASSES: WeaponClass[] = ['sword', 'dagger', 'axe', 'spear', 'bow', 'pick', 'hoe', 'sickle'];
 /** Looked up by name because world.ts may gain these ids later. */
 const blk = (name: string): number | undefined => (B as Record<string, number>)[name];
 
@@ -161,8 +161,8 @@ const coreText: Record<CoreId, [string, string]> = {
 for (const c of Object.keys(CORE_COLOR) as CoreId[]) def(`core_${c}`, coreText[c][0], 'core', coreText[c][1], { core: c, stack: 20 });
 
 /* ---------- weapons and tools ---------- */
-const CLASS_NAME: Record<WeaponClass, string> = { sword: 'sword', dagger: 'dagger', axe: 'axe', spear: 'spear', bow: 'bow', pick: 'pickaxe' };
-const CLASS_MULT: Record<WeaponClass, number> = { sword: 1, dagger: 0.6, axe: 1.4, spear: 0.95, bow: 1.1, pick: 0.6 };
+const CLASS_NAME: Record<WeaponClass, string> = { sword: 'sword', dagger: 'dagger', axe: 'axe', spear: 'spear', bow: 'bow', pick: 'pickaxe', hoe: 'hoe', sickle: 'sickle' };
+const CLASS_MULT: Record<WeaponClass, number> = { sword: 1, dagger: 0.6, axe: 1.4, spear: 0.95, bow: 1.1, pick: 0.6, hoe: 0.5, sickle: 0.6 };
 const gearText: Record<WeaponClass, [string, string, string, string, string]> = {
   sword: ['More of a sharp opinion than a sword.', 'Bright, quick, a little proud.', 'Does exactly what a sword should.', 'Drinks the light, then swings.', 'Leaves a rainbow, briefly.'],
   dagger: ['Good for apples and emergencies.', 'Small enough to be a secret.', 'Two quick words in a long talk.', 'You feel it before you see it.', 'So thin it cuts the quiet.'],
@@ -170,6 +170,8 @@ const gearText: Record<WeaponClass, [string, string, string, string, string]> = 
   spear: ['A pointy stick with a point.', 'Keeps trouble at arm\'s length.', 'Two arm\'s lengths, even.', 'Hooks on the way out. Sorry.', 'Three points, all of them excellent.'],
   bow: ['It bends. That is the main thing.', 'Sings one low, happy note.', 'Pulls hard, flies straight.', 'Arrows leave without a sound.', 'Strung with a single ray of light.'],
   pick: ['Rock against rock. Rock wins.', 'Bites through copper like stale bread.', 'Goes deep and asks for more.', 'The mountain steps aside.', 'Knock, and the world opens.'],
+  hoe: ['Turns grass into plans.', 'The ground sits up and listens.', 'Three furrows at a stroke.', 'The worms have been informed.', 'A whole bed in one breath.'],
+  sickle: ['Cuts what is ripe, three rows of it.', 'Reaches a little further.', 'Five rows wide, and polite about it.', 'The field lies down by itself.', 'A harvest in a single sweep.'],
 };
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 for (const w of CLASSES) for (let t = 1; t <= 5; t++) {
@@ -219,7 +221,9 @@ def('rope_bridge', 'Rope bridge', 'block', 'Built one step ahead of your feet. D
 def('elder_wood', 'Elder wood', 'block', 'Warm to the touch, and older than the village.', { block: B.elder_wood });
 def('sapling', 'Sapling', 'block', 'Plant it in soil. Two nights, and it is a tree.', { prop: 'sapling' });
 def('elder_seed', 'Elder seed', 'block', 'Plant it with room all around. Four nights, and you can live in it.', { prop: 'elder_sapling', stack: 20 });
-def('watering_can', 'Watering can', 'gear', 'Fill it at any water. Wet soil grows twice as fast until morning.', { stack: 1 });
+def('watering_can', 'Watering can', 'gear', 'Fill it at any water. Wets tilled ground until morning.', { stack: 1 });
+def('bucket', 'Bucket', 'gear', 'Scoops water out of a lake, a river or a ditch.', { stack: 1 });
+def('bucket_water', 'Bucket of water', 'gear', 'Pour it into a hole for a small pond, or over a garden bed.', { stack: 1 });
 
 for (const [id, t] of [['puffwheat', 'Bloomtide and High Sun'], ['sunroot', 'Bloomtide'], ['emberpepper', 'High Sun'], ['moonmelon', 'High Sun'], ['pumpkin', 'Amberfall'], ['frostberry', 'the Long White'], ['frostkale', 'Amberfall and the Long White']] as const) defs[`seed_${id}`].desc += ` Grows best in ${t}.`;
 export const ITEMS: Record<ItemId, ItemDef> = defs;
@@ -227,10 +231,10 @@ export const ITEMS: Record<ItemId, ItemDef> = defs;
 /* ---------- recipes ---------- */
 const r = (at: Station, out: ItemId, n: number, cost: Recipe['cost']): Recipe => ({ at, out, n, cost });
 /** Ingot count per class, so a dagger is cheap and an axe is not. */
-const METAL: Record<WeaponClass, number> = { sword: 3, dagger: 2, axe: 4, spear: 2, bow: 2, pick: 3 };
-const HAFT: Record<WeaponClass, number> = { sword: 1, dagger: 1, axe: 2, spear: 3, bow: 3, pick: 2 };
+const METAL: Record<WeaponClass, number> = { sword: 3, dagger: 2, axe: 4, spear: 2, bow: 2, pick: 3, hoe: 2, sickle: 2 };
+const HAFT: Record<WeaponClass, number> = { sword: 1, dagger: 1, axe: 2, spear: 3, bow: 3, pick: 2, hoe: 3, sickle: 1 };
 const gear = (at: Station, tier: 'stone' | 'copper' | 'iron' | 'obsidian' | 'diamond', extra: Recipe['cost'], more = 0) =>
-  (['pick', 'axe', 'sword', 'spear', 'dagger', 'bow'] as WeaponClass[]).map(w =>
+  (['pick', 'axe', 'hoe', 'sickle', 'sword', 'spear', 'dagger', 'bow'] as WeaponClass[]).map(w =>
     r(at, `${w}_${tier}`, 1, { ...(w === 'bow' && tier === 'stone' ? {} : { [tier]: METAL[w] + more }), wood: HAFT[w], ...(w === 'bow' ? { fiber: 3 } : {}), ...extra }));
 
 /** Four recipes a set, sometimes with a second way to make them. */
@@ -265,7 +269,7 @@ export const RECIPES: Recipe[] = [
   r('table', 'houseboat', 1, { plank: 60, elder_wood: 12, fiber: 20, wool: 10, iron: 6 }), r('table', 'rail', 12, { stone: 8, light_shard: 1, wood: 2 }), r('forge', 'lightcart', 1, { iron: 6, plank: 8, light_shard: 4 }), r('table', 'wagon_seat', 1, { plank: 12, wool: 4, iron: 3 }), r('table', 'wagon_chest', 1, { plank: 14, iron: 3 }), r('table', 'wagon_pen', 1, { wood: 14, fiber: 6, iron: 3 }), r('table', 'pulley', 1, { wood: 6, fiber: 8, iron: 2 }), r('table', 'sealamp', 1, { stone_brick: 8, glass: 4, light_shard: 2 }),
   r('campfire', 'dream_candle', 1, { honey: 2, stardust: 1, light_shard: 1 }), r('table', 'lone_door', 1, { plank: 10, yesterlight: 6, light_shard: 2 }), r('forge', 'evelamp', 1, { glass: 2, copper: 2, yesterlight: 4 }),
   r('hand', 'raft', 1, { wood: 10, fiber: 6 }), r('table', 'sailboat', 1, { plank: 18, wool: 6, fiber: 8, copper: 3 }), r('hand', 'ladder', 4, { wood: 3 }), r('table', 'rope_ladder', 1, { fiber: 8, wood: 2 }), r('table', 'rope_bridge', 6, { fiber: 4, plank: 3 }), r('hand', 'plank', 3, { elder_wood: 1 }), r('hand', 'sapling', 1, { apple: 1, soil: 1 }), r('hand', 'elder_seed', 1, { sapling: 3, light_shard: 2 }),
-  r('table', 'watering_can', 1, { copper: 3, wood: 1 }), r('table', 'gate', 1, { wood: 3, fiber: 1 }), r('table', 'nestbox', 1, { plank: 3, fiber: 4 }), r('table', 'larder', 1, { plank: 8, copper: 2 }), r('forge', 'stove', 1, { iron: 5, stone: 8 }), r('hand', 'seed_frostkale', 2, { frostkale: 1 }), r('hand', 'seed_frostkale', 2, { seed_puffwheat: 2, snow: 1 }),
+  r('table', 'watering_can', 1, { copper: 3, wood: 1 }), r('table', 'bucket', 1, { plank: 3, copper: 1 }), r('table', 'gate', 1, { wood: 3, fiber: 1 }), r('table', 'nestbox', 1, { plank: 3, fiber: 4 }), r('table', 'larder', 1, { plank: 8, copper: 2 }), r('forge', 'stove', 1, { iron: 5, stone: 8 }), r('hand', 'seed_frostkale', 2, { frostkale: 1 }), r('hand', 'seed_frostkale', 2, { seed_puffwheat: 2, snow: 1 }),
   r('campfire', 'kale_soup', 1, { frostkale: 2, sunroot: 1 }), r('campfire', 'porridge', 1, { milk: 1, puffwheat: 2 }), r('campfire', 'miners_pie', 1, { meat: 1, pumpkin: 1, puffwheat: 2 }), r('campfire', 'fish_chowder', 1, { fish_perch: 1, milk: 1, sunroot: 1 }), r('campfire', 'fish_chowder', 1, { fish_minnow: 2, milk: 1, sunroot: 1 }), r('campfire', 'berry_jam', 2, { berries: 5, honey: 1 }), r('campfire', 'smoked_meat', 2, { meat: 2, wood: 2 }),
   r('campfire', 'steak', 1, { meat: 1 }), r('campfire', 'roast_poultry', 1, { poultry: 1 }), r('campfire', 'omelette', 1, { egg: 2 }), r('campfire', 'hunter_stew', 1, { meat: 2, sunroot: 1, mushroom: 2 }), r('campfire', 'cheese', 1, { milk: 2 }), r('campfire', 'honey_cake', 1, { honey: 2, puffwheat: 3, egg: 1 }), r('hand', 'fruit_bowl', 1, { mango: 1, coconut: 1, berries: 2 }), r('campfire', 'gel_jelly', 1, { gel: 2, berries: 2 }), r('campfire', 'truffle_roast', 1, { meat: 2, truffle: 1, honey: 1 }), r('campfire', 'glow_soup', 1, { glowcap: 3, milk: 1 }), r('campfire', 'pumpkin_pie', 1, { pumpkin: 1, puffwheat: 2, egg: 1 }), r('campfire', 'frost_sorbet', 1, { frostberry: 3, snow: 2, honey: 1 }),
   r('hand', 'seed_pumpkin', 2, { pumpkin: 1 }), r('hand', 'seed_frostberry', 1, { frostberry: 2 }), r('hand', 'arrow', 8, { feather: 2, wood: 1, stone: 1 }), r('table', 'arrow', 10, { stinger: 1, feather: 1, wood: 1 }), r('table', 'glider', 1, { wing: 4, hide: 2, wood: 4 }), r('table', 'rod', 1, { bamboo: 3, silk: 2 }),
@@ -291,7 +295,7 @@ export const CATEGORY: Record<string, ItemId[]> = {
   Light: ['evelamp', 'crystal_lamp', 'torch', 'lantern', 'lamppost', 'stringpost', 'amber_lamp', 'campfire'],
   'Village and garden': ['well', 'fountain', 'handcart', 'woodpile', 'laundry', 'rosearch', 'scarecrow', 'birdhouse', 'letterbox', 'picnic', 'topiary', 'flowerbox'],
   Furniture: ['stove', 'larder', 'nestbox', 'beehive', 'trough', 'hide_rug', 'silk_net', 'skull_post', 'table', 'forge', 'chest', 'bed', 'chair', 'stool', 'bench', 'roundtable', 'shelf', 'rug', 'potrack', 'easel', 'flowerpot', 'planter', 'banner', 'windchime', 'statue', 'haystack'],
-  Tools: [...gearOf(['pick', 'axe']), 'watering_can', 'rod', 'glider', 'whistle', 'raft', 'sailboat', 'houseboat', 'lightcart', 'wagon_seat', 'wagon_chest', 'wagon_pen', 'bottle_map', 'dream_candle', 'map_keep', 'map_galleon', 'map_nest', 'map_far', 'map_door', 'map_grave', 'map_scrap'],
+  Tools: [...gearOf(['pick', 'axe', 'hoe', 'sickle']), 'watering_can', 'bucket', 'bucket_water', 'rod', 'glider', 'whistle', 'raft', 'sailboat', 'houseboat', 'lightcart', 'wagon_seat', 'wagon_chest', 'wagon_pen', 'bottle_map', 'dream_candle', 'map_keep', 'map_galleon', 'map_nest', 'map_far', 'map_door', 'map_grave', 'map_scrap'],
   Weapons: [...gearOf(['sword', 'dagger', 'spear', 'bow']), 'shadowbane', 'widow_cutlass', 'heatstrike', 'skyreach', 'ashura', 'dawnpiercer', 'arrow', 'core_ember', 'core_frost', 'core_storm', 'core_soul'],
   Armour: SET_IDS.flatMap(set => SLOTS4.map(slot => pieceId(set, slot))),
   Garden: ['seed_frostkale', 'frostkale', 'seed_pumpkin', 'seed_frostberry', 'seed_puffwheat', 'seed_sunroot', 'seed_emberpepper', 'seed_moonmelon', 'puffwheat', 'sunroot', 'emberpepper', 'moonmelon'],

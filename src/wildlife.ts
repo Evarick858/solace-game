@@ -85,6 +85,7 @@ export class Wildlife {
   /** Can something stand (or float) in this cell? */
   private free(x: number, y: number, z: number, self?: Animal): boolean {
     const w = this.g.world, X = Math.floor(x), Z = Math.floor(z), wet = w.isWater(X, Z) && y < WATER_Y + 0.6; if (wet && !(self && (self.wade || self.k.swim || self.k.lift))) return false; if (w.get(X, Math.floor(y + 0.1), Z) || w.get(X, Math.floor(y + 0.9), Z) || (self && self.tall > 1.75 && w.get(X, Math.floor(y + 1.7), Z))) return false; const p = w.propAt(X, Z, y);
+    if (self && !self.k.lift && X !== Math.floor(self.x) && Z !== Math.floor(self.z)) { const shut = (a: number, b: number) => { const q = w.propAt(a, b, y); return !!q && (q.type === 'fence' || q.type === 'gate') && Math.abs(q.y - y) < 1.2; }; if (shut(X, Math.floor(self.z)) && shut(Math.floor(self.x), Z)) return false; } // no slipping through where two fences touch at a corner
     return !(p && SOLID_PROP[p.type] && Math.abs(p.y - y) < 1.2 && !(self && Math.floor(self.x) === X && Math.floor(self.z) === Z));
   }
   /** Wide animals also need room at the shoulders. */

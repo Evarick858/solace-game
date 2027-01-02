@@ -2,7 +2,7 @@
 import { TIER_KEY } from './api';
 import type { WeaponClass } from './api';
 
-const CLASSES: WeaponClass[] = ['sword', 'dagger', 'axe', 'spear', 'bow', 'pick'];
+const CLASSES: WeaponClass[] = ['sword', 'dagger', 'axe', 'spear', 'bow', 'pick', 'hoe', 'sickle'];
 /** The four Extreme weapons of the first Solace, tier 6. The class only says how the rest of the game treats them; extreme.ts moves them. */
 export const EXTREME = { heatstrike: 'axe', skyreach: 'spear', ashura: 'dagger', dawnpiercer: 'bow' } as const;
 export type ExtremeId = keyof typeof EXTREME;

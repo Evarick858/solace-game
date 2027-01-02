@@ -84,7 +84,7 @@ export function sample(c: Clip, u: number, out: Float32Array | number[]) {
 
 /** The pose held while the last blow of a series is charged. */
 export const WINDUP: Record<WeaponClass, number[]> = (() => {
-  const one = (m: Move, i: number) => MOVES[m].k[i].slice(1); return { sword: one('swX', 0), dagger: one('dgX', 1), axe: one('axX', 0), spear: one('spX', 1), pick: one('pkX', 0), bow: clip(0, [[0, -1.52, 0.75, 0, -1.52, -0.75, 0, -1.25, -0.25, 0, 0, -0.45, 0.4, 0.5, 0.3, 0, 0.3, 0]]).k[0].slice(1) };
+  const one = (m: Move, i: number) => MOVES[m].k[i].slice(1); return { sword: one('swX', 0), dagger: one('dgX', 1), axe: one('axX', 0), spear: one('spX', 1), pick: one('pkX', 0), hoe: one('pkX', 0), sickle: one('scythe', 1), bow: clip(0, [[0, -1.52, 0.75, 0, -1.52, -0.75, 0, -1.25, -0.25, 0, 0, -0.45, 0.4, 0.5, 0.3, 0, 0.3, 0]]).k[0].slice(1) };
 })();
 WINDUP.sword[9] = WINDUP.pick[9] = 0;
 
@@ -94,13 +94,13 @@ export function carry(T: Float32Array | number[], cls: WeaponClass | 'twin' | nu
   const swing = -s * 0.95 * m, bend = mix(0.3, 1.25);
   switch (cls) {
     // held low beside the leg, edge down, point just off the ground (actors.ts turns the blade); running, it trails behind
-    case 'sword': set(0.02 + (0.33 + s * 0.3) * far, mix(0.06, -0.2), mix(-0.14, -0.1), 0.5 + 2.1 * far + br, mix(0.75, 0.4), mix(-0.1, 0) + swing, 0.12, bend, mix(-0.08, -0.12) - s * 0.12 * m, mix(0.02, 0.2)); break;
+    case 'sickle': case 'sword': set(0.02 + (0.33 + s * 0.3) * far, mix(0.06, -0.2), mix(-0.14, -0.1), 0.5 + 2.1 * far + br, mix(0.75, 0.4), mix(-0.1, 0) + swing, 0.12, bend, mix(-0.08, -0.12) - s * 0.12 * m, mix(0.02, 0.2)); break;
     // Ashura, a blade in each hand: both hang wide and low; running, both stream back along the hips, one a little before the other
     case 'twin': set(0.05 + (0.5 + s * 0.2) * far, 0, mix(-0.26, -0.3), 0.55 + 2.1 * far + br, mix(0.75, 0.35), 0.05 + (0.5 - s * 0.2) * far, mix(0.26, 0.3), mix(0.75, 0.35), -s * 0.1 * m, mix(0.06, 0.32)); break;
     // crouched, hands up; running, both arms stream behind
     case 'dagger': set(mix(-0.85, 0.75 + s * 0.12), mix(0.15, -0.25), 0, -0.15 + 2.35 * far + br, mix(1.15, 0.15), mix(-0.95, 0.75 - s * 0.12), mix(0.1, 0.25), mix(1.45, 0.15), mix(-0.25, 0) - s * 0.1 * m, mix(0.14, 0.42)); break;
     // over the shoulder
-    case 'axe': case 'pick': set(mix(-0.75, -0.85 + s * 0.1), 0.1, 0, -2.45 + br + Math.abs(s) * 0.08 * m, 1.75, mix(-0.02, 0) + swing, 0.12, bend, mix(0.08, 0) - s * 0.1 * m, mix(0.03, 0.15)); break;
+    case 'axe': case 'pick': case 'hoe': set(mix(-0.75, -0.85 + s * 0.1), 0.1, 0, -2.45 + br + Math.abs(s) * 0.08 * m, 1.75, mix(-0.02, 0) + swing, 0.12, bend, mix(0.08, 0) - s * 0.1 * m, mix(0.03, 0.15)); break;
     // upright like a staff; running, levelled at the hip
     case 'spear': set(mix(-0.75, -0.2 + s * 0.12), mix(-0.25, -0.12), 0, mix(-1.52, -0.12) + br, mix(0.85, 0.95), mix(-0.02, -0.5) + swing * 0.6, 0.12, bend, mix(-0.1, -0.2) - s * 0.08 * m, mix(0, 0.2)); break;
     case 'bow': set(mix(-0.35, -0.3 + s * 0.35), mix(-0.15, 0), 0, mix(-0.75, -0.25) + br, mix(0.5, 0.9), mix(-0.05, 0) + swing, 0.1, bend, -s * 0.12 * m, mix(0.01, 0.18)); break;

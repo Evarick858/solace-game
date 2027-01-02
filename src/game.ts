@@ -138,7 +138,8 @@ const g = {
 } as unknown as Game;
 const sound = g.sound = new Sound(), ui = new UI(g); g.ui = ui; ui.bench = new BenchScreen(view);
 const enemies = g.enemies = new Enemies(g), npcs = g.npcs = new Npcs(g), combat = new HeroCombat(g), ambience = new Ambience(g), wildlife = new Wildlife(g), beacons = new BeaconFx(g), story = new Story(g), rites = new Rites(g, enemies);
-const stars = new Stars(g), powers = new Powers(g, enemies, combat, stars), events = new Events(g, enemies), dream = new Dream(g, enemies, stars, powers), wishes = new Wishes(g), journal = new Journal(g, enemies, wishes), fishing = new Fishing(g), mount = new Mount(g), farm = new Farm(g), home = new Homestead(g, farm, wildlife, stars);
+const matWater = waterMaterial();
+const stars = new Stars(g), powers = new Powers(g, enemies, combat, stars), events = new Events(g, enemies), dream = new Dream(g, enemies, stars, powers), wishes = new Wishes(g), journal = new Journal(g, enemies, wishes), fishing = new Fishing(g), mount = new Mount(g), farm = new Farm(g, matWater), home = new Homestead(g, farm, wildlife, stars);
 boats = new Boats(g, blocked); const grove = new Grove(g, () => { lightMap(); }); ui.boats = () => [...boats!.list, ...(ship?.s ? [{ x: ship.s.x, z: ship.s.z, icon: 'houseboat' }] : []), ...(save.trains ?? []).map(t => ({ x: t.x, z: t.z, icon: 'lightcart' })), ...(sea?.marks() ?? []).map(q => ({ x: q.x, z: q.z, icon: 'sealamp' })), ...(save.treasure ? [{ ...save.treasure, icon: 'bottle_map' }] : []), ...(tally() ? [{ x: tally()!.x, z: tally()!.z, icon: 'map_far' }] : [])]; ui.ways = () => { if (eve.on) { const d = eve.nearDoor(); return d ? [{ ...d, icon: 'lone_door' }] : []; } const p = hero.pos; return (save.charts ?? []).filter(c => Math.hypot(c.x - p.x, c.z - p.z) > c.r).map(c => ({ x: c.x, z: c.z, icon: c.icon })); }; const tally = () => peddler.info(); const remains = new Remains(g); ui.bodies = () => remains.marks();
 const abyss = new Abyss(g, enemies, rites, { go: (x, y, z) => { seat = null; hero.seated = false; fishing.cancel(); mount.dismount(true); place(x, y, z); hero.push.set(0, 0, 0); stream(5); lightMap(); }, aloft: () => flying, dry: (x, z) => freeSpot(x, z), sweep: () => { for (const l of loot) if (W.inAbyss(l.m.position.x, l.m.position.z)) { scene.remove(l.m); g.give(l.id, l.n); } loot = loot.filter(l => !W.inAbyss(l.m.position.x, l.m.position.z)); } });
 /** Yesterday, behind the doors with no house; and who sells the way to them */
@@ -160,7 +161,7 @@ function store() {
 
 /* ---------- chunks on screen ---------- */
 interface View3D { c: Chunk; land: THREE.Mesh; props: THREE.Mesh; water: THREE.Mesh | null }
-const shown = new Map<string, View3D>(), matLand = worldMaterial(true), matProp = worldMaterial(false), matWater = waterMaterial();
+const shown = new Map<string, View3D>(), matLand = worldMaterial(true), matProp = worldMaterial(false);
 const far = new FarLand(world, scene), horizon = new FarLand(world, scene, far);
 function stream(budget: number) {
   const pcx = Math.floor(focus.x / CS), pcz = Math.floor(focus.z / CS), want: [number, number, number][] = [];
@@ -177,7 +178,7 @@ function stream(budget: number) {
       shown.set(k, v); c.dirty = c.propsDirty = true; far.near(x, z, true);
     }
     if (v.c.dirty) { v.land.geometry.dispose(); v.land.geometry = meshChunk(world, v.c); v.c.dirty = false; }
-    if (v.c.propsDirty) { v.props.geometry.dispose(); v.props.geometry = meshProps(v.c.props); v.c.propsDirty = false; }
+    if (v.c.propsDirty) { v.props.geometry.dispose(); v.props.geometry = meshProps(v.c.props, world); v.c.propsDirty = false; }
   }
   for (const [k, v] of shown) if (Math.max(Math.abs(v.c.cx - pcx), Math.abs(v.c.cz - pcz)) > RADIUS + 1) { for (const m of [v.land, v.props, v.water]) if (m) { scene.remove(m); m.geometry.dispose(); } shown.delete(k); far.near(v.c.cx, v.c.cz, false); }
 }
@@ -424,7 +425,7 @@ function move(dt: number) {
   if (!flying && !mount.riding && climbing(dt, dx, dz, l)) return;
   if (sprint.on && (g.stamina <= 0 || l < 0.5 || flying || hero.swimming || hero.riding > 0.05 || !(keys.has('KeyW') || keys.has('ArrowUp') || stick.run))) { sprint.on = false; if (g.stamina <= 0) stick.run = false; }
   const fast = hero.sprinting = sprint.on && !combat.busy && !hero.gliding; if (fast) { if (!creative) g.stamina = Math.max(0, g.stamina - dt * BURN / g.stats.breath); sprint.dust -= dt; if (hero.grounded && sprint.dust < 0) { sprint.dust = 0.17; bits.burst(p.x - dx * 0.3, p.y + 0.08, p.z - dz * 0.3, ['#c9bfa4', '#a89a7c'], 2, 1.1); } } $('stick').classList.toggle('run', fast);
-  const sp = (flying ? 10 : hero.swimming ? (tired > 0 ? 1.6 : 2.7) : 4.9 * (fast ? SPRINT : 1) * g.stats.speed * mount.speed * airs.speed) * (combat.busy ? 0.5 : 1) * combat.slowMul * (enemies.slow > 0 ? 0.5 : 1);
+  const sp = (flying ? 10 : hero.swimming ? (tired > 0 ? 1.6 : 2.7) : 4.9 * (fast ? SPRINT : 1) * g.stats.speed * mount.speed * airs.speed) * (combat.busy ? 0.5 : 1) * (farm.wading(hero.pos.x, hero.pos.y, hero.pos.z) ? 0.72 : 1) * combat.slowMul * (enemies.slow > 0 ? 0.5 : 1);
   hero.speed = l * sp; if (l > 0.15 && !combat.busy) hero.yaw = Math.atan2(dx, dz); hero.push.multiplyScalar(Math.exp(-dt * 7));
   const mx = (dx * sp + hero.push.x) * dt, mz = (dz * sp + hero.push.z) * dt, can = hero.grounded || hero.swimming, up = Math.floor(p.y + 0.05) + 1, x0 = p.x, z0 = p.z;
   for (const [ax, az] of [[mx, 0], [0, mz]]) {
@@ -474,6 +475,7 @@ function aim(): Aim {
     const dx = q.x + 0.5 - p.x, dz = q.z + 0.5 - p.z, d = Math.hypot(dx, dz) + (SOLID_PROP[q.type] ? 0 : 0.35); if (d < bd && (dx * fx + dz * fz) / (Math.hypot(dx, dz) || 1) > 0.45) { bd = d; best = q; }
   }
   if (best) return { kind: 'prop', p: best };
+  if (def?.weapon === 'hoe') for (const k of [y, y - 1, y - 2]) { const b = world.get(x, k, z); if (b) return b === B.bedrock ? null : { kind: 'dig', x, y: k, z }; }
   if (def?.weapon === 'pick') for (const k of g.t - ahead < 1.1 ? [y, y + 1] : [y, y + 1, y - 1]) { const b = world.get(x, k, z); if (b && b !== B.bedrock) return { kind: 'dig', x, y: k, z }; }
   return null;
 }
@@ -508,13 +510,14 @@ const isPlaced = (p: Prop) => [...world.addedProps.values()].some((q: any) => (A
 function useOnWorld() {
   const s = g.held(), def = s && ITEMS[s.id];
   if (s && def?.kind === 'food') { if (!eatOne(s.id)) { g.say('Lumi: Save it. You are full.', 2.5); return; } g.take(s.id, 1); return; }
+  if (def?.weapon === 'sickle' && !eve.on && !dream.active && farm.reap(def.tier || 1)) return;
   if (wildlife.strikeAt(hero.pos.x + Math.sin(hero.yaw), hero.pos.z + Math.cos(hero.yaw), 1.2)) return;
   const a = aim(); if (!a) return; if (dream.active) { g.sfx('deny', 0.4); g.say('Lumi: You cannot take a dream apart. I tried.', 2.5); return; } if (a.kind === 'prop') { hitProp(a.p); return; }
   if (a.kind === 'dig') { if (a.y >= Math.floor(hero.pos.y + 0.05)) ahead = g.t; build.strike(a.x, a.y, a.z); }
 }
 combat.task = () => { const a = aim(); if (!a) return null; if (a.kind === 'dig') { const k = a.y - Math.floor(hero.pos.y + 0.05); return k < 0 ? 'low' : 'rock'; } if (a.kind !== 'prop') return null; const t = a.p.type as string; return TREES.has(t) || FLORA[t]?.tree ? 'tree' : !SOLID_PROP[a.p.type] || t === 'bush' ? 'soft' : 'rock'; };
 ship = new Ship(g, wildlife, () => { lightMap(); changed(); }); rails = new Rails(g, wildlife, () => save.lit.map(beaconById).filter((q): q is Structure => !!q), () => { changed(); }); sea = new Deep(g);
-const build = new Build(g, { rail: (x, y, z) => rails!.lay(x, y, z), work: (x, y, z, m, broke, cols) => combat.work(x, y, z, m, broke, cols), ward: (x, y, z) => (eve.on && (g.held()?.id !== 'lone_door' || build.tool !== 'put') ? 'Lumi: We cannot move yesterday about. Only doors work in here.' : rites.ward(x, y, z)), front: aim, blocked, hitProp, plant: (id, x, y, z) => farm.plant(id, x, y, z), changed: () => { lightMap(); ui.refresh(); showBuild(); },
+const build = new Build(g, { till: (x, y, z) => { const no = eve.on || abyss.on || dream.active ? 'Lumi: Not here. This ground is not ours to open.' : rites.ward(x, y, z); if (no) { g.say(no, 2.5); g.sfx('deny', 0.5); return false; } return farm.till(x, y, z); }, pour: (x, y, z) => { if (eve.on || abyss.on || dream.active) { g.sfx('deny', 0.5); return; } farm.pour(x, y, z); }, dug: (x, y, z, was) => { if (!eve.on && !abyss.on && !dream.active) farm.dug(x, y, z, was); }, filled: (x, y, z) => farm.filled(x, y, z), rail: (x, y, z) => rails!.lay(x, y, z), work: (x, y, z, m, broke, cols) => combat.work(x, y, z, m, broke, cols), ward: (x, y, z) => (eve.on && (g.held()?.id !== 'lone_door' || build.tool !== 'put') ? 'Lumi: We cannot move yesterday about. Only doors work in here.' : rites.ward(x, y, z)), front: aim, blocked, hitProp, plant: (id, x, y, z) => farm.plant(id, x, y, z), changed: () => { lightMap(); ui.refresh(); showBuild(); },
   refuse: (x, y, z) => { const id = g.held()?.id ?? ''; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { const q = world.propAt(x + i, z + j, y); if (q?.type === 'beacon' && Math.abs(q.y - y) < 5) return 'Lumi: Not on the beacon, silly.'; } return id.startsWith('seed_') && build.tool === 'put' ? farm.refuse(x, y, z) : null; } });
 /** Fruit that can be taken without hurting the plant; it grows back. */
 function wildPick(): Use {
@@ -775,7 +778,7 @@ const bow = new THREE.Vector3(); /** the name of the land, or of the water */ co
 function slowly() { // a few times per second
   RADIUS = Math.max(2, Math.min(8, Math.round(ui.options.near)) - nearBack); [far.reach, horizon.reach] = reachNow(); cheat.time = g.time; showBuild();
   { const lord = rites.plan()?.boss; if (lord && rites.at && !rites.over(rites.at)) sound.meet(lord); } // its voice is made while you walk through the rooms
-  lightMap(); hearts(); save.log.level = stars.level; const pw = powers.now; ui.meter(pw ? { icon: POWER[pw].icon, frac: powers.light / powers.cost, cost: '' } : null, stars.level, stars.into / need(stars.level), stars.points); const p = hero.pos, foe = enemies.nearest(p.x, p.z, 11); g.danger += ((foe || vigil ? 1 : 0) - g.danger) * 0.25; if (!playing) return;
+  lightMap(); hearts(); save.log.level = stars.level; const pw = powers.now; ui.meter(pw ? { icon: POWER[pw].icon, frac: powers.light / powers.cost, cost: '' } : null, stars.level, stars.into / need(stars.level), stars.points); const p = hero.pos, foe = enemies.boss || enemies.foes.some(f => f.awake && !f.dying && !f.fading && Math.hypot(f.pos.x - p.x, f.pos.z - p.z) < 11) ? enemies.nearest(p.x, p.z, 11) : null; /* one that has not noticed is no danger yet */ g.danger += ((foe || vigil ? 1 : 0) - g.danger) * 0.25; if (!playing) return;
   if (save.flags.lumi && !save.flags['l:cam'] && !ui.open && !save.flags['l:look'] && !save.flags['did:turn'] && g.t > 40) { save.flags['l:cam'] = 1; g.say(document.body.classList.contains('touch') ? 'Lumi: Drag the right side to look around. Pinch to come closer.' : 'Lumi: Hold the right mouse button and drag to look around. The wheel brings you closer. All the way, if you like.', 7); }
   if (foe && !save.flags['l:lock'] && !save.flags['did:lock'] && (save.flags.kills ?? 0) >= 1 && ui.options.auto && Math.hypot(foe.x - p.x, foe.z - p.z) < 7) { save.flags['l:lock'] = 1; g.say(document.body.classList.contains('touch') ? 'Lumi: You strike whatever is closest. Tap one twice and we stay on that one.' : 'Lumi: Click one of them twice and we stay on that one.', 6); }
   court = !dream.active && world.structures(p.x, p.z, 4).some(s => s.kind === 'kingdom');

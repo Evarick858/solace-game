@@ -96,7 +96,7 @@ export const ACTS: Record<Act, Clip> = {
   asHush: { hit: 0.46, k: [[0, -0.8, 0.1, 0, 1, 0, 0.05, -0.8, -0.1, 0, 0], [0.16, -1.35, 0.5, 0, 1, 0, 0.16, -1.35, -0.5, -0.06, 0], [0.44, -1.35, 0.5, 0, 1, 0, 0.18, -1.35, -0.5, -0.07, 0], [0.5, -0.1, -1.0, 0, 1, 0, -0.14, -0.1, 1.0, 0, 0], [0.8, -0.1, -0.9, 0, 1, 0, -0.08, -0.1, 0.9, 0, 0], [1, -0.4, -0.2, 0, 0.8, 0, 0, -0.4, 0.2, 0, 0]] },
   dpSky: { hit: 0.5, k: [[0, -1.6, 0.6, 0, 0, -0.5, -0.05, -1.3, -0.3, 0, 0], [0.3, -2.75, 0.25, 0, 0, -0.25, -0.38, -2.4, -0.3, -0.12, 0], [0.5, -2.85, 0.2, 0, 0, -0.2, -0.42, -1.9, -0.2, -0.16, 0], [0.56, -2.95, 0.1, 0, 0.1, 0, -0.3, -0.6, 0.9, 0.16, 0], [0.8, -2.7, 0.1, 0, 0, 0, -0.2, -0.3, 0.6, 0, 0], [1, -0.7, 0, 0, 0, 0, 0, 0, 0.1, 0, 0]] },
 };
-const ELBOW = -0.18, KNEE = -0.25, IDLE_ACT: Record<WeaponClass, Act> = { sword: 'swA', dagger: 'dgA', axe: 'axA', spear: 'spA', bow: 'bwA', pick: 'mine0' };
+const ELBOW = -0.18, KNEE = -0.25, IDLE_ACT: Record<WeaponClass, Act> = { sword: 'swA', dagger: 'dgA', axe: 'axA', spear: 'spA', bow: 'bwA', pick: 'mine0', hoe: 'hoe', sickle: 'scythe' };
 const LEGACY: Record<Tool, Stack> = { sword: { id: 'sword_copper', n: 1 }, axe: { id: 'axe_copper', n: 1 }, pick: { id: 'pick_copper', n: 1 }, block: { id: 'plank', n: 1 } };
 
 /** height of the hips and, from there, of the neck */

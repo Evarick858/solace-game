@@ -9,7 +9,7 @@ export const KEYS: Key[] = ['T', 'L', 'R', 'M', 'B'];
 /** a material lying in some places */ export type Laid = Partial<Record<Key, ItemId>>;
 /** tools and weapons are laid out in their own shape; the head first, then the haft */
 const SHAPE: Record<WeaponClass, { head: Key[]; haft: Key[]; string?: Key }> = {
-  pick: { head: ['L', 'T', 'R'], haft: ['M', 'B'] }, axe: { head: ['L', 'T'], haft: ['M', 'B'] }, sword: { head: ['T', 'M'], haft: ['B'] }, spear: { head: ['T'], haft: ['M', 'B'] }, dagger: { head: ['M'], haft: ['B'] }, bow: { head: ['L'], haft: ['T', 'B'], string: 'R' },
+  pick: { head: ['L', 'T', 'R'], haft: ['M', 'B'] }, axe: { head: ['L', 'T'], haft: ['M', 'B'] }, sword: { head: ['T', 'M'], haft: ['B'] }, spear: { head: ['T'], haft: ['M', 'B'] }, dagger: { head: ['M'], haft: ['B'] }, bow: { head: ['L'], haft: ['T', 'B'], string: 'R' }, hoe: { head: ['L'], haft: ['T', 'M', 'B'] }, sickle: { head: ['L', 'T'], haft: ['B'] },
 };
 /** which recipes a station can make: a workbench is also a place to sit and use your hands */
 export const atStation = (at: Station) => RECIPES.filter(r => r.at === at || (at === 'table' && r.at === 'hand'));

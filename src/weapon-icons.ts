@@ -53,6 +53,15 @@ const kit = (a: ArmTheme): Kit => ({ M: [a.metal[4], a.metal[3], a.metal[2], a.m
 /** gem stamps */ const ROUND = '.0./011/.1.', BIG = '.01./0011/0112/.12.', SPOT = '00/01';
 
 const DRAW: Record<WeaponClass, (p: Smith, t: number, a: Kit) => void> = {
+  hoe(p, t, { M, B, K, H, G, m, k, glow, hot }) { // a 7: a neck that bends over, and a thin blade with its edge turned back to the hand
+    const e = [0, 0.5, 0.55, 0.6, 0.66, 0.74][t], w = [0, 0.05, 0.055, 0.06, 0.07, 0.08][t]; p.haft(H, -0.3, 0.9, 0.05, t > 1 ? [-0.14, 0.02] : [-0.1], t > 1 ? K : H); p.line(B, `.88,.03 .87,${-e * 0.4}`, w); p.poly(M, `.95,${-e * 0.34} .8,${-e * 0.34} .58,${-e + 0.02} .5,${-e - 0.06} .68,${-e - 0.08} .84,${-e * 0.8}`, 9, t < 2); p.line(K, '.86,-.06 .86,.08', 0.06);
+    if (t > 2) p.line(K, '-.31,0 -.305,0', 0.07); if (t === 4) p.pin(0.86, 0.01, SPOT, hot, glow, k[1]).line(G, `.84,${-e * 0.45} .68,${-e * 0.85}`, 0.016); if (t === 5) p.pin(0.86, 0.01, BIG, hot, glow, '#d8489e').line([m[4], hot, m[3], m[2]], `.84,${-e * 0.45} .68,${-e * 0.85}`, 0.02).pin(0.56, -e, '0', '#ffffff'); if (t === 1) p.pin(0.86, 0.02, '0', m[1]);
+  },
+  sickle(p, t, { M, K, H, G, m, k, glow, hot }) {
+    const R = [0, 0.27, 0.3, 0.33, 0.36, 0.4][t], T = [0, 2.6, 2.8, 3, 3.1, 3.25][t], at = (u: number, r: number) => `${(0.2 + R - Math.cos(u * T) * r).toFixed(3)},${(-Math.sin(u * T) * r * 0.95).toFixed(3)}`, run = (r: number, a = 0, b = 1) => Array.from({ length: 12 }, (_, i) => at(a + (b - a) * i / 11, r)).join(' ');
+    p.line(M, run(R), [0, 0.07, 0.075, 0.08, 0.088, 0.1][t], 0.012); p.line([m[4], m[4], m[3], m[3]], run(R - 0.035, 0.12, 0.8), 0.012, 0.004).haft(H, -0.24, 0.16, 0.055, [-0.14, -0.04], t > 1 ? K : H).line(K, '.15,-.06 .15,.06', 0.045);
+    if (t > 2) p.line(K, '-.26,0 -.255,0', 0.075); if (t === 4) p.pin(0.15, 0, SPOT, hot, glow); if (t === 5) p.pin(0.15, 0, BIG, hot, glow, '#d8489e').pin(0.2 + R, -R * 0.95, '0/0', '#ffffff').line(G, '-.3,0 -.295,0', 0.03);
+  },
   sword(p, t, { M, B, K, H, G, m, k, glow, hot }) {
     p.wide = 1.12;
     if (t === 1) { p.poly(M, '0.15,-.13 .3,-.13 .34,-.17 .45,-.14 .5,-.12 .58,-.15 .7,-.09 .8,-.05 .82,.02 .72,.06 .62,.09 .56,.15 .46,.15 .4,.1 .3,.11 .15,.1', 0); p.haft(H, -0.2, 0.08, 0.05, [-0.12, -0.02]).line(K, '.05,-.1 .05,.1', 0.03).line(K, '.13,-.1 .13,.1', 0.03).pin(0.42, 0.02, '0../.0./..0', m[1]).pin(0.62, 0, '00/.0', m[1]).pin(0.3, -0.02, '0/0', m[4]); return; }
