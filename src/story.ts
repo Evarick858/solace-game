@@ -143,7 +143,7 @@ export class Story {
     g.save.quest = 0; const p = g.hero.pos, w = g.world, b = this.homeBeacon() ?? { x: p.x, z: p.z + 10 }, a0 = Math.atan2(b.x - p.x, b.z - p.z);
     for (let k = 0; k < 16 && !this.lumiAt; k++) { const a = a0 + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 0.35, x = p.x + Math.sin(a) * 6.5, z = p.z + Math.cos(a) * 6.5, y = w.floorAt(x, p.y + 3, z); if (!w.isWater(Math.floor(x), Math.floor(z)) && Math.abs(y - p.y) <= 1) this.lumiAt = new THREE.Vector3(x, y + 1.1, z); }
     this.lumiAt ??= new THREE.Vector3(p.x + 4, p.y + 1.1, p.z); g.lumi.root.position.copy(this.lumiAt);
-    g.hero.lie?.(true); g.give('axe_stone', 1, true); g.give('sword_stone', 1, true); g.give('berries', 3, true);
+    g.hero.lie?.(true); g.give('axe_stone', 1, true); g.give('sword_stone', 1, true); g.give('berries', 3, true); g.save.flags.begun = 1;
     { const L = this.lumiAt, tall: [number, number, number][] = []; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) for (const q of w.chunk(Math.floor(L.x / CS) + i, Math.floor(L.z / CS) + j).props) if (/oak|birch|pine|autumn|tree|palm|willow|cherry|blossom/.test(q.type)) tall.push([q.x + 0.5, q.y, q.z + 0.5]);
       await g.ui.prologue(L, clearSide(L, (x, y, z) => w.floorAt(x, y + 6, z) > y - 0.1 || tall.some(q => { const d = Math.hypot(q[0] - x, q[2] - z), h = y - q[1]; return h < 7.5 && d < (h < 2 ? 0.8 : 2.3); }))); }
     g.hero.lie?.(false); this.ready = true; this.show();

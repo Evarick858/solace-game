@@ -4,7 +4,7 @@ import { portrait } from './icons';
 import { cleanCode, lastGuest, type knock } from './party';
 import { button, check, h, plural } from './uikit';
 
-export interface TitleHooks { editLook: (() => Promise<Look | null>) | null; face: ((look: Look | null) => HTMLElement) | null; /** play in somebody else's world */ knock?: typeof knock | null; /** laptop app only */ exit?: (() => void) | null; settings: (back: () => void) => HTMLElement; sfx: (n: 'lumi' | 'click' | 'deny') => void }
+export interface TitleHooks { editLook: (() => Promise<Look | null>) | null; face: ((look: Look | null) => HTMLElement) | null; /** play in somebody else's world */ knock?: typeof knock | null; /** worlds can be written to a file here */ file?: boolean; /** laptop app only */ exit?: (() => void) | null; settings: (back: () => void) => HTMLElement; sfx: (n: 'lumi' | 'click' | 'deny') => void }
 const FIRST = ['Lower', 'Mild', 'Damp', 'Greater', 'Sleepy', 'Upper', 'Slightly', 'Old', 'Little', 'Mostly', 'New', 'Far'], SECOND = ['Pudding', 'Lantern', 'Otter', 'Biscuit', 'Moss', 'Turnip', 'Goose', 'Kettle', 'Bramble', 'Mitten', 'Button', 'Gravy'], THIRD = ['on-Sea', 'Hollow', 'End', 'Regis', 'Fields', 'Without', 'Heath', 'Under Hill', 'Maybe', 'Parva'];
 const any = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 /** Suggests names no map-maker would accept. */
@@ -39,8 +39,8 @@ export function openTitle(worlds: WorldInfo[], on: TitleHooks, done: (c: TitleCh
   const card = (w: WorldInfo, first: boolean) => {
     const c = h('article', `world${first ? ' first' : ''}`), play = button('btn gold', 'Play', () => done({ k: 'play', id: w.id }), 'g_play'), bin = button('btn sq quiet', `Delete ${w.name}`, () => {
       const no = button('btn', 'Keep it', () => { ask.replaceWith(row); bin.focus(); }), ask = h('div', 'wask', h('p', '', `Delete ${w.name}? Nobody can bring it back, not even Lumi.`), h('div', 'acts', no, button('btn bad', 'Delete', () => done({ k: 'delete', id: w.id })))); on.sfx('deny'); row.replaceWith(ask); no.focus({ preventScroll: true });
-    }, 'g_trash');
-    const bits = w.mode === 'creative' ? ['Creative', `day ${w.day}`] : [`Day ${w.day}`, `level ${w.level}`, plural(w.lit, 'beacon')], row = h('div', 'wrow', h('div', 'wface', face(w.look)), h('div', 'wtext', h('h3', '', w.name || 'Unnamed'), h('p', '', bits.join(', ')), h('small', '', [w.place, w.played > 1e6 ? ago(w.played) : ''].filter(Boolean).join(', '))), h('div', 'wacts', play, bin));
+    }, 'g_trash'), file = on.file ? button('btn sq quiet', `Save ${w.name} to a file for the server`, () => done({ k: 'file', id: w.id }), 'g_box') : null;
+    const bits = w.mode === 'creative' ? ['Creative', `day ${w.day}`] : [`Day ${w.day}`, `level ${w.level}`, plural(w.lit, 'beacon')], row = h('div', 'wrow', h('div', 'wface', face(w.look)), h('div', 'wtext', h('h3', '', w.name || 'Unnamed'), h('p', '', bits.join(', ')), h('small', '', [w.place, w.played > 1e6 ? ago(w.played) : ''].filter(Boolean).join(', '))), h('div', 'wacts', play, file, bin));
     if (w.mode === 'creative') c.classList.add('creative'); c.append(row); return c;
   };
   const main = () => {

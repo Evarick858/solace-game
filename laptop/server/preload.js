@@ -1,2 +1,3 @@
 const { contextBridge, ipcRenderer } = require('electron');
-contextBridge.exposeInMainWorld('disk', { load: () => ipcRenderer.sendSync('load'), save: t => ipcRenderer.sendSync('save', t), copy: t => ipcRenderer.send('copy', t), where: () => ipcRenderer.sendSync('where') });
+/** disk('read', id): what main.js can do; an error is thrown here, with its reason */
+contextBridge.exposeInMainWorld('disk', (what, ...a) => { const r = ipcRenderer.sendSync('do', what, ...a); if (r.bad) throw new Error(r.bad); return r.ok; });

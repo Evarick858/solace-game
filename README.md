@@ -39,6 +39,22 @@ Gali tanpa tombol: diamkan jari di balok atau pohon selama 1 detik; alat yang co
 
 Gali dan pasang di HP: tahan tombol aksi, muncul tanda "+", geser jari yang sama untuk memindahkannya. Posisi dan ukuran tombol bisa diatur: Menu, Settings, Move the buttons.
 
+## Yang baru di 7.0.1: jendela server baru dengan banyak dunia
+
+- **Banyak dunia dalam satu server:** buat, buka, ubah nama, salin, dan hapus. Kodenya tetap sama, pemain di dalam ikut pindah, dan tas terpisah di tiap dunia. Dunia yang dihapus masuk tempat sampah dulu.
+- **Cadangan:** otomatis (lima terbaru untuk tiap dunia) atau manual, dan bisa dijadikan dunia lagi.
+- **Dunia dari main sendiri:** tombol kotak di kartu dunia pada layar judul (laptop dan web) menyimpannya ke file; di server pilih **Ambil dari file**. Hewan, perahu, dan kereta belum ikut.
+- **Pengaturan:** cara main, tas aman saat mati, panjang hari, waktu berhenti, cuaca, aturan tidur, siapa yang boleh masuk, jumlah pemain, dan daftar orang yang dikenal.
+- Semua pemain dan server harus versi 7.0.1. Kode: `Solace Laptop/server` (`main.js` penyimpanan, `server.js` aturan, `ui.js` tampilan, `scene.js` lukisan dunia).
+
+## Yang baru di 7.0: survival bareng dan perintah admin
+
+- **Satu dunia, survival dari hari 1:** menebang, menambang, membangun, crafting, peti, berkebun, dan beacon berlaku untuk semua pemain. Tas, baju, nyawa, dan level milik masing-masing, disimpan di server.
+- **Mati:** barang tertinggal di tubuh selama 20 menit, dan teman juga bisa mengambilnya. **Tidur:** pagi datang kalau semua yang ada di dalam tidur.
+- **Perintah di jendela server:** `/gamemode`, `/give`, `/tp`, `/time`, `/weather`, `/heal`, `/kick`, `/ban`, `/op`, `/backup`, `/newworld`, dan lainnya (`/help`). Pemain yang dijadikan admin bisa mengetiknya di dalam game (Enter atau `/`, di HP tombol Chat).
+- **Belum ada saat bareng (menyusul di 7.1):** monster, boss, dungeon, hewan, tunggangan, perahu, kereta, dan menara terakhir. Main sendiri tetap lengkap.
+- Semua pemain dan server harus versi 7.0. Kode: `src/party.ts`, `src/share.ts`, `World.onOp` dan `World.carry` di `src/world.ts`, dan `Solace Laptop/server`.
+
 ## Yang baru di 6.15: main bareng, versi kecil
 
 - **Server di laptop:** `JALANKAN-SERVER.bat` di folder `Solace Laptop` membuka jendela server dengan kode masuk, misalnya `LUMI-4827`. Dunia server disimpan di `Solace Laptop/dunia-server`, terpisah dari semua save.

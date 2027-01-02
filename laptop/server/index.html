@@ -1,18 +1,39 @@
 <!doctype html><html lang="id"><head><meta charset="utf-8"><title>Solace Server</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src https://0.peerjs.com wss://0.peerjs.com">
-<style>
-:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:20px 22px;background:#17151d;color:#f0e8d8;font:16px/1.4 "Segoe UI",sans-serif;display:flex;flex-direction:column;gap:18px}
-h1{font-size:22px;margin:0}h2{font-size:15px;margin:0 0 8px;color:#a9a3b3;font-weight:600}p{margin:0}.dim{color:#a9a3b3;font-size:14px}
-header{display:flex;justify-content:space-between;align-items:center;gap:12px}#state{display:flex;align-items:center;gap:8px;font-size:15px}#state::before{content:'';width:11px;height:11px;border-radius:50%;background:#d8a13f}#state.on::before{background:#6fc27c}#state.off::before{background:#d9685a}
-.card{background:#211e29;border-radius:12px;padding:16px 18px}#code{font:700 38px/1.1 Consolas,monospace;letter-spacing:2px;color:#ffce73;user-select:text}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row.sp{justify-content:space-between}
-button{font:600 15px "Segoe UI",sans-serif;color:#f0e8d8;background:#37323f;border:0;border-radius:8px;padding:9px 15px;cursor:pointer}button:hover{background:#464050}button:focus-visible{outline:2px solid #ffce73;outline-offset:2px}button.yes{background:#ffce73;color:#2b2010}button.yes:hover{background:#ffdc98}
-ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}li{display:flex;justify-content:space-between;align-items:center;gap:10px}li b{overflow-wrap:anywhere}#ask{background:#3a2f1c}#log{font-size:14px;color:#a9a3b3;max-height:150px;overflow:auto;user-select:text}[hidden]{display:none!important}
-</style></head><body>
-<header><h1>Solace Server</h1><div id="state" role="status">Menyambung...</div></header>
-<section class="card"><h2>Kode untuk masuk</h2><div class="row sp"><div id="code"></div><div class="row"><button id="copy">Salin</button><button id="change">Ganti kode</button></div></div><p class="dim" style="margin-top:10px">Di game: Join a friend, ketik kode ini, lalu Knock. Berikan hanya ke orang yang kamu percaya.</p></section>
-<section class="card" id="ask" hidden><h2>Minta masuk</h2><ul id="asking"></ul></section>
-<section class="card"><h2 id="count">Pemain</h2><ul id="inside"></ul><p class="dim" id="nobody">Belum ada yang masuk.</p></section>
-<section class="card"><h2>Dunia</h2><p id="world"></p><p class="dim" id="where" style="margin-top:4px;overflow-wrap:anywhere"></p></section>
-<section id="log" aria-label="Catatan"></section>
-<p class="dim">Biarkan jendela ini terbuka selama kalian main. Menutupnya mematikan server; dunianya tersimpan.</p>
-<script src="peerjs.min.js"></script><script src="server.js"></script></body></html>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src https://0.peerjs.com wss://0.peerjs.com">
+<meta name="viewport" content="width=device-width"><link rel="stylesheet" href="style.css"></head><body>
+<aside>
+  <h1>Solace <small>Server</small></h1>
+  <div id="state" role="status">Menyambung...</div>
+  <div class="codebox"><span class="lab">Kode untuk masuk</span><output id="code"></output><button id="copy">Salin kode</button></div>
+  <nav aria-label="Halaman"><button data-go="home" aria-current="page">Beranda</button><button data-go="worlds">Dunia</button><button data-go="rules">Pengaturan</button><button data-go="console">Perintah</button></nav>
+  <p class="foot">Biarkan jendela ini terbuka selama kalian main. Semua tersimpan sendiri.</p>
+</aside>
+<main>
+  <div id="trouble" role="alert" hidden></div>
+  <section id="ask" hidden><ul id="asking"></ul></section>
+  <section class="page" id="home">
+    <div class="hero"><canvas id="view" width="420" height="116"></canvas><div class="herotext"><div><h2 id="wname"></h2><p id="wline"></p></div><button id="swap">Ganti dunia</button></div></div>
+    <div class="quick" id="quick"></div>
+    <div class="head"><h3 id="count">Pemain</h3></div>
+    <ul id="inside"></ul>
+    <div id="nobody" class="empty"><p>Belum ada yang masuk.</p><p class="dim">Di game pilih <b>Join a friend</b>, ketik kodenya, lalu <b>Knock</b>. Temanmu tidak harus satu Wi-Fi.</p></div>
+    <p class="last dim" id="last"></p>
+  </section>
+  <section class="page" id="worlds" hidden>
+    <div class="head"><h2>Dunia</h2><div class="row"><button id="take">Ambil dari file</button><button id="make" class="gold">Buat dunia</button></div></div>
+    <ul id="wlist"></ul>
+    <details id="bkbox"><summary>Cadangan <span id="bkn"></span></summary><ul id="bklist" class="lines"></ul></details>
+    <details id="binbox"><summary>Tempat sampah <span id="binn"></span></summary><ul id="binlist" class="lines"></ul></details>
+    <p class="dim">Dunia dari main sendiri bisa dibawa ke sini: di layar judul game tekan tombol kotak di kartu dunianya, lalu pilih filenya lewat <b>Ambil dari file</b>.</p>
+    <div class="row"><button id="folder" class="quiet">Buka folder penyimpanan</button></div>
+  </section>
+  <section class="page" id="rules" hidden><div class="head"><h2>Pengaturan</h2></div><div id="ruleset"></div></section>
+  <section class="page" id="console" hidden>
+    <div class="head"><h2>Perintah</h2><button id="helpbtn" aria-expanded="false" aria-controls="help">Daftar perintah</button></div>
+    <div id="help" hidden></div>
+    <div id="log" role="log" aria-label="Catatan" tabindex="0"></div>
+    <input id="cmd" type="text" maxlength="200" spellcheck="false" autocomplete="off" aria-label="Ketik perintah" placeholder="/give Evarick wood 20">
+  </section>
+</main>
+<dialog id="dlg"><form method="dialog" id="form"></form></dialog>
+<script src="peerjs.min.js"></script><script src="scene.js"></script><script src="server.js"></script><script src="ui.js"></script></body></html>

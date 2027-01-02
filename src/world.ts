@@ -145,6 +145,8 @@ export const toEve = (x: number, z: number): [number, number] => [EVE.x + clamp(
 export const fromEve = (x: number, z: number): [number, number] => [HOME + (x - EVE.x) * EVE_K, HOME + (z - EVE.z) * EVE_K];
 type Edit = [number, number, number, number]; type Added = [string, number, number, number, number];
 
+/** One change of the world: a block, a thing put down (type, place, turn), a thing taken away (1 = somebody had put it there, 0 = it grew there). */
+export type WorldOp = ['e', number, number, number, number] | ['a', string, number, number, number, number] | ['r', string, number, number, number, 0 | 1];
 /** what a fence holds hands with */ export const FENCY = new Set<string>(['fence', 'gate', 'gate_open']);
 /** east, west, south, north, then the corners */ export const WAYS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]] as const;
 export class World {
@@ -593,6 +595,18 @@ export class World {
   /** Build one chunk anew the next time it is asked for. */ forget(cx: number, cz: number) { this.chunks.delete(cx + ',' + cz); this.last = null; }
   /** Forget chunks far from here; edits and gone props bring them back exactly as they were. */
   trim(cx: number, cz: number, far = 9) { for (const [k, c] of this.chunks) if (Math.max(Math.abs(c.cx - cx), Math.abs(c.cz - cz)) > far) this.chunks.delete(k); this.last = null; }
+  /** 7.0: told about every change, so that it can be passed on to other players; silent while a change of theirs is carried out */ onOp: ((o: WorldOp) => void) | null = null; private hush = false;
+  private tell(o: WorldOp) { if (!this.hush) this.onOp?.(o); }
+  /** A change somebody else made. Chunks that are not here only learn about it. */
+  carry(o: WorldOp) {
+    this.hush = true; try {
+      const X = o[0] === 'e' ? o[1] : o[2], Z = o[0] === 'e' ? o[3] : o[4], ck = Math.floor(X / CS) + ',' + Math.floor(Z / CS), here = this.chunks.has(ck);
+      if (o[0] === 'e') { if (here) { this.set(o[1], o[2], o[3], o[4], true); return; } const k = o[1] + ',' + o[2] + ',' + o[3], e = this.edits.get(k); if (e) e[3] = o[4]; else { const q: Edit = [o[1], o[2], o[3], o[4]], l = this.editsBy.get(ck); this.edits.set(k, q); if (l) l.push(q); else this.editsBy.set(ck, [q]); } return; }
+      const [, type, x, y, z] = o, at = this.addedProps.findIndex(a => a[1] === x && a[2] === y && a[3] === z && (o[0] === 'a' || a[0] === type));
+      if (o[0] === 'a') { if (at >= 0 && this.addedProps[at][0] === type && this.addedProps[at][4] === o[5]) return; if (here) this.addProp(type as PropType, x, y, z, o[5]); else { if (at >= 0) this.addedProps.splice(at, 1); this.addedProps.push([type, x, y, z, o[5]] as never); } return; }
+      const p = here ? this.chunks.get(ck)!.props.find(q => q.x === x && q.y === y && q.z === z && q.type === type) : undefined; if (p) this.removeProp(p); else if (at >= 0) this.addedProps.splice(at, 1); if (!o[5]) this.goneProps.add(x + ',' + z);
+    } finally { this.hush = false; }
+  }
   /** Told about a placed prop that lost the ground under it. */ onLost: ((p: Prop) => void) | null = null;
   /** `keep`: only the ground changes its kind, what grows on it stays */
   set(x: number, y: number, z: number, id: number, keep = false) {
@@ -600,7 +614,7 @@ export class World {
     const cx = Math.floor(x / CS), cz = Math.floor(z / CS), i = x - cx * CS, j = z - cz * CS, c = this.chunk(cx, cz);
     const k = x + ',' + y + ',' + z, ck = cx + ',' + cz; let e = this.edits.get(k);
     if (e) e[3] = id; else { e = [x, y, z, id]; this.edits.set(k, e); const l = this.editsBy.get(ck); if (l) l.push(e); else this.editsBy.set(ck, [e]); }
-    c.blocks[(y * CS + j) * CS + i] = id;
+    c.blocks[(y * CS + j) * CS + i] = id; this.tell(['e', x, y, z, id]);
     // neighbours share faces and corner shading, so they are redrawn too
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
       const n = this.chunks.get(Math.floor((x + dx) / CS) + ',' + Math.floor((z + dz) / CS));
@@ -640,14 +654,14 @@ export class World {
   addProp(type: PropType, x: number, y: number, z: number, rot = 0): Prop {
     const c = this.chunk(Math.floor(x / CS), Math.floor(z / CS)), p = this.make(type, x, y, z, rot);
     for (const q of c.props) if (q.x === x && q.z === z && Math.abs(q.y - y) < 1) { this.removeProp(q); break; }
-    c.props.push(p); c.propsDirty = true; this.addedProps.push([type, x, y, z, rot & 3]); if (FENCY.has(type)) this.refence(x, y, z); if (type === 'stringpost') this.relink(x, z);
+    c.props.push(p); c.propsDirty = true; this.addedProps.push([type, x, y, z, rot & 3]); this.tell(['a', type, x, y, z, rot & 3]); if (FENCY.has(type)) this.refence(x, y, z); if (type === 'stringpost') this.relink(x, z);
     return p;
   }
   removeProp(p: Prop) {
     const c = this.chunk(Math.floor(p.x / CS), Math.floor(p.z / CS)), n = c.props.length;
     c.props = c.props.filter(q => q !== p); if (c.props.length === n) return; c.propsDirty = true; if (FENCY.has(p.type)) this.refence(p.x, p.y, p.z);
     const i = this.addedProps.findIndex(a => a[1] === p.x && a[2] === p.y && a[3] === p.z && a[0] === p.type);
-    if (i >= 0) this.addedProps.splice(i, 1); else this.goneProps.add(p.x + ',' + p.z); if (p.type === 'stringpost') this.relink(p.x, p.z);
+    if (i >= 0) this.addedProps.splice(i, 1); else this.goneProps.add(p.x + ',' + p.z); this.tell(['r', p.type, p.x, p.y, p.z, i >= 0 ? 1 : 0]); if (p.type === 'stringpost') this.relink(p.x, p.z);
   }
   /** the fences next to a change are drawn anew */
   private refence(x: number, y: number, z: number) { for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const n = this.chunks.get(Math.floor((x + i) / CS) + ',' + Math.floor((z + j) / CS)); if (n && !n.propsDirty && n.props.some(p => p.type === 'fence' && Math.abs(p.x - x) < 2 && Math.abs(p.z - z) < 2 && Math.abs(p.y - y) < 2)) n.propsDirty = true; } }

@@ -14,7 +14,7 @@ const GREENS = new Set(['tuft', 'tallgrass', 'drygrass']);
 export const isCrop = (t: string) => t === 'sprout' || t.startsWith('stalk_') || t.startsWith('ripe_');
 
 export class Farm {
-  /** ground that only seeps or is watered: cell -> is there water near */ private seep = new Map<number, boolean>(); private wet = new Map<number, number>(); private pool: THREE.Mesh | null = null; private stale = true; private look = 0; private step = 0; /** when the crops were last looked at, in days */ private clock = -1;
+  /** ground that only seeps or is watered: cell -> is there water near */ private seep = new Map<number, boolean>(); private wet = new Map<number, number>(); private pool: THREE.Mesh | null = null; stale = true; private look = 0; private step = 0; /** when the crops were last looked at, in days */ private clock = -1;
   private wait = 1; /** from the weather */ sky = 1; constructor(private g: Game, /** how water is drawn */ private paint?: THREE.Material) {
     const v = g.save; if (!v.soil) { v.soil = []; v.oldcrops = v.crops.map(c => c.slice(1, 4).join()); } v.ditch ??= []; v.pond ??= [];
     if (!v.flags.crops2) { v.flags.crops2 = 1; for (const c of v.crops) c[4] = Math.min(GROW, c[4] * GROW / (OLD_SECS[c[0] as CropId] ?? GROW)); } // 6.13: a crop takes two days now; half-grown ones stay half-grown
@@ -111,10 +111,12 @@ export class Farm {
     if (sow) { g.save.crops.push([kind, p.x, p.y, p.z, 0, ...(c![5] !== undefined ? [c![5]] : [])] as Row); g.world.addProp('sprout' as never, p.x, p.y, p.z, 0); } else if (bed === B.farmland || bed === B.wet_soil) g.save.soil!.push([p.x, p.y, p.z, g.day]);
     const X = p.x + 0.5, Z = p.z + 0.5; g.bits.burst(X, p.y + 0.5, Z, ['#8fbf6a', '#ffce5c', '#e9d6ab'], ripe ? 16 : 6, 2.6); if (ripe) { g.drop(X, p.y + 0.6, Z, kind as ItemId, CROPS[kind].yields + (CROPS[kind].best.includes(g.season as SeasonId) ? 1 : 0) + (c?.[6] ? 1 : 0) + (Math.random() < 0.4 * g.stats.luck ? 1 : 0)); g.xp(6); g.log('harvest'); g.log('harvest:' + kind); g.sfx('pickup'); } const seeds = (ripe && Math.random() < 0.55 ? 2 : 1) - (sow ? 1 : 0); if (seeds) g.drop(X, p.y + 0.5, Z, `seed_${kind}` as ItemId, seeds);
   }
+  /** 7.0: with others, only one game lets things grow and tells the rest */ keeper = true;
   update(dt: number) {
     { const h = this.g.hero, p = h.pos; if ((this.step -= dt) < 0 && h.speed > 0.5 && this.wading(p.x, p.y, p.z)) { this.step = 0.34; this.g.bits.burst(p.x, p.y + 0.75, p.z, ['#bfeaf0', '#7fc4d6', '#e8fbff'], 6, 1.8); this.g.sfx('splash', 0.16, p.x, p.z); } }
     if ((this.wait -= dt) > 0) return; const g = this.g, w = g.world, step = 1 - this.wait; this.wait = 1; let ripe = 0;
     if (this.stale || --this.look <= 0) { this.look = 15; if (this.stale || g.save.ditch!.length) this.flow(); else this.seep.clear(); } const old = new Set(g.save.oldcrops), rain = g.rain > 0.35;
+    if (!this.keeper) { this.clock = g.day + g.time; return; }
     const keep = g.save.soil!.filter(r => { if (Math.hypot(r[0] - g.hero.pos.x, r[2] - g.hero.pos.z) > 90) return true; const [x, y, z] = r, id = w.get(x, y - 1, z), q = w.propAt(x, z, y); if ((id !== B.farmland && id !== B.wet_soil) || (q && q.y === y && isCrop(q.type))) return false; const soaked = rain || this.near(x, y, z); if (soaked) r[3] = g.day; if (!soaked && g.day - r[3] >= 2) { w.set(x, y - 1, z, B.dirt, true); return false; } const wet = soaked || (r[3] === g.day && id === B.wet_soil); if (wet !== (id === B.wet_soil)) w.set(x, y - 1, z, wet ? B.wet_soil : B.farmland, true); return true; }); if (keep.length !== g.save.soil!.length) g.save.soil = keep;
     const now = g.day + g.time, passed = this.clock < 0 ? 0 : Math.max(0, Math.min(1, now - this.clock)) * 540, frozen = g.creative && !passed, grow = frozen ? step : passed, slept = passed > 20; this.clock = now; // the calendar counts, so a night in bed does too
     for (const c of g.save.crops) {

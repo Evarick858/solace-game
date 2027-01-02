@@ -46,7 +46,7 @@ export class Events {
   update(dt: number) {
     const g = this.g, p = g.hero.pos; this.t += dt; const quiet = !g.save.flags.lumi || g.save.lit.length < 1 || g.dreaming || inAbyss(p.x, p.z) || inEve(p.x, p.z) || !!g.enemies.boss;
     /* the Long Night */
-    const due = g.day >= LONG.first && (g.day - LONG.first) % LONG.every === 0 && g.save.flags.longnight !== g.day && g.save.lit.length > 1 && !g.ended;
+    const due = g.day >= LONG.first && (g.day - LONG.first) % LONG.every === 0 && g.save.flags.longnight !== g.day && g.save.lit.length > 1 && !g.ended && !g.enemies.quiet;
     if (due && !quiet && g.time > 0.68 && g.time < 0.76 && this.warned !== g.day) { this.warned = g.day; g.say('Lumi: The birds stopped early today. All of them. I think tonight is a long one.', 7); g.sfx('horn', 0.25); }
     if (due && !quiet && !this.siege && g.time > LONG.from && g.time < 0.97) this.begin();
     if (this.siege) { g.ui.bossBar(`The Long Night: ${this.siege.got} of ${this.siege.need}`, this.siege.got / this.siege.need); if (!this.night) { this.siege = null; g.ui.bossBar(null); g.ui.banner('Morning', 'You are still here. That counts.'); g.xp(40); } }

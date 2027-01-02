@@ -73,7 +73,7 @@ export interface Look {
 export type Mode = 'story' | 'creative';
 /** One card on the title screen. */
 export interface WorldInfo { id: string; name: string; mode: Mode; day: number; level: number; lit: number; place: string; /** ms since 1970 */ played: number; look: Look | null }
-export type TitleChoice = { k: 'play'; id: string } | { k: 'new'; name: string; mode: Mode; look: Look; /** empty = random */ seed: string; /** creative only: a wide flat meadow */ flat: boolean } | { k: 'delete'; id: string } | { k: 'join'; ticket: import('./party').Ticket };
+export type TitleChoice = { k: 'play'; id: string } | { k: 'new'; name: string; mode: Mode; look: Look; /** empty = random */ seed: string; /** creative only: a wide flat meadow */ flat: boolean } | { k: 'delete'; id: string } | /** write it into a file for the server */ { k: 'file'; id: string } | { k: 'join'; ticket: import('./party').Ticket };
 /** What the building bar shows. Only while building (a block or tool in hand) or in creative. */
 export type Brush = 'single' | 'paint' | 'line' | 'box' | 'pick';
 export interface BuildState { creative: boolean; brush: Brush; flying: boolean; canUndo: boolean; canRedo: boolean; /** hint under the cursor: "Out of reach", "12 blocks"... */ note: string }
@@ -85,7 +85,7 @@ export interface SaveState {
   /** 6.12: tilled ground with nothing on it yet (x, height of what would grow there, z, last day it was wet), open holes water can run through, and water carried there in a bucket */ soil?: [number, number, number, number][]; ditch?: [number, number, number][]; pond?: [number, number, number][]; /** 6.12: this garden is from before there were hoes, so what already grew goes on as it always did */ oldcrops?: string[];
   /** 5.5 */ ship?: import('./ship').ShipSave; trains?: import('./rails').Train[]; /** the X of the map being followed */ treasure?: { x: number; z: number };
   /** 5.4 */ boats?: { k: 'raft' | 'sailboat'; x: number; z: number; yaw: number }[]; /** when each sapling was planted */ sprouts?: Record<string, number>;
-  /** 5.3: bodies that still hold what was carried */ graves?: { k: string; x: number; y: number; z: number; left: number; worn: Worn }[];
+  /** 5.3: bodies that still hold what was carried */ graves?: { k: string; x: number; y: number; z: number; left: number; worn: Worn; who?: string; look?: Look }[];
   v: 1; seed: number; time: number; day: number; hero: { x: number; y: number; z: number; hp: number }; inv: Inventory;
   lit: string[]; /** beacon structure ids that burn */ bosses: BossId[]; quest: number; flags: Record<string, number>;
   edits: [number, number, number, number][]; props: [string, number, number, number, number][]; gone: [number, number][]; opened: string[]; chests: Record<string, (Stack | null)[]>; seen: string[]; bonds: Record<string, number>;
@@ -144,7 +144,7 @@ export interface UIApi {
   /** hides the whole HUD and shows only a shutter and a close button */ photo(on: boolean): void;
   fade(to: 0 | 1, secs: number, color?: string): Promise<void>; /** the film before a new story */ prologue(lumi: THREE.Vector3, yaw: number): Promise<void>; cards(lines: string[]): Promise<void>; /** cinematic text on black */
 }
-export interface EnemiesApi { update(dt: number): void; /** returns how many were hit */ strike(h: Hit): number; spawn(id: EnemyId, x: number, z: number, y?: number): void; startBoss(id: BossId, x: number, y: number, z: number): void; boss: { id: BossId; hp: number; max: number; x: number; y: number; z: number } | null; nearest(x: number, z: number, r: number): { x: number; y: number; z: number } | null; /** like nearest, but a locked foe comes first */ aimAt(x: number, z: number, r: number): { x: number; y: number; z: number } | null; clear(): void; count: number }
+export interface EnemiesApi { /** nobody comes */ quiet: boolean; update(dt: number): void; /** returns how many were hit */ strike(h: Hit): number; spawn(id: EnemyId, x: number, z: number, y?: number): void; startBoss(id: BossId, x: number, y: number, z: number): void; boss: { id: BossId; hp: number; max: number; x: number; y: number; z: number } | null; nearest(x: number, z: number, r: number): { x: number; y: number; z: number } | null; /** like nearest, but a locked foe comes first */ aimAt(x: number, z: number, r: number): { x: number; y: number; z: number } | null; clear(): void; count: number }
 /** One long recording that a film keeps time by. */
 export interface Reel { /** may it be heard yet? browsers wait for the first touch */ readonly awake: boolean; play(from: number): void; pause(): void; /** seconds into it, or null while it does not run */ time(): number | null; stop(secs: number): void }
 export interface SoundApi { resume(): void; /** null: music is off, or there is no such recording */ reel(name: string): Promise<Reel | null>; /** no piece of music for so long */ hush(secs: number): void; sfx(n: Sfx, vol?: number, pan?: number, far?: number): void; update(dt: number, s: { night: number; dark: number; biome: Biome; danger: number; boss: boolean; underground: number; rain: number; title: boolean; dream?: boolean; siege?: boolean; /** 4.0: colours the music and brings its own sounds */ season?: SeasonId; weather?: WeatherId; gale?: number }): void; sleep(on: boolean): void; music: number; effects: number }
