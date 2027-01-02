@@ -58,9 +58,13 @@ export class Kit {
   spark(x: number, y: number, z: number, vx: number, vy: number, vz: number, c: string, life = 0.45, size = 0.09, g = 0) { this.g.bits.spark?.(x, y, z, vx, vy, vz, c, life, size, g); }
 }
 
+/** the bar: what a blow is worth is multiplied by this (a full one takes a good minute of fighting), and how much comes by itself each second while the weapon is in the hand, whatever the hero does (five minutes from empty) */
+export const PACE = 1 / 3, TRICKLE = 1 / 300;
+
 /** One Extreme weapon: a combo of moves driven by a single clock. */
 export abstract class Arm {
   on = false; slowMul = 1; guard = 1; /** 0..1: the world goes dark, only what is red stays; the camera comes closer */ mood = 0; /** what stays when it goes dark: 0 red, 1 gold and fire, 2 ice */ hue: 0 | 1 | 2 = 0; /** how much the camera moves: -0.3 = a third closer */ lens = -0.3; gauge: Gauge | null = null; protected t = 0; private was = 0; protected dur = 1; protected n = 0; private idle = 9; protected yaw = 0; protected readonly P: readonly [string, string, string, string, string];
+  /** how full the bar is, 0..1 */ abstract fuel: number;
   constructor(protected k: Kit, readonly id: ExtremeId) { this.P = themeOf(id).fx; }
   /** choose and start the next move: set dur, play a pose */ protected abstract begin(): void;
   /** a move under way */ protected abstract run(dt: number): void;

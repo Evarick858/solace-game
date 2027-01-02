@@ -1,7 +1,7 @@
 // Skyreach, the staff that grows. Long Thrust, Whirl, Sky Crush; and wherever it passes, winter comes out of the ground.
 // Hold the button with a full bar: Deep Winter. The staff turns over the head and grows, the ground freezes as far as its ends reach, everybody in there gets slower and slower, and then it stops being weather.
 import * as THREE from 'three';
-import { Arm, Rise, Swarm, TAU, clamp, fast, rnd, smooth, wrap, type Kit } from './extreme-core';
+import { Arm, PACE, Rise, Swarm, TAU, clamp, fast, rnd, smooth, wrap, type Kit } from './extreme-core';
 import { itemMat, type Box, type Unit } from './actors';
 import { WATER_Y } from './world';
 import { IceSheet } from './extreme-ult';
@@ -28,7 +28,7 @@ class Staff {
 }
 
 export class Skyreach extends Arm {
-  private staff: Staff; private spike: Swarm; private spire: Swarm; private rise: Rise; private move: 'thrust' | 'whirl' | 'crush' | 'winter' = 'thrust'; private sheet: IceSheet; private thorn: Swarm; private melt = 1; private frost = 0; private cold = 0; private fed = false; private bar = { k: 0, color: '#58b0e0', name: 'Frost', full: false, hold: 0 };
+  private staff: Staff; private spike: Swarm; private spire: Swarm; private rise: Rise; private move: 'thrust' | 'whirl' | 'crush' | 'winter' = 'thrust'; private sheet: IceSheet; private thorn: Swarm; private melt = 1; private frost = 0; get fuel() { return this.frost; } set fuel(v: number) { this.frost = v; } private fed = false; private bar = { k: 0, color: '#58b0e0', name: 'Frost', full: false, hold: 0 };
   /** the frozen ground: its middle, how far it has come, and how long it still holds (-1 = it is still growing); where the thorns stand */ private field: { x: number; y: number; z: number; r: number; left: number; tick: number; held: Unit[]; thorns: [number, number, number, number][] } | null = null; private skip = new Set<object>(); private next = 0; private far = 8; private spun = 0; private aimX = 0; private aimZ = 0; private D = 5; private emit = 0;
   constructor(k: Kit) { super(k, 'skyreach'); const s = k.g.scene; this.staff = new Staff(s); this.spike = new Swarm(s, SPIKE, 190); this.spire = new Swarm(s, SPIRE, 4); this.thorn = new Swarm(s, THORN, 90); this.rise = new Rise([this.spike, this.spire, this.thorn], 260); this.sheet = new IceSheet(s); this.hue = 2; this.lens = -0.08; this.gauge = this.bar; }
 
@@ -88,9 +88,9 @@ export class Skyreach extends Arm {
     }
   }
   /* ---------- Deep Winter ---------- */
-  /** once for every move that finds somebody */ private feed(n: number) { if (!n || this.fed || this.field) return; this.fed = true; this.cold = 14; const was = this.frost; this.frost = Math.min(1, was + 0.037); if (this.frost >= 1 && was < 1) { const p = this.k.hero.pos; this.k.g.sfx('fx:sky_ice', 0.9); this.k.v.wave(p.x, p.y, p.z, 0.4, 2, 0.7, 0.3, this.P); } }
+  /** once for every move that finds somebody */ private feed(n: number) { if (!n || this.fed || this.field) return; this.fed = true; const was = this.frost; this.frost = Math.min(1, was + 0.037 * PACE); if (this.frost >= 1 && was < 1) { const p = this.k.hero.pos; this.k.g.sfx('fx:sky_ice', 0.9); this.k.v.wave(p.x, p.y, p.z, 0.4, 2, 0.7, 0.3, this.P); } }
   private winter() {
-    const { k } = this, h = k.hero, g = k.g, p = h.pos; this.move = 'winter'; this.n = 0; this.dur = GROW + 0.95; this.slowMul = 0.25; this.guard = 0.5; this.frost = 0; this.cold = 0; h.play('skWinter', this.dur / k.haste); h.hideHeld = true; g.sfx('fx:sky_thrust', 1); g.sfx('fx:sky_whirl', 0.9); this.field = { x: p.x, y: p.y, z: p.z, r: 0, left: -1, tick: 0.3, held: [], thorns: [] }; { const w = g.world, Y = p.y; this.melt = 0; this.sheet.lay(p.x, p.z, REACH + 1, (i, j) => { let y = k.floor(i + 0.5, j + 0.5, Y); if (w.isWater(i, j) && !(y > WATER_Y)) y = WATER_Y; return Math.abs(y - Y) > 3 ? NaN : y; }); } k.v.pillar(p.x, p.y, p.z, 0.6, 6, 0.45, this.P); this.pose();
+    const { k } = this, h = k.hero, g = k.g, p = h.pos; this.move = 'winter'; this.n = 0; this.dur = GROW + 0.95; this.slowMul = 0.25; this.guard = 0.5; this.frost = 0; h.play('skWinter', this.dur / k.haste); h.hideHeld = true; g.sfx('fx:sky_thrust', 1); g.sfx('fx:sky_whirl', 0.9); this.field = { x: p.x, y: p.y, z: p.z, r: 0, left: -1, tick: 0.3, held: [], thorns: [] }; { const w = g.world, Y = p.y; this.melt = 0; this.sheet.lay(p.x, p.z, REACH + 1, (i, j) => { let y = k.floor(i + 0.5, j + 0.5, Y); if (w.isWater(i, j) && !(y > WATER_Y)) y = WATER_Y; return Math.abs(y - Y) > 3 ? NaN : y; }); } k.v.pillar(p.x, p.y, p.z, 0.6, 6, 0.45, this.P); this.pose();
   }
   /** half the length of the staff */ private span() { const t = this.t, e = clamp((t - 0.2) / GROW), out = 1.1 + (REACH - CLAW - 1.1) * (1 - (1 - e) ** 1.8); return t > GROW + 0.42 ? out + (1.1 - out) * smooth((t - GROW - 0.42) / 0.16) : out; }
   /** The ice goes where the ends of the staff go. */
@@ -128,6 +128,6 @@ export class Skyreach extends Arm {
   protected drop() { this.staff.hide(); }
 
   ground(dt: number, held: boolean) {
-    this.rise.update(dt); this.weather(dt); { const F = this.field; if (F) { this.sheet.set(F.r + (F.left >= 0 ? 1.2 : 0.7), 0, F.left > 0 ? Math.max(0, 1 - (STAY - F.left) * 2.5) : 0); this.mood = F.left < 0 ? smooth(this.t / 0.4) : clamp((F.left - 1.1) * 3); } else { if (this.melt < 1) { this.melt += dt * 0.9; this.sheet.set(REACH + 1.2, this.melt, 0); } this.mood = 0; } } if (!this.field && !this.on) { if (this.cold > 0) this.cold -= dt; else if (this.frost < 1) this.frost = Math.max(0, this.frost - dt * 0.027); } const b = this.bar; b.k = this.field ? Math.max(0, this.field.left / STAY) : this.frost; b.full = !this.field && this.frost >= 1; b.name = this.field ? 'Deep Winter' : b.full ? 'Hold: Deep Winter' : 'Frost'; b.color = b.full || this.field ? '#4fa8dc' : '#58b0e0'; if (!held || this.on) return; const { k } = this, h = k.hero; if ((this.emit -= dt) > 0 || !h.root.visible || h.swimming) return; this.emit = 0.16; h.tip(k.p, rnd(1.5, 0.7)); k.spark(k.p.x, k.p.y, k.p.z, rnd(0.4, -0.4), -0.5, rnd(0.4, -0.4), Math.random() < 0.5 ? '#ffffff' : '#a6e8ff', 0.8, 0.07);
+    this.rise.update(dt); this.weather(dt); { const F = this.field; if (F) { this.sheet.set(F.r + (F.left >= 0 ? 1.2 : 0.7), 0, F.left > 0 ? Math.max(0, 1 - (STAY - F.left) * 2.5) : 0); this.mood = F.left < 0 ? smooth(this.t / 0.4) : clamp((F.left - 1.1) * 3); } else { if (this.melt < 1) { this.melt += dt * 0.9; this.sheet.set(REACH + 1.2, this.melt, 0); } this.mood = 0; } } const b = this.bar; b.k = this.field ? Math.max(0, this.field.left / STAY) : this.frost; b.full = !this.field && this.frost >= 1; b.name = this.field ? 'Deep Winter' : b.full ? 'Hold: Deep Winter' : 'Frost'; b.color = b.full || this.field ? '#4fa8dc' : '#58b0e0'; if (!held || this.on) return; const { k } = this, h = k.hero; if ((this.emit -= dt) > 0 || !h.root.visible || h.swimming) return; this.emit = 0.16; h.tip(k.p, rnd(1.5, 0.7)); k.spark(k.p.x, k.p.y, k.p.z, rnd(0.4, -0.4), -0.5, rnd(0.4, -0.4), Math.random() < 0.5 ? '#ffffff' : '#a6e8ff', 0.8, 0.07);
   }
 }

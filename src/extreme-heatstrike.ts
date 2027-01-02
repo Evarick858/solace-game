@@ -1,6 +1,6 @@
 // Heatstrike, the molten forge hammer. Slam in front, slam behind, Earthquake; every blow that lands makes it hotter, and at white heat the button can be held for the Small Volcano:
 // a hammer of fire as tall as a house comes down with him, the ground tears open in eight directions, and where it was hit a mountain grows that spits at everybody until it bursts.
-import { Arm, Rise, Swarm, TAU, clamp, rnd, type Kit } from './extreme-core';
+import { Arm, PACE, Rise, Swarm, TAU, clamp, rnd, type Kit } from './extreme-core';
 import { bodyMat, type Box, type Unit } from './actors';
 import { heldModel } from './weapon-models';
 import * as THREE from 'three';
@@ -24,20 +24,20 @@ interface Bomb { on: boolean; x: number; y: number; z: number; vx: number; vy: n
 
 const smoothstep = (x: number) => { x = clamp(x); return x * x * (3 - 2 * x); };
 export class Heatstrike extends Arm {
-  private heat = 0; private cold = 0; private glow = 0; private move: 'front' | 'back' | 'quake' | 'molten' = 'front'; private pools: Pool[] = []; private burnt = new Set<object>(); private tick = 0; private cracks: Crack[] = []; private emit = 0; private shown = -1;
+  private heat = 0; get fuel() { return this.heat; } set fuel(v: number) { this.heat = v; } private glow = 0; private move: 'front' | 'back' | 'quake' | 'molten' = 'front'; private pools: Pool[] = []; private burnt = new Set<object>(); private tick = 0; private cracks: Crack[] = []; private emit = 0; private shown = -1;
   private slab: Swarm; private seam: Swarm; private tongue: Swarm; private rise: Rise; private bar = { k: 0, color: '#ff7a1e', name: 'Heat', full: false }; private big: THREE.Mesh; private bombs: Bomb[] = []; private stone: Swarm; private fell = true; private mount: { x: number; y: number; z: number; t: number; next: number; n: number; puff: number } | null = null;
   constructor(k: Kit) {
     super(k, 'heatstrike'); const s = k.g.scene; this.slab = new Swarm(s, SLAB, 190); this.seam = new Swarm(s, SEAM, 130, undefined, false); this.tongue = new Swarm(s, TONGUE, 50, undefined, false); this.rise = new Rise([this.slab, this.seam, this.tongue], 260); this.stone = new Swarm(s, BOMB, 30); for (let i = 0; i < 30; i++) this.bombs.push({ on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, d: 1, ty: 0, a: 0 }); { const m = bodyMat(); m.u.uTint.value.set(1.35, 0.25, 0.02, 0.62); this.big = new THREE.Mesh((heldModel({ id: 'heatstrike', n: 1 }) as THREE.Mesh).geometry, m); this.big.frustumCulled = false; this.big.visible = false; this.big.rotation.order = 'YXZ'; s.add(this.big); } this.hue = 1; this.lens = 0.08; this.gauge = this.bar;
     for (let i = 0; i < 8; i++) this.pools.push({ on: false, x: 0, y: 0, z: 0, r: 1, t: 0, q: null });
   }
   /** 0 cold, 1 warm, 2 hot, 3 white */ private get tier() { return this.heat >= 1 ? 3 : this.heat >= 0.66 ? 2 : this.heat >= 0.33 ? 1 : 0; }
-  private hotter() { return 1 + 0.5 * this.heat; }
+  private hotter() { return 1.16 + 0.24 * this.heat; }
 
   protected begin() {
     const { k } = this, h = k.hero, g = k.g; const big = this.ask; this.ask = false; this.move = big ? 'molten' : (['front', 'back', 'quake'] as const)[this.n % 3]; this.n = this.move === 'molten' ? 0 : this.n + 1; const m = this.move;
     if (m === 'back') { const from = h.yaw; h.yaw = from + Math.PI; if (!k.assist(4, 1.2, true)) { h.yaw = from; /* nobody there: the same side again */ k.assist(5, 1.3); } } else { const d = k.assist(m === 'quake' ? 6.5 : 5.6, 1.3), far = Math.min(3.2, d - 1.9), p = h.pos; /* a step into the blow, never over an edge */ if (far > 0.3 && m !== 'molten') { const f = k.floor(p.x + Math.sin(h.yaw) * far, p.z + Math.cos(h.yaw) * far); if (f === f && Math.abs(f - p.y) < 1.1) { h.push.x += Math.sin(h.yaw) * far * 7; h.push.z += Math.cos(h.yaw) * far * 7; } } }
     this.dur = m === 'front' ? 0.75 : m === 'back' ? 0.71 : m === 'quake' ? 1.02 : 1.9; this.slowMul = m === 'molten' ? 0.5 : 0.45; this.guard = 0.55; /* whoever swings this does not feel much */ h.play(m === 'quake' ? 'hsQuake' : m === 'molten' ? 'hsMolten' : 'hsSlam', this.dur / k.haste); g.sfx(m === 'molten' ? 'fx:heat_rise' : 'fx:heat_swing', m === 'quake' ? 1 : 0.8);
-    if (m === 'molten') { const p = h.pos; k.v.decal('sigil', p.x, p.y, p.z, 2.6, 1.3, this.P); this.guard = 0.25; this.heat = 0; this.cold = 0; this.fell = false; }
+    if (m === 'molten') { const p = h.pos; k.v.decal('sigil', p.x, p.y, p.z, 2.6, 1.3, this.P); this.guard = 0.25; this.heat = 0; this.fell = false; }
   }
   protected run() {
     const { k } = this, h = k.hero, p = h.pos, sx = Math.sin(h.yaw), sz = Math.cos(h.yaw), y = h.visY, m = this.move, T = m === 'quake' ? 0.55 : m === 'molten' ? 0.6 : 0.52, hit = T * this.dur;
@@ -48,7 +48,7 @@ export class Heatstrike extends Arm {
     if (m === 'molten') this.loom(hit);
     if (this.at(hit)) { if (m === 'molten') this.molten(p.x + sx * 3.4, p.z + sz * 3.4); else if (m === 'quake') this.quake(p.x + sx * 1.1, p.z + sz * 1.1); else this.slam(p.x + sx * 1.35, p.z + sz * 1.35); }
   }
-  protected drop() { this.big.visible = false; if (this.move === 'molten' && !this.fell) { this.heat = Math.max(this.heat, 0.4); this.cold = 9; } /* broken off before it fell: some of it stays */ this.fell = true; if (!this.mount) this.mood = 0; }
+  protected drop() { this.big.visible = false; if (this.move === 'molten' && !this.fell) { this.heat = Math.max(this.heat, 0.4); } /* broken off before it fell: some of it stays */ this.fell = true; if (!this.mount) this.mood = 0; }
   /** The other hammer, the one that is only fire. It grows behind him and falls with him. */
   private loom(hit: number) {
     const { k } = this, h = k.hero, p = h.pos, t = this.t, m = this.big, e = clamp(t / (hit * 0.55)), fall = clamp((t - hit * 0.72) / (hit * 0.28)), q = fall * fall * (1.7 - 0.7 * fall), s = 1.25 + 4.6 * smoothstep(e), after = clamp((t - hit) / 0.3); this.mood = smoothstep(t / 0.4); m.visible = t > 0.06 && after < 1; if (!m.visible) return;
@@ -59,7 +59,7 @@ export class Heatstrike extends Arm {
 
   /** Sparks drawn towards the hammer before the leap. */
   private gather(x: number, y: number, z: number) { for (let i = 0; i < 2; i++) { const a = rnd(TAU), r = rnd(3, 1.8); this.k.spark(x + Math.sin(a) * r, y + rnd(1.6), z + Math.cos(a) * r, -Math.sin(a) * r * 3, 1.5, -Math.cos(a) * r * 3, i ? '#ffd05a' : '#ff7a1e', 0.32, 0.12); } }
-  private warm(n: number, by: number) { if (!n || this.mount || (this.on && this.move === 'molten')) return; const was = this.tier; this.heat = Math.min(1, this.heat + by); this.cold = 9; const now = this.tier; if (now > was) { const p = this.k.hero.pos; this.k.fx.word(['', 'HOT', 'HOTTER', 'WHITE HOT!'][now], p.x, p.y + 2.2, p.z, TINT[now], now > 2 ? 1.2 : 0.9); if (now > 2) this.k.g.sfx('fx:heat_ready', 0.9); } }
+  private warm(n: number, by: number) { if (!n || this.mount || (this.on && this.move === 'molten')) return; const was = this.tier; this.heat = Math.min(1, this.heat + by * PACE); const now = this.tier; if (now > was) { const p = this.k.hero.pos; this.k.fx.word(['', 'HOT', 'HOTTER', 'WHITE HOT!'][now], p.x, p.y + 2.2, p.z, TINT[now], now > 2 ? 1.2 : 0.9); if (now > 2) this.k.g.sfx('fx:heat_ready', 0.9); } }
   /** ring of slabs that lean away from the blow */
   private crown(x: number, z: number, y: number, r: number, n: number, high: number, hold: number, late = 0) { const o = rnd(TAU); for (let i = 0; i < n; i++) { const a = o + (i / n) * TAU + rnd(0.14, -0.14), X = x + Math.sin(a) * r, Z = z + Math.cos(a) * r, f = this.k.floor(X, Z, y); if (f === f) this.rise.add(this.slab, X, f, Z, a + Math.PI, -rnd(0.75, 0.4), rnd(1.1, 0.7) * (0.5 + high * 0.5), high * rnd(1.15, 0.7), late + rnd(0.04), hold * rnd(1.2, 0.8)); } }
   private pool(x: number, z: number, y: number, r: number, secs: number) {
@@ -126,8 +126,7 @@ export class Heatstrike extends Arm {
     // lava burns whoever stands in it, once per beat however many pools there are
     this.tick -= dt; const beat = this.tick <= 0; if (beat) { this.tick = 0.5; this.burnt.clear(); }
     for (const q of this.pools) { if (!q.on) continue; if ((q.t -= dt) <= 0) { q.on = false; q.q?.end(); q.q = null; continue; } if (beat) k.hit(q.x, q.y, q.z, 0, q.r, -1, k.power() * MUL.lava, 0, null, this.burnt, 0, false, 0.1, true); if (Math.random() < dt * 5) { const a = rnd(TAU), r = rnd(q.r); k.spark(q.x + Math.sin(a) * r, q.y + 0.1, q.z + Math.cos(a) * r, 0, rnd(2.4, 1), 0, Math.random() < 0.5 ? '#ff7a1e' : '#ffd05a', 0.6, 0.09, -1); } }
-    // heat: nine seconds without a blow and it begins to cool
-    if (!this.on) { if (this.cold > 0) this.cold -= dt; else if (this.heat < 1) this.heat = Math.max(0, this.heat - dt * 0.04); } const T = this.tier, b = this.bar; b.k = this.heat; b.full = this.heat >= 1; b.color = TINT[T]; if (this.mount) b.k = clamp(1 - this.mount.t / SPIT); b.name = this.mount || (this.on && this.move === 'molten') ? 'Small Volcano' : b.full ? 'Hold: Small Volcano' : 'Heat';
+    const T = this.tier, b = this.bar; b.k = this.heat; b.full = this.heat >= 1; b.color = TINT[T]; if (this.mount) b.k = clamp(1 - this.mount.t / SPIT); b.name = this.mount || (this.on && this.move === 'molten') ? 'Small Volcano' : b.full ? 'Hold: Small Volcano' : 'Heat';
     if (!held) return; this.glow += (this.heat - this.glow) * Math.min(1, dt * 6); const u = h.hotMat.u.uTint.value; if (T !== this.shown) { this.shown = T; const c = TINT[T]; u.x = parseInt(c.slice(1, 3), 16) / 255 * 1.5; u.y = (parseInt(c.slice(3, 5), 16) / 255) ** 2 * 1.5; u.z = (parseInt(c.slice(5), 16) / 255) ** 2 * 1.4; } u.w = clamp(this.glow * 0.44 + (T > 2 ? Math.sin(k.g.t * 9) * 0.12 : 0) + (this.on && this.move === 'molten' ? 0.2 : 0));
     this.emit -= dt * (1 + T * 2.2) * (this.on ? 3 : 1); if (this.emit < 0 && h.root.visible && !h.swimming) { this.emit = 0.11; h.tip(k.p, rnd(1, 0.65) * h.grow); k.spark(k.p.x + rnd(0.2, -0.2), k.p.y + rnd(0.15, -0.1), k.p.z + rnd(0.2, -0.2), rnd(0.5, -0.5), rnd(1.6, 0.6), rnd(0.5, -0.5), TINT[Math.min(3, T + (Math.random() < 0.4 ? 1 : 0))], 0.5, 0.07 + T * 0.02, -2); }
   }

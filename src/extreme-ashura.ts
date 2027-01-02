@@ -2,7 +2,7 @@
 // 1 both blades come round from behind, each on its own side. 2 one full turn. 3 the second turn, wider and faster. 4 like the first, but the blades meet in front: an explosion throws them all the way back round, they meet behind, another one, and it begins again.
 // Hold the button with a full bar: All Six. Four red arms of chain grow out of the back and stand like a fan; they take hold of everybody around, one pull, six cuts, silence, and one turn of all six.
 import * as THREE from 'three';
-import { Arm, Swarm, TAU, clamp, fast, rnd, smooth, type Kit } from './extreme-core';
+import { Arm, PACE, Swarm, TAU, clamp, fast, rnd, smooth, type Kit } from './extreme-core';
 import { bodyMat, itemMat, type Box, type Unit } from './actors';
 import { heldModel } from './weapon-models';
 import { partGeo } from './extreme-parts';
@@ -52,7 +52,7 @@ class Chain {
 }
 
 export class Ashura extends Arm {
-  private wrath = 0; private cold = 0; private soul = 0; private emit = 0; private move: Move = 'sweep'; /** clock of the move under way, and a frame ago */ private b = 0; private b0 = 0; private more = false; private c = 0; private meet = 3; private turn = 0;
+  private wrath = 0; get fuel() { return this.wrath; } set fuel(v: number) { this.wrath = v; } private soul = 0; private emit = 0; private move: Move = 'sweep'; /** clock of the move under way, and a frame ago */ private b = 0; private b0 = 0; private more = false; private c = 0; private meet = 3; private turn = 0;
   private blades: THREE.Mesh[] = []; private links: Swarm; private links2: Swarm; private blades2: Swarm; private threads: Swarm; private ribbons: Ribbon[] = []; private chains: Chain[] = []; private tip: V3[] = []; private start: V3[] = []; private hands: V3[] = []; private q3 = new THREE.Vector3(); private out = false; private skip: [Set<object>, Set<object>] = [new Set(), new Set()]; private felt = false;
   /** All Six */ private caught: { u: Held; x: number; z: number; X: number; Z: number; soft: boolean }[] = []; private base = new THREE.Vector3(); private to = new THREE.Vector3(); private heap = new THREE.Vector3(); private done = true; private red = 0;
   private bar: { k: number; color: string; name: string; full: boolean; hold?: number } = { k: 0, color: '#d6222c', name: 'Wrath', full: false };
@@ -123,7 +123,7 @@ export class Ashura extends Arm {
 
   /* ---------- All Six ---------- */
   private six() {
-    const { k } = this, h = k.hero, g = k.g; this.move = 'six'; this.b = 0; this.b0 = -1; this.n = 0; this.more = false; this.wrath = 0; this.cold = 0; this.done = false; this.caught = []; this.red = 0; this.slowMul = 0; this.guard = 0.25; k.assist(9, 3.3); this.c = h.yaw; this.base.copy(h.pos); this.to.copy(h.pos); for (let i = 2; i < 6; i++) { this.back(i); this.tip[i].copy(this.hands[i]); this.start[i].copy(this.hands[i]); this.chains[i].reset(this.hands[i]); this.ribbons[i].clear(); }
+    const { k } = this, h = k.hero, g = k.g; this.move = 'six'; this.b = 0; this.b0 = -1; this.n = 0; this.more = false; this.wrath = 0; this.done = false; this.caught = []; this.red = 0; this.slowMul = 0; this.guard = 0.25; k.assist(9, 3.3); this.c = h.yaw; this.base.copy(h.pos); this.to.copy(h.pos); for (let i = 2; i < 6; i++) { this.back(i); this.tip[i].copy(this.hands[i]); this.start[i].copy(this.hands[i]); this.chains[i].reset(this.hands[i]); this.ribbons[i].clear(); }
     h.play('asFan', OUT / k.haste); g.sfx('fx:ashura_ready', 1);
   }
   /** where the four red chains leave his back */ private back(i: number) { const h = this.k.hero, p = h.pos, s = i % 2 ? 1 : -1, S = Math.sin(this.c), C = Math.cos(this.c), up = i > 3; return this.hands[i].set(p.x - S * 0.22 + C * s * 0.24, h.visY + (up ? 1.3 : 0.95), p.z - C * 0.22 - S * s * 0.24); }
@@ -179,14 +179,14 @@ export class Ashura extends Arm {
   private thread() { const S = this.threads, b = this.b; S.begin(); if (b > SHUT && b < NEAR + 0.08) { const w = 0.07 * (1 - smooth((b - NEAR) / 0.08)); this.caught.forEach((q, i) => { if (q.u.dead) return; const A = this.hands[i % 6], o = q.u.orbs[0], X = o.x, Y = o.y + Math.min(1.1, o.h * 0.6), Z = o.z, dx = X - A.x, dy = Y - A.y, dz = Z - A.z, l = Math.hypot(dx, dy, dz) || 0.01; S.put((X + A.x) / 2, (Y + A.y) / 2, (Z + A.z) / 2, Math.atan2(dx, dz), -Math.atan2(dy, Math.hypot(dx, dz)), 0.78, w, w, l); }); } S.end(); }
 
   /* ---------- wrath ---------- */
-  private wrathUp(by: number) { const was = this.wrath, g = this.k.g; this.wrath = Math.min(1, was + by); this.cold = 14; if (this.wrath >= 1 && was < 1) { const p = this.k.hero.pos; g.sfx('fx:ashura_ready', 0.9); this.k.v.wave(p.x, p.y, p.z, 0.4, 1.9, 0.7, 0.3, this.P); } }
+  private wrathUp(by: number) { const was = this.wrath, g = this.k.g; this.wrath = Math.min(1, was + by * PACE); if (this.wrath >= 1 && was < 1) { const p = this.k.hero.pos; g.sfx('fx:ashura_ready', 0.9); this.k.v.wave(p.x, p.y, p.z, 0.4, 1.9, 0.7, 0.3, this.P); } }
   private reap(l: Set<object>) { if (this.soul > 0) return; let n = 0; for (const o of l) if ((o as Unit).dead) n++; if (!n) return; this.soul = 2; const p = this.k.hero.pos; this.k.g.heal(n > 1 ? 2 : 1); this.k.g.sfx('soul', 0.4); for (let i = 0; i < 10; i++) { const a = rnd(TAU); this.k.spark(p.x + Math.sin(a) * 1.5, p.y + rnd(1.5), p.z + Math.cos(a) * 1.5, -Math.sin(a) * 4, 0.6, -Math.cos(a) * 4, '#ff5a6a', 0.36, 0.11); } }
   protected drop() {
     this.out = false; for (const m of this.blades) m.visible = false; for (const s of [this.links, this.links2, this.blades2, this.threads]) { s.begin(); s.end(); } this.mood = 0; if (this.move === 'six') { if (!this.done) this.wrath = Math.max(this.wrath, 0.4); /* broken off before the end: some of it stays */ this.done = true; for (const q of this.caught) q.u.stun = Math.min(q.u.stun, 0.5); this.caught = []; this.move = 'home'; }
   }
 
   ground(dt: number, held: boolean) {
-    const b = this.bar, { k } = this, h = k.hero, six = this.on && this.move === 'six'; this.soul = Math.max(0, this.soul - dt); if (!this.on) { if (this.cold > 0) this.cold -= dt; else if (this.wrath < 1) this.wrath = Math.max(0, this.wrath - dt * 0.027); } for (const r of this.ribbons) r.update(dt);
+    const b = this.bar, { k } = this, h = k.hero, six = this.on && this.move === 'six'; this.soul = Math.max(0, this.soul - dt); for (const r of this.ribbons) r.update(dt);
     b.k = six ? clamp(1 - this.b / FALL) : this.wrath; b.full = !six && this.wrath >= 1; b.name = six ? 'All Six' : b.full ? 'Hold: All Six' : 'Wrath'; b.color = b.full || six ? '#ff5a3a' : this.wrath > 0.5 ? '#e8303a' : '#a81424';
     if (!held || this.on) return; const u = h.hotMat.u.uTint.value; u.set(1.6, 0.18, 0.12, clamp(this.wrath * 0.4 + (b.full ? 0.15 + Math.sin(k.g.t * 11) * 0.12 : 0))); if ((this.emit -= dt * (1 + this.wrath * 4)) > 0 || !h.root.visible || h.swimming) return; this.emit = 0.3; const v = Math.random() < 0.5 ? h.tip(k.p, rnd(0.8, 0.3)) : h.tipL(k.p, rnd(0.8, 0.3)); k.spark(v.x, v.y, v.z, 0, 1, 0, Math.random() < 0.3 ? '#ff7a4a' : '#d6222c', 0.5, 0.09, -1);
   }

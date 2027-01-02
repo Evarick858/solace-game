@@ -39,6 +39,12 @@ Gali tanpa tombol: diamkan jari di balok atau pohon selama 1 detik; alat yang co
 
 Gali dan pasang di HP: tahan tombol aksi, muncul tanda "+", geser jari yang sama untuk memindahkannya. Posisi dan ukuran tombol bisa diatur: Menu, Settings, Move the buttons.
 
+## Yang baru di 6.8
+
+- **Energi senjata Extreme terisi 3x lebih lambat lagi** (`PACE` di `extreme-core.ts`): sekitar satu seperempat menit bertarung terus-menerus sampai penuh.
+- **Energi juga bertambah sendiri** selama senjatanya dipegang, diam atau di jalan (`TRICKLE`): lima menit dari kosong sampai penuh. Energi tidak pernah turun lagi dan ikut tersimpan.
+- Damage Heatstrike tidak lagi terlalu bergantung pada Heat, karena Heat sekarang naik pelan.
+
 ## Yang baru di 6.7
 
 - **Tiga ulti dibuat ulang** supaya sekelas dengan All Six. Dunia menggelap dan hanya satu warna yang tersisa (emas, es, atau api; `Arm.hue`), kamera ikut bergerak (`Arm.lens`). Lukisannya ada di `extreme-ult.ts`.
