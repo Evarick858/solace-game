@@ -2,11 +2,21 @@
 import type { ItemId } from './api';
 export interface Plant { /** needs an axe, falls with a crash */ tree?: boolean; /** needs a pick */ rock?: boolean; /** item, least, most, chance (1 when left out) */ gives: [ItemId, number, number, number?][]; /** F picks this without breaking it; grows back after so many days */ pick?: { label: string; gives: [ItemId, number, number]; days: number }; /** colours of the bits that fly off */ bits?: string[] }
 export const FLORA: Record<string, Plant> = {
+  /* ---------- 6.0, Yesterday ---------- */
+  yesterbloom: { gives: [['yesterlight', 1, 2]], pick: { label: 'Take the light', gives: ['yesterlight', 1, 2], days: 1 }, bits: ['#ffce5c', '#fff3c0', '#f0983c'] },
   /* ---------- 5.4 ---------- */
   canopy: { gives: [['fiber', 2, 4], ['elder_seed', 1, 1, 0.14], ['apple', 1, 1, 0.3]], bits: ['#56a078', '#a3cf8c', '#2f7468'] },
   parasol: { tree: true, gives: [['wood', 3, 5], ['sapling', 1, 1, 0.5]], bits: ['#56a078', '#a3cf8c', '#8d7468'] },
   kelp: { gives: [['fiber', 2, 3]], bits: ['#6f9a52', '#3f6f4a'] },
   coral: { gives: [['shell', 1, 1, 0.5], ['sand', 1, 2]], bits: ['#e2788a', '#ffd79a', '#d3bcf4'] },
+  /* ---------- 6.2, The Unburied ---------- */
+  gravestone: { rock: true, gives: [['stone', 1, 3], ['coin', 1, 3, 0.2]], bits: ['#a2a89c', '#757c76', '#6f8c58'] },
+  crypt: { rock: true, gives: [['stone', 8, 12], ['coin', 6, 14], ['bone', 1, 3], ['light_shard', 1, 1, 0.5]], bits: ['#949a92', '#4b4657', '#b4b9aa'] },
+  bonewood: { tree: true, gives: [['wood', 3, 5], ['bone', 1, 1, 0.35]], bits: ['#dcd6c6', '#b5ad9f'] },
+  spiderlily: { gives: [['fiber', 1, 1], ['shadow_dust', 1, 1, 0.08]], bits: ['#d21f3c', '#ff5a6c'] },
+  gravecandle: { gives: [['resin', 1, 1, 0.6]], bits: ['#efe6d2', '#8ff5e6'] },
+  opengrave: { gives: [['bone', 1, 2], ['coin', 1, 4, 0.4]], bits: ['#5b4750', '#6c5660', '#8a6a54'] },
+  gravelamp: { rock: true, gives: [['iron', 1, 1, 0.5], ['resin', 1, 1, 0.5]], bits: ['#4b4657', '#8ff5e6'] },
   /* ---------- The Tanglewild ---------- */
   palm: { tree: true, gives: [['wood', 2, 3], ['palm_log', 1, 1], ['coconut', 1, 2]], pick: { label: 'Shake down a coconut', gives: ['coconut', 1, 1], days: 3 }, bits: ['#7ed070', '#3aa562', '#d3a87c'] },
   junglegiant: { tree: true, gives: [['wood', 9, 12], ['fiber', 3, 5], ['resin', 1, 2, 0.6]], bits: ['#57b95f', '#1f7a56', '#96d868', '#7d5f58'] },

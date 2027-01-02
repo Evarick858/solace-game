@@ -40,7 +40,7 @@ const KINDS: Kind[] = [
 ];
 const NOW = (over: Partial<Kind>): Kind => ({ clip: '', in: {}, per: 0, pace: [1, 1], songs: [1, 1], vol: 0.3, far: [0, 0.5], when: () => 1, ...over }), DRIP = NOW({ clip: 'drip', vol: 0.36, vary: 4 }), ROLL = NOW({ clip: 'thunder/far', vol: 0.55, far: [0.3, 0.8], vary: 2 });
 /** how much wind a land has on a quiet day, and how much of its top is left */
-const WIND: Record<Biome, [number, number]> = { meadow: [0.42, 4200], forest: [0.5, 3000], desert: [0.7, 7000], snow: [0.5, 900], blossom: [0.38, 3600], jungle: [0.2, 1600], marsh: [0.34, 2600], savanna: [0.55, 5200], glowwood: [0.2, 800], crystal: [0.62, 8000], ash: [0.4, 1500] };
+const WIND: Record<Biome, [number, number]> = { meadow: [0.42, 4200], forest: [0.5, 3000], desert: [0.7, 7000], snow: [0.5, 900], blossom: [0.38, 3600], jungle: [0.2, 1600], marsh: [0.34, 2600], savanna: [0.55, 5200], glowwood: [0.2, 800], crystal: [0.62, 8000], ash: [0.4, 1500], grave: [0.44, 900] };
 const CRICKETS: Partial<Record<Biome, number>> = { meadow: 1, forest: 0.7, blossom: 0.9, savanna: 1.1, jungle: 1.2, marsh: 0.5 }, LEAVES = new Set<Biome>(['forest', 'jungle', 'glowwood', 'blossom']);
 const WARM: Record<SeasonId, number> = { spring: 0.65, summer: 1, autumn: 0.45, winter: 0, starveil: 0.25 }, MOSTBEDS = 7, MOSTSONGS = 4;
 

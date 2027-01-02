@@ -1,100 +1,193 @@
-// Ashura, twin daggers on chains. Right half circle, left half circle, Fury; and when Wrath is full, the one who looks out of the blades steps out: ASHURA MODE.
+// Ashura, two blades on two chains. 6.5: four moves in a fixed order, all at the height of a chest, where the foes are.
+// 1 both blades come round from behind, each on its own side. 2 one full turn. 3 the second turn, wider and faster. 4 like the first, but the blades meet in front: an explosion throws them all the way back round, they meet behind, another one, and it begins again.
+// Hold the button with a full bar: All Six. Four red arms of chain grow out of the back and stand like a fan; they take hold of everybody around, one pull, six cuts, silence, and one turn of all six.
 import * as THREE from 'three';
 import { Arm, Swarm, TAU, clamp, fast, rnd, smooth, type Kit } from './extreme-core';
-import { bodyMat, boxGeo, itemMat, type Box, type Unit } from './actors';
+import { bodyMat, itemMat, type Box, type Unit } from './actors';
 import { heldModel } from './weapon-models';
 import { partGeo } from './extreme-parts';
 
-/** a blade of nothing but anger, along +z, one block long */
-const GHOST: Box[] = [[-0.05, -0.05, -0.34, 0.1, 0.1, 0.3, '#6e0a18'], [-0.2, -0.05, -0.06, 0.4, 0.1, 0.1, '*#d6222c'], [-0.13, -0.035, 0.04, 0.26, 0.07, 0.34, '*#d6222c'], [-0.1, -0.04, 0.36, 0.24, 0.08, 0.24, '*#f0482e'], [-0.02, -0.035, 0.58, 0.18, 0.07, 0.16, '*#ff7a4a'], [0.06, -0.03, 0.72, 0.1, 0.06, 0.12, '*#ffd0a0'], [-0.03, -0.05, 0.08, 0.06, 0.1, 0.46, '*#fff0d8'], [-0.2, -0.03, 0.12, 0.08, 0.06, 0.1, '*#ff7a4a']];
-const R0 = '#3a060e', R1 = '#6e0a18', R2 = '#a81424', R3 = '*#e8303a', HOT = '*#ff7a4a', EYE = '*#fff0a8';
-const m2 = (x: number, y: number, z: number, w: number, h: number, d: number, c: string): Box[] => [[x, y, z, w, h, d, c], [-x - w, y, z, w, h, d, c]];
-/** the demon: 0 is where its body ends in smoke, it looks along +z */
-const TORSO: Box[] = [[-0.14, -0.1, -0.12, 0.28, 0.4, 0.24, R0], [-0.26, 0.24, -0.18, 0.52, 0.36, 0.36, R0], [-0.4, 0.55, -0.24, 0.8, 0.36, 0.48, R1], [-0.62, 0.86, -0.3, 1.24, 0.5, 0.56, R1], [-0.78, 1.18, -0.28, 1.56, 0.32, 0.5, R2], [-0.3, 1.42, -0.2, 0.6, 0.16, 0.4, R1], ...m2(0.1, 0.94, 0.25, 0.4, 0.26, 0.06, R2), ...m2(0.08, 0.66, 0.23, 0.24, 0.1, 0.04, R3), ...m2(0.08, 0.48, 0.17, 0.18, 0.08, 0.04, R3), [-0.05, 0.4, 0.24, 0.1, 0.74, 0.08, HOT], ...m2(0.66, 1.42, -0.16, 0.18, 0.26, 0.2, R0), ...m2(0.74, 1.64, -0.12, 0.1, 0.2, 0.12, R3)];
-const HEAD: Box[] = [[-0.36, 0.0, -0.3, 0.72, 0.62, 0.62, '#c41f30'], [-0.42, 0.34, -0.26, 0.84, 0.22, 0.56, '#d6323a'], [-0.3, -0.16, -0.12, 0.6, 0.2, 0.46, R0], [-0.24, 0.0, 0.3, 0.48, 0.14, 0.05, HOT], ...m2(0.13, -0.08, 0.32, 0.08, 0.22, 0.06, '#fff0d8'), ...m2(0.02, 0.02, 0.33, 0.06, 0.1, 0.05, '#fff0d8'), ...m2(0.09, 0.26, 0.3, 0.2, 0.1, 0.06, EYE), ...m2(0.24, 0.32, 0.3, 0.1, 0.1, 0.06, EYE), ...m2(0.04, 0.38, 0.31, 0.18, 0.08, 0.07, R0), ...m2(0.18, 0.44, 0.31, 0.2, 0.08, 0.07, R0), [-0.06, 0.46, 0.31, 0.12, 0.12, 0.05, R3],
-  ...m2(0.36, 0.42, -0.1, 0.26, 0.24, 0.24, '#8a1018'), ...m2(0.54, 0.5, -0.08, 0.26, 0.32, 0.22, '*#e8b080'), ...m2(0.66, 0.76, -0.05, 0.2, 0.34, 0.18, '*#ffd8a8'), ...m2(0.62, 1.06, -0.02, 0.14, 0.26, 0.12, '*#ffd0a0'), ...m2(0.52, 1.28, 0, 0.12, 0.18, 0.1, EYE), [-0.1, 0.6, -0.24, 0.2, 0.3, 0.3, R3], ...m2(0.12, 0.6, -0.22, 0.12, 0.2, 0.24, R2), [-0.05, 0.88, -0.2, 0.1, 0.18, 0.18, HOT]];
-const LIMB: Box[] = [[-0.15, -0.16, -0.14, 0.62, 0.3, 0.28, R1], [0.4, -0.13, -0.12, 0.2, 0.26, 0.24, R3], [0.52, -0.12, -0.12, 0.6, 0.24, 0.24, R2], [1.06, -0.16, -0.15, 0.24, 0.32, 0.3, R0], [0.7, -0.14, -0.13, 0.1, 0.28, 0.26, HOT]];
-const RED = ['#ff7a4a', '#d6222c', '#ffd0a0', '#6e0a18'], RINGS = [[1.45, 5, 8.2, 1.45], [2.65, 8, -6.2, 1.05], [3.9, 11, 5, 0.7]] as const; // radius, blades, speed, height
+type V3 = THREE.Vector3; type Move = 'sweep' | 'spin' | 'storm' | 'clash' | 'home' | 'six'; type Held = Unit & { drop?(): void; go?(s: string): void; n?: number };
+/** x weapon damage, see heatstrike */ const MUL = { sweep: 1.5, spin: 0.75, storm: 0.55, clash: 0.6, boom: 6, back: 2, hook: 0.5, cut: 1.5, end: 9 }, /** All Six on what does not let itself be dragged */ HEAVY = 1.5, /** and when there are only a few to share it: n = how many hang on the chains */ few = (n: number) => 1 + 1.1 * clamp(1 - (n - 1) / 6);
+const RED = ['#ff7a4a', '#d6222c', '#ffd0a0'], DARK = ['#3a2a30', '#54434a', '#d6222c'], BLOOD = ['#2a060c', '#7a0f1c', '#e0222c', '#ff6a4a', '#fff0dc'] as const, THREAD: Box[] = [[-0.5, -0.5, -0.5, 1, 1, 1, '*#e8303a']];
+const LINK: Box[] = [[-0.09, -0.03, -0.13, 0.05, 0.06, 0.26, '*#d6222c'], [0.04, -0.03, -0.13, 0.05, 0.06, 0.26, '*#d6222c'], [-0.09, -0.03, -0.13, 0.18, 0.06, 0.05, '*#8a101c'], [-0.09, -0.03, 0.08, 0.18, 0.06, 0.05, '*#8a101c']];
+const NODES = 14, TAIL = 60, ORDER: Move[] = ['sweep', 'spin', 'storm', 'clash'];
+/** seconds of each move */ const LEN: Record<Move, number> = { sweep: 0.5, spin: 0.58, storm: 0.84, clash: 1.02, home: 0.16, six: 3.95 };
+/** the moments of the fourth move: blades drawn back, meet in front, fly off again, meet behind */ const BACK = 0.14, MEET = 0.4, OFF = 0.46, AGAIN = 0.8;
+/** the moments of All Six: fan, out, round, pull, pulled, the six cuts, silence, the turn, everything falls apart */ const FAN = 0.3, OUT = 0.72, ROUND = 0.88, SHUT = 1.12, PULL = 1.2, NEAR = 1.52, CUTS = [1.66, 1.9, 2.1, 2.26, 2.39, 2.5], STILL = 2.62, TURN = 3.04, FALL = 3.36;
+/** how far All Six reaches */ const FAR = 10.5;
 
-/** x weapon damage, see heatstrike */ const MUL = { swing: 1.65, slam: 1.42, shock: 1.45, storm: 0.44, burst: 4.2 };
-
-class Demon {
-  readonly root = new THREE.Group(); readonly mat = bodyMat(); private head: THREE.Mesh; private arms: THREE.Group[] = [];
-  constructor(scene: THREE.Scene) {
-    const add = (b: Box[], to: THREE.Object3D) => { const m = new THREE.Mesh(boxGeo(b), this.mat); m.frustumCulled = false; to.add(m); return m; }; add(TORSO, this.root); this.head = add(HEAD, this.root); this.head.position.set(0, 1.62, 0.06); const limb = boxGeo(LIMB), blade = boxGeo(GHOST);
-    for (let i = 0; i < 6; i++) { const g = new THREE.Group(), s = i % 2 ? 1 : -1, a = new THREE.Mesh(limb, this.mat), b = new THREE.Mesh(blade, this.mat); a.frustumCulled = b.frustumCulled = false; b.position.set(1.2, 0, 0); b.rotation.set(-Math.PI / 2 + 0.3, 0, 0); b.scale.setScalar(1.7); g.add(a, b); g.rotation.order = 'ZYX'; g.userData.s = s; g.position.set(0.62 * s, 1.28 - Math.floor(i / 2) * 0.24, -0.06 - Math.floor(i / 2) * 0.08); this.root.add(g); this.arms.push(g); }
-    this.root.visible = false; scene.add(this.root);
+/* ================= the trail of a blade ================= */
+/** A ribbon through the places the blade has really been: white at the edge, then fire, then old blood. */
+class Ribbon {
+  private geo = new THREE.BufferGeometry(); private pos = new Float32Array(TAIL * 4 * 18); private col = new Float32Array(TAIL * 4 * 18); private mesh: THREE.Mesh; private list: { a: V3; b: V3; t: number; cut: boolean }[] = []; private tone: THREE.Color[];
+  constructor(scene: THREE.Scene, pal: readonly string[], private life = 0.2) {
+    this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage)); this.geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage)); this.mesh = new THREE.Mesh(this.geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false })); this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.renderOrder = 5; scene.add(this.mesh);
+    this.tone = [pal[1], pal[2], pal[3], pal[4]].map((c, i) => new THREE.Color(c).multiplyScalar([1, 1.2, 1.4, 1.6][i])); for (let i = 0; i < TAIL + 1; i++) this.list.push({ a: new THREE.Vector3(), b: new THREE.Vector3(), t: 9, cut: true });
   }
-  /** k: 0 hidden .. 1 whole; up: raised for the last blow */
-  pose(x: number, y: number, z: number, yaw: number, k: number, t: number, up: number) { const r = this.root; r.visible = k > 0.02; if (!r.visible) return; r.position.set(x, y + 0.95 + Math.sin(t * 5) * 0.08 + k * 0.45, z); r.rotation.y = yaw + Math.sin(t * 2.3) * 0.08; r.scale.setScalar((0.7 + 0.3 * k) * 1.42); this.mat.u.uFade.value = k > 0.97 ? 1 : k * 0.94; this.head.rotation.set(0.12 + Math.sin(t * 9) * 0.06, Math.sin(t * 3.1) * 0.16, 0);
-    this.arms.forEach((a, i) => { const s = a.userData.s as number, j = i >> 1, w = Math.sin(t * 8.5 + i * 1.9), rest = [0.85, 0.2, -0.42][j] + w * 0.32, lift = [1.25, 0.95, 0.6][j], q = rest + (lift - rest) * up; a.rotation.set(0, s > 0 ? -0.35 + w * 0.3 : Math.PI + 0.35 - w * 0.3, s > 0 ? q : -q); }); }
+  /** inner and outer edge at this moment; cut = not joined to what came before */
+  add(ax: number, ay: number, az: number, bx: number, by: number, bz: number, cut = false) { const q = this.list.pop()!; q.a.set(ax, ay, az); q.b.set(bx, by, bz); q.t = 0; q.cut = cut; this.list.unshift(q); }
+  update(dt: number) {
+    let n = 0; const P = this.pos, C = this.col, L = this.list; for (const q of L) q.t += dt;
+    for (let i = 0; i < TAIL; i++) { const p = L[i], q = L[i + 1]; if (q.t > this.life || p.cut) { if (q.t > this.life) break; continue; } const u = p.t / this.life, v = q.t / this.life;
+      for (let k = 0; k < 4; k++) { // four bands from the inside out; the inner ones burn away first, so the tail ends in a point
+        const e0 = [0, 0.34, 0.62, 0.84][k], e1 = [0.34, 0.62, 0.84, 1][k], s0 = Math.max(e0, u * 0.94), s1 = Math.max(e0, v * 0.94); if (s0 >= e1 && s1 >= e1) continue; const A = Math.min(s0, e1), B = Math.min(s1, e1), c = this.tone[Math.max(0, k - (v > 0.66 ? 1 : 0))];
+        const put = (o: { a: V3; b: V3 }, e: number) => { P[n * 3] = o.a.x + (o.b.x - o.a.x) * e; P[n * 3 + 1] = o.a.y + (o.b.y - o.a.y) * e; P[n * 3 + 2] = o.a.z + (o.b.z - o.a.z) * e; C[n * 3] = c.r; C[n * 3 + 1] = c.g; C[n * 3 + 2] = c.b; n++; }; put(p, A); put(p, e1); put(q, e1); put(p, A); put(q, e1); put(q, B); } }
+    this.mesh.visible = n > 0; this.geo.setDrawRange(0, n); if (n) { this.geo.attributes.position.needsUpdate = true; this.geo.attributes.color.needsUpdate = true; }
+  }
+  clear() { for (const q of this.list) q.t = 9; }
+}
+
+/* ================= a chain with weight ================= */
+/** Pinned to the hand at one end and to the blade at the other; everything between lags behind, swings through and cracks. */
+class Chain {
+  readonly p: V3[] = []; private o: V3[] = [];
+  constructor() { for (let i = 0; i < NODES; i++) { this.p.push(new THREE.Vector3()); this.o.push(new THREE.Vector3()); } }
+  reset(a: V3) { for (let i = 0; i < NODES; i++) { this.p[i].copy(a); this.o[i].copy(a); } }
+  /** slack 1 = drawn tight */
+  step(a: V3, b: V3, dt: number, slack: number) {
+    const { p, o } = this, N = NODES - 1, D = a.distanceTo(b), L = (D * slack) / N, k = Math.min(1, dt * 60), damp = 0.9 ** k; for (let i = 1; i < N; i++) { const q = p[i], w = o[i], x = q.x, y = q.y, z = q.z; q.x += (q.x - w.x) * damp; q.y += (q.y - w.y) * damp - 7 * dt * dt; q.z += (q.z - w.z) * damp; w.set(x, y, z); }
+    p[0].copy(a); p[N].copy(b); for (let n = 0; n < 7; n++) { for (let i = 0; i < N; i++) { const u = p[i], v = p[i + 1], dx = v.x - u.x, dy = v.y - u.y, dz = v.z - u.z, d = Math.hypot(dx, dy, dz) || 0.001, f = (d - L) / d * 0.5; if (i) { u.x += dx * f; u.y += dy * f; u.z += dz * f; } if (i < N - 1) { v.x -= dx * f; v.y -= dy * f; v.z -= dz * f; } } p[0].copy(a); p[N].copy(b); }
+  }
 }
 
 export class Ashura extends Arm {
-  private wrath = 0; private cold = 0; private move: 'right' | 'left' | 'fury' | 'mode' = 'right'; private skip = new Set<object>(); private blades: THREE.Mesh[] = []; private links: Swarm; private ghosts: Swarm; private demon: Demon; private slams = 0; private tick = 0; private spin = 0; private open = 0; private soul = 0; private emit = 0; private swirl = 0; private bar = { k: 0, color: '#d6222c', name: 'Wrath', full: false };
+  private wrath = 0; private cold = 0; private soul = 0; private emit = 0; private move: Move = 'sweep'; /** clock of the move under way, and a frame ago */ private b = 0; private b0 = 0; private more = false; private c = 0; private meet = 3; private turn = 0;
+  private blades: THREE.Mesh[] = []; private links: Swarm; private links2: Swarm; private blades2: Swarm; private threads: Swarm; private ribbons: Ribbon[] = []; private chains: Chain[] = []; private tip: V3[] = []; private start: V3[] = []; private hands: V3[] = []; private q3 = new THREE.Vector3(); private out = false; private skip: [Set<object>, Set<object>] = [new Set(), new Set()]; private felt = false;
+  /** All Six */ private caught: { u: Held; x: number; z: number; X: number; Z: number; soft: boolean }[] = []; private base = new THREE.Vector3(); private to = new THREE.Vector3(); private heap = new THREE.Vector3(); private done = true; private red = 0;
+  private bar: { k: number; color: string; name: string; full: boolean; hold?: number } = { k: 0, color: '#d6222c', name: 'Wrath', full: false };
   constructor(k: Kit) {
-    super(k, 'ashura'); const s = k.g.scene, src = heldModel({ id: 'ashura', n: 1 }) as THREE.Mesh; for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(src.geometry, itemMat); m.castShadow = true; m.frustumCulled = false; m.rotation.order = 'YXZ'; m.visible = false; m.scale.setScalar(src.scale.x * 1.75); s.add(m); this.blades.push(m); }
-    this.links = new Swarm(s, partGeo('ashura_link'), 64); this.ghosts = new Swarm(s, GHOST, 34, undefined, false); this.demon = new Demon(s); this.gauge = this.bar;
-  }
+    super(k, 'ashura'); const s = k.g.scene, src = heldModel({ id: 'ashura', n: 1 }) as THREE.Mesh; this.size = src.scale.x * 2.1; for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(src.geometry, itemMat); m.castShadow = true; m.frustumCulled = false; m.rotation.order = 'YXZ'; m.visible = false; m.scale.setScalar(this.size); s.add(m); this.blades.push(m); }
+    for (let i = 0; i < 6; i++) { this.ribbons.push(new Ribbon(s, i < 2 ? this.P : BLOOD, 0.17)); this.chains.push(new Chain()); this.tip.push(new THREE.Vector3()); this.start.push(new THREE.Vector3()); this.hands.push(new THREE.Vector3()); }
+    const red = bodyMat(); red.u.uTint.value.set(0.95, 0.03, 0.04, 0.93); this.blades2 = new Swarm(s, src.geometry, 4, red, false); this.links = new Swarm(s, partGeo('ashura_link'), 90); this.links2 = new Swarm(s, LINK, 170, undefined, false); this.threads = new Swarm(s, THREAD, 90, undefined, false); this.gauge = this.bar;
+  } private size: number;
+
+  /* ---------- the button ---------- */
+  step(dt: number, want: boolean): boolean { if (want && this.on && this.b > 0.2 && this.move !== 'six') this.more = true; const began = super.step(dt, want); return began || (want && this.on); }
   protected begin() {
-    const { k } = this, h = k.hero, g = k.g, i = this.n % 3; this.move = i === 0 ? 'right' : i === 1 ? 'left' : this.wrath >= 1 ? 'mode' : 'fury'; this.n++; this.skip.clear(); this.slams = 0; this.tick = 0; k.assist(5.5, 1.3); const m = this.move;
-    if (m === 'right' || m === 'left') { this.dur = 0.29; this.slowMul = 1.1; h.play(m === 'right' ? 'asRight' : 'asLeft', this.dur / k.haste); g.sfx('fx:ashura_chain', 0.85); if (m === 'right') h.hideHeld = true; else h.hideOff = true; const e = g.enemies.nearest(h.pos.x, h.pos.z, 5); if (e && Math.hypot(e.x - h.pos.x, e.z - h.pos.z) > 2) { h.push.x += Math.sin(h.yaw) * 4; h.push.z += Math.cos(h.yaw) * 4; } }
-    else if (m === 'fury') { this.dur = 0.9; this.slowMul = 0.8; h.play('asFury', this.dur / k.haste); h.hideHeld = h.hideOff = true; g.sfx('fx:ashura_chain', 1); }
-    else { this.dur = 3; this.slowMul = 0.9; this.guard = 0.5; this.open = 0; this.spin = 0; h.play('asMode', this.dur / k.haste); const p = h.pos; k.fx.word('ASHURA', p.x, p.y + 2.6, p.z, '#ff5a3a', 1.5); g.sfx('fx:ashura_mode', 1.1); k.v.decal('sigil', p.x, p.y, p.z, 4.2, 1.1, this.P); }
+    const { k } = this, h = k.hero; for (let i = 0; i < 2; i++) { this.hand(i); this.tip[i].copy(this.hands[i]); this.start[i].copy(this.hands[i]); this.chains[i].reset(this.hands[i]); this.ribbons[i].clear(); } this.dur = 1e9; this.out = true; h.hideHeld = h.hideOff = true;
+    if (this.ask) { this.ask = false; this.six(); return; } this.go(ORDER[this.n++ % 4]);
   }
-  protected run(dt: number) { if (this.move === 'mode') this.mode(dt); else if (this.move === 'fury') this.fury(); else this.swing(this.move === 'right' ? 1 : -1); }
-
-  /** a dagger at the end of its chain, from hand 0 (right) or 1 (left); the chain bends by `bend` blocks to the side */
-  private throw(i: number, x: number, y: number, z: number, yaw: number, pitch: number, bend: number, sag: number, size = 1) {
-    const { k } = this, m = this.blades[i], a = i ? k.hero.tipL(k.q, 0) : k.hero.tip(k.p, 0), dx = x - a.x, dy = y - a.y, dz = z - a.z, D = Math.hypot(dx, dy, dz) || 0.01, n = Math.min(30, Math.ceil(D / 0.2)), nx = dz / D, nz = -dx / D; m.visible = true; m.position.set(x, y, z); m.rotation.set(-pitch, yaw, 0); m.scale.setScalar(2.1 * size); let ox = a.x, oy = a.y, oz = a.z;
-    for (let j = 1; j <= n; j++) { const u = j / n, b = u * (1 - u) * 4, X = a.x + dx * u + nx * bend * b, Y = a.y + dy * u - sag * b + Math.sin(u * 14 + this.t * 40) * 0.05 * b, Z = a.z + dz * u + nz * bend * b, l = Math.hypot(X - ox, Z - oz); this.links.put((X + ox) / 2, (Y + oy) / 2, (Z + oz) / 2, Math.atan2(X - ox, Z - oz), -Math.atan2(Y - oy, l), j % 2 ? Math.PI / 2 : 0, 1.9, 1.9, 1.55); ox = X; oy = Y; oz = Z; }
+  /** passed T in this frame */ private hit(T: number) { return this.b0 < T && this.b >= T; }
+  private go(m: Move) {
+    const { k } = this, h = k.hero, g = k.g; this.move = m; this.b = 0; this.b0 = -1; this.more = false; this.felt = false; this.turn = 0; this.skip[0].clear(); this.skip[1].clear(); this.start[0].copy(this.tip[0]); this.start[1].copy(this.tip[1]); this.slowMul = m === 'home' ? 1 : 0.95; if (m === 'home') return;
+    const d = k.assist(6.5, 3.3); this.c = h.yaw; this.meet = d ? clamp(d, 1.9, 4.2) : 3.4; h.play(m === 'sweep' ? 'asSweep' : m === 'spin' ? 'asSpin' : m === 'storm' ? 'asStorm' : 'asClash', LEN[m] / k.haste); g.sfx('fx:ashura_chain', m === 'storm' ? 0.9 : 0.65);
   }
-  private wrathUp(n: number, by: number) { if (!n) return; const was = this.wrath; this.wrath = Math.min(1, was + by); this.cold = 4; if (this.wrath >= 1 && was < 1) { const p = this.k.hero.pos; this.k.fx.word('WRATH!', p.x, p.y + 2.3, p.z, '#ff5a3a', 1.2); this.k.g.sfx('fx:ashura_ready', 0.9); this.k.v.wave(p.x, p.y, p.z, 0.4, 2.2, 1, 0.35, this.P); } }
-
-  private swing(s: number) {
-    const { k } = this, h = k.hero, g = k.g, p = h.pos, u = this.t / this.dur, w = smooth((u - 0.06) / 0.62), a = h.yaw - s * (3.3 - 4.0 * w), out = fast(u * 5) * (1 - smooth((u - 0.74) / 0.24)), r = 0.7 + 2.5 * out, y = h.visY + 1.45 - 0.75 * w, x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r;
-    this.links.begin(); this.throw(s > 0 ? 0 : 1, x, y, z, a + s * 0.95, -0.1, -s * 0.55 * out, 0.12); this.links.end();
-    if (this.at(this.dur * 0.1)) { k.v.arc(p.x, h.visY + 1.05, p.z, h.yaw - s * 1.25, 3.9, 1.7, 3.75, s, 0.3, this.P, 0.16 * s, 0.5); k.v.arc(p.x, h.visY + 0.8, p.z, h.yaw - s * 1.45, 3.3, 0.9, 2.3, s, 0.26, [this.P[0], this.P[0], this.P[1], this.P[2], this.P[3]], 0.22 * s, 0.3); }
-    if (u > 0.08 && u < 0.76) { const before = this.skip.size, n = k.hit(p.x, p.y, p.z, a, 3.2 + 0.25, 0.86, k.power() * MUL.swing, s < 0 ? 0 : 2, null, this.skip); if (n) { g.hitStop(0.035); g.shake(0.09); if (!before) this.wrathUp(n, 0.09); if (s < 0) this.pull(1.3); } if (Math.random() < 0.6) k.spark(x, y, z, rnd(1, -1), rnd(1.5), rnd(1, -1), RED[Math.random() < 0.5 ? 0 : 1], 0.35, 0.1); }
-    if (this.at(this.dur * 0.4)) { const X = p.x + Math.sin(a) * 2.2, Z = p.z + Math.cos(a) * 2.2; k.beasts(X, p.y, Z, 1.5, k.power() * MUL.swing); }
-    if (u > 0.93) this.away();
+  protected run(dt: number) {
+    const s = dt * this.k.haste; this.b0 = this.b; this.b += s; if (this.move === 'six') { this.all(dt); return; } if (this.move === 'home') { const u = smooth(this.b / LEN.home); for (let i = 0; i < 2; i++) this.tip[i].lerpVectors(this.start[i], this.hand(i), u); this.draw(dt, 1.12, 2); if (u >= 1) this.dur = 0; return; }
+    this.beat(dt); this.draw(dt, 1.06, 2); if (this.b >= LEN[this.move]) { if (this.more) this.go(ORDER[this.n++ % 4]); else this.go('home'); }
   }
-  /** Light foes come along when the chain comes home. */
-  private pull(to: number) { const p = this.k.hero.pos; for (const o of this.skip) { const q = o as Unit; if (!q.pos || q.kbMul < 0.5 || q.dead) continue; const dx = p.x - q.pos.x, dz = p.z - q.pos.z, d = Math.hypot(dx, dz), v = Math.min(15, Math.max(0, d - to) * 6.2); if (d > 0.1) { q.kx = (dx / d) * v; q.kz = (dz / d) * v; } } }
-  private reap() { let n = 0; for (const o of this.skip) if ((o as Unit).dead) n++; if (n && this.soul <= 0) { this.soul = 2; const p = this.k.hero.pos; this.k.g.heal(n > 1 ? 2 : 1); this.k.g.sfx('soul', 0.4); for (let i = 0; i < 10; i++) { const a = rnd(TAU); this.k.spark(p.x + Math.sin(a) * 1.5, p.y + rnd(1.5), p.z + Math.cos(a) * 1.5, -Math.sin(a) * 4, 0.6, -Math.cos(a) * 4, '#ff5a6a', 0.36, 0.11); } } }
+  private hand(i: number) { return i ? this.k.hero.tipL(this.hands[1], 0) : this.k.hero.tip(this.hands[0], 0); }
 
-  private fury() {
-    const { k } = this, h = k.hero, g = k.g, p = h.pos, y = h.visY, u = this.t / this.dur; this.links.begin();
-    for (let i = 0; i < 4; i++) { // both daggers come down on opposite sides, a quarter turn further each time
-      const T = 0.18 + i * 0.18, f = (u - T + 0.09) / 0.09; if (u > T + 0.09 || f < 0) continue; const A = this.yaw + i * (Math.PI / 4) + Math.PI / 2, q = clamp(f), e = q * q;
-      for (let j = 0; j < 2; j++) { const a = A + j * Math.PI, r = 0.8 + 1.9 * smooth(q), Y = y + 3.1 - 2.9 * e; this.throw(j, p.x + Math.sin(a) * r, Y, p.z + Math.cos(a) * r, a, -0.3 - 1 * e, 0.2, -0.5 * (1 - e), 1.25); }
-      if (this.slams === i && u >= T) {
-        this.slams++; this.skip.clear(); const n = k.hit(p.x, p.y, p.z, h.yaw, 3.4, -1, k.power() * MUL.slam, 1, null, this.skip, 0.12); this.reap(); if (n) { g.hitStop(0.04); this.wrathUp(n, 0.045); } if (i % 2) k.beasts(p.x, p.y, p.z, 3.2, k.power() * MUL.slam); g.shake(0.2); g.sfx('fx:ashura_slam', 0.8);
-        for (let j = 0; j < 2; j++) { const a = A + j * Math.PI, X = p.x + Math.sin(a) * 2.7, Z = p.z + Math.cos(a) * 2.7, F = k.floor(X, Z); if (F !== F) continue; k.v.arc(p.x, y + 0.6, p.z, a, 2.1, 1.9, 3.3, 1, 0.24, this.P, -Math.PI / 2, 0.5); k.v.pillar(X, F, Z, 0.42, 1.9, 0.3, this.P); k.v.decal('crack', X, F, Z, 1.25, 1.2, this.P); k.v.debris(X, F, Z, 5, 5, ['#54434a', '#2a2024', '#d6222c'], 0.17, 0.4, 1.2); }
-      }
+  /* ---------- the four moves ---------- */
+  /** where blade i is at b seconds: angle from straight ahead (+ = his left), distance, height */
+  private way(i: number, b: number, o: { a: number; r: number; y: number }) {
+    const S = i ? 1 : -1; switch (this.move) {
+      case 'sweep': { const u = clamp((b - 0.1) / 0.34), e = u * u * (2.2 - 1.2 * u); o.a = S * (2.8 - 2.72 * e); o.r = 2.3 + 1.9 * Math.sin(Math.PI * (0.06 + 0.66 * e)); o.y = 1.02 - 0.12 * e; break; }
+      case 'spin': { const u = clamp(b / 0.56), e = 0.35 * u + 0.65 * smooth(u); o.a = i ? 0.08 + (Math.PI * 3 - 0.08) * e : -0.08 + (TAU + 0.08) * e; o.r = 3.7 + 0.5 * Math.sin(Math.PI * u); o.y = i ? 0.78 : 1.06; break; }
+      case 'storm': { const u = clamp(b / 0.82), e = 0.55 * u + 0.45 * u * u; o.a = (i ? Math.PI * 3 : TAU) + Math.PI * 3.5 * e; o.r = 4.1 + 1.5 * Math.sin(Math.PI * clamp(u * 1.15)) - 0.5 * clamp((u - 0.85) / 0.15); o.y = i ? 1.15 : 0.72; break; }
+      default: { const m = this.meet, near = 0.16 / m; if (b < BACK) { const u = smooth(b / BACK); o.a = S * (Math.PI / 2 + 1.3 * u); o.r = 4.4 - 1.9 * u; } else if (b < MEET) { const u = (b - BACK) / (MEET - BACK), e = u * u * (1.6 - 0.6 * u); o.a = S * (2.87 - (2.87 - near) * e); o.r = 2.5 + 2 * Math.sin(Math.PI * e) * (1 - e) + (m - 2.5) * e; } else if (b < OFF) { o.a = S * (near + 0.02 * Math.sin(b * 160)); o.r = m; } else if (b < AGAIN) { const u = (b - OFF) / (AGAIN - OFF), e = 0.5 * fast(u) + 0.5 * u; o.a = S * (near + (Math.PI - 0.06 - near) * e); o.r = m + (3 - m) * e + 1.3 * Math.sin(Math.PI * e); } else { const u = fast((b - AGAIN) / (LEN.clash - AGAIN)); o.a = S * (Math.PI - 0.06 - 0.28 * u); o.r = 3 - 0.5 * u; } o.y = 0.95; } }
+    return o;
+  }
+  private w = { a: 0, r: 0, y: 0 };
+  private beat(dt: number) {
+    const { k } = this, h = k.hero, g = k.g, p = h.pos, m = this.move, still = m === 'clash' && ((this.b > MEET && this.b < OFF) || this.b > AGAIN); if (m === 'storm') { const n = Math.floor((this.b / LEN.storm) * 1.75); if (n > this.turn) { this.turn = n; this.skip[0].clear(); this.skip[1].clear(); g.sfx('fx:ashura_chain', 0.8); } } if (m === 'clash' && this.hit(OFF)) { this.skip[0].clear(); this.skip[1].clear(); }
+    for (let i = 0; i < 2; i++) {
+      const H = this.hand(i), T = this.tip[i], o = this.w, N = 8; for (let j = 1; j <= N; j++) { const b = Math.max(0, this.b0) + (this.b - Math.max(0, this.b0)) * (j / N), q = smooth(b / 0.1); this.way(i, b, o); this.q3.set(p.x + Math.sin(this.c + o.a) * o.r, Math.max(p.y + 0.4, h.visY + o.y), p.z + Math.cos(this.c + o.a) * o.r); if (q < 1) this.q3.lerpVectors(this.start[i], this.q3, q); T.copy(this.q3); if (!still) this.streak(i, T, H); }
+      const dx = T.x - p.x, dz = T.z - p.z, r = Math.hypot(dx, dz), live = m === 'sweep' ? this.b > 0.13 : m === 'clash' ? this.b > BACK && !still : true;
+      if (live && r > 0.5) { const n = k.hit(p.x, p.y, p.z, Math.atan2(dx, dz), r + 0.5, 0.78, k.power() * MUL[m === 'home' || m === 'six' ? 'sweep' : m], m === 'storm' ? 2.5 : 1.2, null, this.skip[i], 0.12); if (n) { if (!this.felt) { this.felt = true; this.wrathUp(0.028); g.hitStop(0.025); g.shake(m === 'storm' ? 0.14 : 0.09); } k.spark(T.x, T.y, T.z, rnd(3, -3), rnd(2.5), rnd(3, -3), RED[0], 0.3, 0.12); this.reap(this.skip[i]); } }
+      if (Math.random() < dt * (20 + 30 * this.wrath)) k.spark(T.x, T.y, T.z, rnd(1, -1), rnd(1), rnd(1, -1), RED[Math.floor(rnd(2.99))], 0.35, 0.1);
     }
-    this.links.end(); if (u < 0.09 || u > 0.8) this.away();
-    if (this.at(this.dur * 0.76)) { this.skip.clear(); const n = k.hit(p.x, p.y, p.z, h.yaw, 4, -1, k.power() * MUL.shock, 10, null, this.skip, 0.3, true); this.reap(); if (n) { g.hitStop(0.07); this.wrathUp(n, 0.05); } g.shake(0.36); g.sfx('fx:ashura_burst', 0.7); k.v.wave(p.x, y, p.z, 0.5, 4.6, 1.3, 0.4, this.P); k.v.arc(p.x, y + 0.5, p.z, h.yaw, TAU * 0.95, 1.6, 4, 1, 0.34, this.P, 0, 0.5); k.v.debris(p.x, y, p.z, 14, 8, ['#54434a', '#2a2024', '#d6222c'], 0.18, 0.4); k.v.smoke(p.x, y, p.z, 5, 2.4, 0.4, 0.5, ['#0c0204', '#2a060c', '#4a0c14', '#7a1620', '#c42a30'], 1); }
+    if (this.hit(LEN[m] * 0.5)) { const t = this.tip[0], q = this.tip[1]; k.beasts(t.x, p.y, t.z, 1.7, k.power() * 1.5); k.beasts(q.x, p.y, q.z, 1.7, k.power() * 1.5); } if (m === 'storm' && this.hit(0.3)) k.v.wave(p.x, p.y, p.z, 1, 5.4, 0.45, 0.4, this.P);
+    if (m !== 'clash') return; if (this.hit(MEET)) this.boom(this.meet, 0, MUL.boom, 1); if (this.hit(OFF)) g.sfx('fx:ashura_chain', 1); if (this.hit(AGAIN)) this.boom(3, Math.PI, MUL.back, 0.85);
+    if (this.b > MEET && this.b < OFF) { const t = this.tip[0]; for (let i = 0; i < 2; i++) k.spark(t.x, t.y, t.z, rnd(6, -6), rnd(6, 1), rnd(6, -6), RED[i * 2], 0.35, 0.12, 8); }
+  }
+  /** Steel on steel, and the air between them catches fire. */
+  private boom(r: number, a: number, mul: number, s: number) {
+    const { k } = this, h = k.hero, g = k.g, p = h.pos, x = p.x + Math.sin(this.c + a) * r, z = p.z + Math.cos(this.c + a) * r, f = k.floor(x, z), y = f === f ? f : p.y, Y = h.visY + 0.95, hit = new Set<object>(), n = k.hit(x, y, z, this.c + a, 2.5 * s, -1, k.power() * mul, 6, null, hit, 0.5, true); k.beasts(x, y, z, 2.4 * s, k.power() * mul); if (n) { this.wrathUp(0.014); this.reap(hit); } g.hitStop(n ? 0.08 : 0.035); g.shake(0.34 * s); g.sfx('fx:ashura_slam', 0.9 * s, x, z);
+    k.v.star(x, Y, z, 2.1 * s, 0.2, this.P, 10); k.v.blast(x, Y, z, 1.5 * s, 0.4, this.P, 0.25, 0.85); k.v.wave(x, y, z, 0.4, 3.3 * s, 0.9, 0.36, this.P); k.v.decal('scorch', x, y, z, 1.7 * s, 1.6, this.P); k.v.debris(x, Y, z, 10, 6, DARK, 0.14, 0.7, 1); for (let i = 0; i < 18; i++) { const q = rnd(TAU), v = rnd(9, 3); k.spark(x, Y, z, Math.sin(q) * v, rnd(6, -1), Math.cos(q) * v, RED[i % 3], rnd(0.6, 0.25), 0.13, 7); }
+  }
+  /** one more bit of trail: from a little inside the blade to just past its point, along the chain */
+  private streak(i: number, T: V3, H: V3, cut = false, w = 1) { const dx = T.x - H.x, dy = T.y - H.y, dz = T.z - H.z, d = Math.hypot(dx, dy, dz) || 1, a = -Math.min(0.75, d * 0.5) * w / d, b = (0.75 * w) / d; this.ribbons[i].add(T.x + dx * a, T.y + dy * a, T.z + dz * a, T.x + dx * b, T.y + dy * b, T.z + dz * b, cut); }
+
+  /* ---------- chains and blades on the picture ---------- */
+  private draw(dt: number, slack: number, count: number) {
+    this.links.begin(); this.links2.begin(); this.blades2.begin(); for (let i = 0; i < count; i++) {
+      const H = this.hands[i], T = this.tip[i], c = this.chains[i], sub = dt > 0.02 ? 2 : 1, L = i < 2 ? this.links : this.links2; for (let j = 0; j < sub; j++) c.step(H, T, dt / sub, slack); const P = c.p; let len = 0; for (let j = 1; j < NODES; j++) len += P[j].distanceTo(P[j - 1]);
+      const n = Math.min(42, Math.max(1, Math.ceil(len / 0.25))), gap = len / n; let j = 0, left = 0, seg = P[0].distanceTo(P[1]) || 0.001; // links at even steps along the bent line
+      for (let q = 0; q < n; q++) { let at = (q + 0.5) * gap - left; while (at > seg && j < NODES - 2) { at -= seg; left += seg; j++; seg = P[j].distanceTo(P[j + 1]) || 0.001; } const a = P[j], b = P[j + 1], f = at / seg, dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z; L.put(a.x + dx * f, a.y + dy * f, a.z + dz * f, Math.atan2(dx, dz), -Math.atan2(dy, Math.hypot(dx, dz)), q % 2 ? Math.PI / 2 : 0, 2.2, 2.2, 1.8); }
+      if (i < 2 && Math.random() < dt * 40 * this.wrath) { const q = P[1 + Math.floor(rnd(NODES - 2.01))]; this.k.spark(q.x, q.y, q.z, rnd(0.5, -0.5), rnd(1.2, 0.3), rnd(0.5, -0.5), RED[Math.floor(rnd(1.99))], 0.4, 0.09, -1); }
+      const a = P[NODES - 3], dx = T.x - a.x, dy = T.y - a.y, dz = T.z - a.z, yaw = Math.atan2(dx, dz), pitch = -Math.atan2(dy, Math.hypot(dx, dz)), roll = (i % 2 ? 1 : -1) * 0.5; if (i < 2) { const m = this.blades[i]; m.visible = true; m.position.copy(T); m.rotation.set(pitch, yaw, roll); } else this.blades2.put(T.x, T.y, T.z, yaw, pitch, roll, this.size * 1.1 * clamp(this.red * 1.5));
+    } this.links.end(); this.links2.end(); this.blades2.end();
   }
 
-  /** 0.35 s of breath, 2.4 s of storm, the burst. */
-  private mode(dt: number) {
-    const { k } = this, h = k.hero, g = k.g, p = h.pos, y = h.visY, t = this.t, going = t > 0.3 && t < 2.62; this.open += ((t < 0.2 ? 0.25 : t < 2.4 ? 1 : 0.35) - this.open) * Math.min(1, dt * (t < 2.4 ? 9 : 14)); this.spin += dt * (0.6 + this.open) * k.haste;
-    this.ghosts.begin(); if (t < 2.7) for (const [R, n, v, H] of RINGS) for (let i = 0; i < n; i++) { const a = (i / n) * TAU + this.spin * v, r = Math.max(0.5, R * this.open * (1 + 0.05 * Math.sin(t * 11 + i * 2))), s = Math.sign(v); this.ghosts.put(p.x + Math.sin(a) * r, y + H + Math.sin(t * 7 + i * 1.7) * 0.18, p.z + Math.cos(a) * r, a + (Math.PI / 2) * s + 0.35 * s, 0.05, s * 0.5, (1.05 + R * 0.17) * Math.min(1, t * 6)); } this.ghosts.end();
-    if (going) {
-      if ((this.swirl -= dt) <= 0) { this.swirl = 0.15; const R = RINGS[Math.floor(rnd(2.99))], d = Math.sign(R[2]); k.v.arc(p.x, y + R[3] - 0.1, p.z, rnd(TAU), TAU * rnd(0.8, 0.5), R[0] - 0.55, R[0] + 0.35, d, 0.3, this.P, rnd(0.08, -0.08), 0.35); if (Math.random() < 0.5) k.v.smoke(p.x, y, p.z, 1, 3.4, 0.5, 0.5, ['#0c0204', '#2a060c', '#4a0c14', '#7a1620', '#c42a30'], 2); }
-      const a = rnd(TAU), r = rnd(4.6, 3.2); k.spark(p.x + Math.sin(a) * r, y + rnd(0.6), p.z + Math.cos(a) * r, -Math.sin(a) * r * 1.4 + Math.cos(a) * 5, rnd(3, 1), -Math.cos(a) * r * 1.4 - Math.sin(a) * 5, RED[Math.floor(rnd(2.99))], 0.5, 0.12);
-      if ((this.tick -= dt * k.haste) <= 0) { this.tick += 0.12; this.slams++; this.skip.clear(); const n = k.hit(p.x, p.y, p.z, h.yaw, 4, -1, k.power() * MUL.storm, 0, null, this.skip, 0, false, 0.1, this.slams % 3 > 0); for (const q of k.foes) { if (q.dead || q.kbMul < 0.3) continue; const dx = p.x - q.pos.x, dz = p.z - q.pos.z, d = Math.hypot(dx, dz); if (d > 5.6 || d < 1.5) continue; q.kx = (dx / d) * 4.5 + (dz / d) * 3; q.kz = (dz / d) * 4.5 - (dx / d) * 3; } if (n && this.slams % 4 === 0) { this.reap(); g.shake(0.1); } if (this.slams % 5 === 0) k.beasts(p.x, p.y, p.z, 3.9, k.power() * 0.6); }
-    }
-    if (this.at(0.32)) { k.v.wave(p.x, y, p.z, 0.4, 4.4, 1.5, 0.45, this.P); g.shake(0.4); g.flash?.(0.12); k.v.pillar(p.x, y, p.z, 1, 5.5, 0.45, this.P); }
-    if (this.at(2.62)) { this.wrath = 0; this.guard = 1; this.skip.clear(); const dmg = k.power() * MUL.burst, n = k.hit(p.x, p.y, p.z, h.yaw, 5, -1, dmg, 16, null, this.skip, 0.6, true); this.reap(); k.beasts(p.x, p.y, p.z, 4.8, dmg); g.hitStop(n ? 0.12 : 0.05); g.shake(0.7); g.flash?.(0.15); g.sfx('fx:ashura_burst', 1.2); k.v.wave(p.x, y, p.z, 0.6, 6.2, 2, 0.5, this.P); k.v.blast(p.x, y + 0.7, p.z, 2.3, 0.36, this.P, 0.6, 0.7); k.v.decal('crack', p.x, y, p.z, 5, 3, this.P); k.v.debris(p.x, y + 0.4, p.z, 30, 10, ['#54434a', '#2a2024', '#d6222c'], 0.24, 0.7); for (let i = 0; i < 8; i++) k.v.lance(p.x, y + 0.7, p.z, (i / 8) * TAU, 1.2, 4.4, 0.95, 0.36, this.P); }
-    const c = (g.view as unknown as { yaw?: number })?.yaw ?? h.yaw; this.demon.pose(p.x - Math.sin(c) * 1.5, y, p.z - Math.cos(c) * 1.5, c, smooth(t / 0.35) * (1 - smooth((t - 2.66) / 0.3)), t, smooth((t - 2.2) / 0.25) * (1 - smooth((t - 2.6) / 0.06)));
+  /* ---------- All Six ---------- */
+  private six() {
+    const { k } = this, h = k.hero, g = k.g; this.move = 'six'; this.b = 0; this.b0 = -1; this.n = 0; this.more = false; this.wrath = 0; this.cold = 0; this.done = false; this.caught = []; this.red = 0; this.slowMul = 0; this.guard = 0.25; k.assist(9, 3.3); this.c = h.yaw; this.base.copy(h.pos); this.to.copy(h.pos); for (let i = 2; i < 6; i++) { this.back(i); this.tip[i].copy(this.hands[i]); this.start[i].copy(this.hands[i]); this.chains[i].reset(this.hands[i]); this.ribbons[i].clear(); }
+    h.play('asFan', OUT / k.haste); g.sfx('fx:ashura_ready', 1);
   }
-  private away() { for (const m of this.blades) m.visible = false; this.links.begin(); this.links.end(); const h = this.k.hero; if (this.move !== 'fury' || this.t > this.dur * 0.8) h.hideHeld = h.hideOff = false; }
-  protected drop() { for (const m of this.blades) m.visible = false; this.links.begin(); this.links.end(); this.ghosts.begin(); this.ghosts.end(); this.demon.root.visible = false; }
+  /** where the four red chains leave his back */ private back(i: number) { const h = this.k.hero, p = h.pos, s = i % 2 ? 1 : -1, S = Math.sin(this.c), C = Math.cos(this.c), up = i > 3; return this.hands[i].set(p.x - S * 0.22 + C * s * 0.24, h.visY + (up ? 1.3 : 0.95), p.z - C * 0.22 - S * s * 0.24); }
+  /** the place of blade i in the fan that stands behind him */ private fan(i: number, out: V3, size = 1) { const h = this.k.hero, p = h.pos, s = i % 2 ? 1 : -1, a = [1.75, 1.05, 0.36][i >> 1] * s, r = (2.5 + 0.06 * Math.sin(this.b * 21 + i * 2)) * size, S = Math.sin(this.c), C = Math.cos(this.c), x = Math.sin(a) * r; return out.set(p.x - S * 0.7 + C * x, h.visY + 1.15 + Math.cos(a) * r, p.z - C * 0.7 - S * x); }
+  /** sin and cos of a place round him */ private ring(a: number, r: number, y: number, out: V3) { const h = this.k.hero, p = h.pos; return out.set(p.x + Math.sin(this.c + a) * r, Math.max(p.y + 0.35, h.visY + y), p.z + Math.cos(this.c + a) * r); }
+  private all(dt: number) {
+    const { k } = this, h = k.hero, g = k.g, b = this.b, q = this.q3, p = h.pos; h.yaw = this.c; this.red = b > FALL ? clamp(1 - (b - FALL) / 0.3) : smooth(b / FAN); this.mood = b < FALL ? smooth(b / 0.35) : 0; h.hideHeld = h.hideOff = true;
+    if (this.hit(0.06)) { k.v.pillar(p.x, p.y, p.z, 0.8, 4.5, 0.5, BLOOD); k.v.wave(p.x, p.y, p.z, 0.3, 2.6, 0.7, 0.4, BLOOD); g.shake(0.25); }
+    if (this.hit(OUT)) { g.sfx('fx:ashura_slam', 1); g.sfx('fx:ashura_chain', 1); g.shake(0.4); h.play('asSpread', (PULL - OUT) / k.haste); k.v.star(p.x, h.visY + 1.1, p.z, 2, 0.2, BLOOD, 12); }
+    if (this.hit(SHUT)) this.grab(); if (this.hit(PULL)) { h.play('asYank', 0.44 / k.haste); g.sfx('fx:ashura_slam', 0.9); g.sfx('fx:ashura_chain', 1); g.hitStop(0.07); g.shake(0.5); k.v.wave(this.heap.x, this.heap.y, this.heap.z, FAR * 0.8, 1, 0.8, 0.34, BLOOD); } if (b > PULL) this.haul(dt);
+    CUTS.forEach((T, j) => { if (this.hit(T)) this.slash(j); }); if (this.hit(STILL)) { h.play('asHush', 0.46 / k.haste); g.sfx('fx:ashura_ready', 0.7); } if (this.hit(TURN)) { h.play('asOnce', 0.5 / k.haste); g.sfx('fx:ashura_chain', 1); g.sfx('fx:ashura_slam', 0.7); g.shake(0.3); } if (this.hit(TURN + 0.1)) { k.v.arc(p.x, h.visY + 1, p.z, this.c, TAU - 0.01, 2.2, 6.6, 1, 0.3, BLOOD); } if (this.hit(FALL)) this.end();
+    for (let i = 0; i < 6; i++) { const T = this.tip[i], H = i < 2 ? this.hand(i) : this.back(i), N = b > OUT ? 7 : 1, from = Math.max(0, this.b0), d = (b - from) / N; for (let n = 1; n <= N; n++) { const w = this.fly(i, from + d * n, d); if (w) this.streak(i, T, H, false, w); } if (Math.random() < dt * 22) k.spark(T.x, T.y, T.z, rnd(1, -1), rnd(1.4), rnd(1, -1), RED[Math.floor(rnd(2.99))], 0.4, 0.11); }
+    this.draw(dt, b > ROUND && b < NEAR ? 1.01 : 1.08, 6); this.thread(); if (b > LEN.six) this.dur = 0;
+  }
+  /** moves blade i to where it is at b seconds; gives the width of the trail it leaves */
+  private fly(i: number, b: number, dt: number): number {
+      const q = this.q3, T = this.tip[i], S = i % 2 ? 1 : -1, j = i >> 1; let trail = 0;
+      if (b < OUT) { this.fan(i, q, 0.3 + 0.7 * fast((b - 0.04) / FAN) + 0.12 * smooth((b - OUT + 0.2) / 0.2) * -1); T.lerpVectors(this.start[i], q, smooth(b / (FAN * 0.8))); }
+      else if (b < SHUT) { const u = fast((b - OUT) / (ROUND - OUT)), e = smooth((b - ROUND) / (SHUT - ROUND)); this.ring(S * (0.04 + (j + e) * (Math.PI / 3)), 1.6 + (FAR - 1.9) * u, 0.55, q); T.lerp(q, clamp((b - OUT) / 0.06)); trail = b > ROUND - 0.02 ? 1.5 : 0.8; }
+      else if (b < PULL) this.ring(S * (0.04 + (j + 1) * (Math.PI / 3)), FAR - 0.3, 0.55, T);
+      else { const at = CUTS[i]; this.fan(i, q);
+        if (b < NEAR) { const u = smooth((b - PULL) / (NEAR - PULL)); this.ring(S * (0.04 + (j + 1) * (Math.PI / 3)), FAR - 0.3, 0.55, T); T.lerp(q, u); trail = 1; }
+        else if (b >= at - 0.1 && b < at + 0.2) { const u = clamp((b - at + 0.1) / 0.18), e = smooth(u), a = S * (1.9 - 3.5 * e), hi = [0.5, 1.2, 2.1][j]; this.ring(a, 3 + 1.1 * Math.sin(Math.PI * e), hi + (0.5 - hi) * e + (j === 0 ? 1.4 * e : 0), T); if (u >= 1) T.lerp(q, smooth((b - at - 0.08) / 0.12)); trail = u < 1 ? 1.6 : 0; }
+        else if (b < TURN) { T.lerp(q, clamp(dt * 14)); }
+        else { const u = clamp((b - TURN) / 0.26), e = 0.3 * u + 0.7 * smooth(u), off = S * [1.75, 1.05, 0.36][j]; this.ring(off + TAU * 1.15 * e, 2.5 + 3.6 * fast(u) - 4.6 * smooth((b - FALL - 0.1) / 0.3), 0.7 + 0.12 * (i % 3), q); T.lerp(q, clamp((b - TURN) / 0.05)); trail = b < FALL - 0.02 ? 1.8 : 0; } }
+      return trail;
+  }
+  /** The ring is shut: everybody inside hangs on a thread. Where to they will be pulled, and whether it is he who has to move. */
+  private grab() {
+    const { k } = this, h = k.hero, g = k.g, p = h.pos, l = k.near(p.x, p.z, FAR).filter(u => Math.abs(u.pos.y - p.y) < 5); l.sort((a, b) => Math.hypot(a.pos.x - p.x, a.pos.z - p.z) - Math.hypot(b.pos.x - p.x, b.pos.z - p.z)); const big = k.chief && l.includes(k.chief) ? k.chief : l.find(u => u.kbMul < 0.3), S = Math.sin(this.c), C = Math.cos(this.c); this.base.copy(p); this.to.copy(p); this.heap.set(p.x + S * 2.4, p.y, p.z + C * 2.4);
+    if (big) { const o = big.orbs[0], dx = o.x - p.x, dz = o.z - p.z, d = Math.hypot(dx, dz) || 1, far = Math.max(0, d - big.r - 1.7); this.c = Math.atan2(dx, dz); let y = p.y; for (let r = 0.4; r <= far; r += 0.4) { const x = p.x + (dx / d) * r, z = p.z + (dz / d) * r, f = k.floor(x, z, y); if (!(f === f) || Math.abs(f - y) > 1.05 || k.solid(x, f + 0.5, z) || k.solid(x, f + 1.4, z)) break; y = f; this.to.set(x, f, z); } this.heap.set(this.to.x + (dx / d) * 2.2, y, this.to.z + (dz / d) * 2.2); }
+    let i = 0; this.caught = l.map(u => { const soft = u !== k.chief && u.kbMul >= 0.3, a = i * 2.4, r = 0.4 * Math.sqrt(i); let X = this.heap.x + Math.sin(a) * r, Z = this.heap.z + Math.cos(a) * r; if (soft) { i++; const f = k.floor(X, Z); if (!(f === f) || k.solid(X, f + 0.5, Z)) { X = this.to.x + Math.sin(this.c + a) * 1.2; Z = this.to.z + Math.cos(this.c + a) * 1.2; } } return { u: u as Held, x: u.pos.x, z: u.pos.z, X, Z, soft }; });
+    this.caught.forEach((q, n) => { const u = q.u; k.sap(u, k.power() * MUL.hook, '#ff9a8a', true); if (q.soft) { u.drop?.(); u.go?.('hunt'); u.n = 0; } if (n < 16) { const o = u.orbs[0]; k.v.star(o.x, o.y + o.h * 0.5, o.z, 0.7, 0.16, BLOOD, 6); } }); if (l.length) { g.hitStop(0.06); g.sfx('hit', 0.8); g.shake(0.25); }
+  }
+  /** One pull. What is light comes; what is heavy stays, and he comes to it. Then they are held there. */
+  private haul(dt: number) {
+    const { k } = this, h = k.hero, p = h.pos, b = this.b, e = fast((b - PULL) / (NEAR - PULL)); { const X = this.base.x + (this.to.x - this.base.x) * e, Z = this.base.z + (this.to.z - this.base.z) * e, dx = X - p.x, dz = Z - p.z, d = Math.hypot(dx, dz); if (b < NEAR + 0.15 && d > 0.05) { const v = Math.min(22, d / Math.max(dt, 0.008)); h.push.set((dx / d) * v, 0, (dz / d) * v); } else if (b < NEAR + 0.3) h.push.set(0, 0, 0); }
+    if (b > FALL) return; for (const q of this.caught) { const u = q.u; if (u.dead || !q.soft) continue; u.stun = Math.max(u.stun, 0.3); u.vx = u.vz = u.kx = u.kz = 0; u.hidden = false; const x = q.x + (q.X - q.x) * e, z = q.z + (q.Z - q.z) * e, f = k.floor(x, z, u.pos.y); u.pos.x = x; u.pos.z = z; if (f === f && f > u.pos.y) u.pos.y = f; if (e < 1 && Math.random() < dt * 6) k.spark(x, u.pos.y + 0.2, z, rnd(1, -1), rnd(2, 0.5), rnd(1, -1), '#8a7a72', 0.4, 0.12, 6); }
+  }
+  private slash(j: number) {
+    const { k } = this, h = k.hero, g = k.g, p = h.pos, s = j % 2 ? 1 : -1, H = this.heap, S = Math.sin(this.c), C = Math.cos(this.c), L = 3.1, tilt = [0.5, 0.9, 1.5, 0.3, 1.9, 1.1][j], y = p.y + 1; h.play(s > 0 ? 'asCutL' : 'asCutR', ((CUTS[j + 1] ?? STILL + 0.05) - CUTS[j] + 0.1) / k.haste); let n = 0;
+    k.v.cut(H.x + C * s * L, y + tilt, H.z - S * s * L, H.x - C * s * L, y + 0.5 - tilt * 0.6, H.z + S * s * L, 0.42, 0.26, BLOOD, false, 0, false, s * 0.35); k.v.arc(p.x, p.y + 1, p.z, this.c, 2.5, 1.2, 4.3, s > 0 ? -1 : 1, 0.2, BLOOD, s * (0.25 + 0.1 * j));
+    this.caught.forEach((q, i) => { const u = q.u; if (u.dead || (q.soft && i > 9 && i % 6 !== j)) return; n++; k.sap(u, k.power() * MUL.cut * Math.max(q.soft ? 1 : HEAVY, few(this.caught.length)), '#ffb09a', true); u.flash = 0.1; const o = u.orbs[0]; if (i < 10) g.bits.burst(o.x, o.y + 0.9, o.z, RED, 4, 3.2); }); k.beasts(H.x, p.y, H.z, 2.8, k.power()); g.hitStop(n ? 0.045 : 0.01); g.shake(0.18 + 0.05 * j); g.sfx('fx:ashura_chain', 0.9); if (n) { g.sfx('hit', 0.9); this.k.v.star(H.x, y, H.z, 1.3 + 0.15 * j, 0.14, BLOOD, 9); }
+  }
+  /** One turn of all six, and for a moment nothing happens. Then it does. */
+  private end() {
+    const { k } = this, h = k.hero, g = k.g, p = h.pos, l = k.near(p.x, p.z, 6.8).filter(u => Math.abs(u.pos.y - p.y) < 5), S = Math.sin(this.c), C = Math.cos(this.c), dead = new Set<object>(l); this.done = true; for (const q of this.caught) if (!q.u.dead) { q.u.stun = Math.min(q.u.stun, 0.6); if (!dead.has(q.u)) { dead.add(q.u); l.push(q.u); } }
+    l.forEach((u, i) => { const o = u.orbs[0], dx = o.x - p.x, dz = o.z - p.z, d = Math.hypot(dx, dz) || 1; if (i < 18) { const y = o.y + Math.min(1.4, o.h * 0.5), w = 0.9 + o.r * 1.4, a = rnd(0.4, -0.4); k.v.cut(o.x + C * w, y + a, o.z - S * w, o.x - C * w, y - a, o.z + S * w, 0.24, 0.34, BLOOD); } k.sap(u, k.power() * MUL.end * Math.max(u !== k.chief && u.kbMul >= 0.3 ? 1 : HEAVY, few(l.length)), '#ffffff'); if (!u.dead && u.kbMul >= 0.3) { u.kx = (dx / d) * 11; u.kz = (dz / d) * 11; } });
+    k.beasts(p.x, p.y, p.z, 6, k.power() * 3); this.reap(dead); g.hitStop(l.length ? 0.17 : 0.05); g.shake(l.length ? 0.85 : 0.4); g.flash?.(0.18); g.sfx('fx:ashura_burst', 1.2); k.v.wave(p.x, p.y, p.z, 1, 8.5, 1.7, 0.55, BLOOD); k.v.wave(p.x, p.y, p.z, 0.5, 6, 0.8, 0.7, BLOOD); k.v.decal('crack', p.x, p.y, p.z, 5, 3, BLOOD); k.v.debris(p.x, h.visY + 1, p.z, 26, 9, DARK, 0.16, 0.8, 0.9);
+    for (let i = 0; i < 40; i++) { const a = rnd(TAU), v = rnd(13, 4); k.spark(p.x, h.visY + 0.9, p.z, Math.sin(a) * v, rnd(5, -0.5), Math.cos(a) * v, RED[i % 3], rnd(0.9, 0.35), 0.14, 5); } for (let i = 2; i < 6; i++) for (const q of this.chains[i].p) k.spark(q.x, q.y, q.z, rnd(1, -1), rnd(1.5, -0.5), rnd(1, -1), RED[1], rnd(0.8, 0.3), 0.13, 3);
+  }
+  /** the threads from his fists to everybody who is caught */
+  private thread() { const S = this.threads, b = this.b; S.begin(); if (b > SHUT && b < NEAR + 0.08) { const w = 0.07 * (1 - smooth((b - NEAR) / 0.08)); this.caught.forEach((q, i) => { if (q.u.dead) return; const A = this.hands[i % 6], o = q.u.orbs[0], X = o.x, Y = o.y + Math.min(1.1, o.h * 0.6), Z = o.z, dx = X - A.x, dy = Y - A.y, dz = Z - A.z, l = Math.hypot(dx, dy, dz) || 0.01; S.put((X + A.x) / 2, (Y + A.y) / 2, (Z + A.z) / 2, Math.atan2(dx, dz), -Math.atan2(dy, Math.hypot(dx, dz)), 0.78, w, w, l); }); } S.end(); }
+
+  /* ---------- wrath ---------- */
+  private wrathUp(by: number) { const was = this.wrath, g = this.k.g; this.wrath = Math.min(1, was + by); this.cold = 14; if (this.wrath >= 1 && was < 1) { const p = this.k.hero.pos; g.sfx('fx:ashura_ready', 0.9); this.k.v.wave(p.x, p.y, p.z, 0.4, 1.9, 0.7, 0.3, this.P); } }
+  private reap(l: Set<object>) { if (this.soul > 0) return; let n = 0; for (const o of l) if ((o as Unit).dead) n++; if (!n) return; this.soul = 2; const p = this.k.hero.pos; this.k.g.heal(n > 1 ? 2 : 1); this.k.g.sfx('soul', 0.4); for (let i = 0; i < 10; i++) { const a = rnd(TAU); this.k.spark(p.x + Math.sin(a) * 1.5, p.y + rnd(1.5), p.z + Math.cos(a) * 1.5, -Math.sin(a) * 4, 0.6, -Math.cos(a) * 4, '#ff5a6a', 0.36, 0.11); } }
+  protected drop() {
+    this.out = false; for (const m of this.blades) m.visible = false; for (const s of [this.links, this.links2, this.blades2, this.threads]) { s.begin(); s.end(); } this.mood = 0; if (this.move === 'six') { if (!this.done) this.wrath = Math.max(this.wrath, 0.4); /* broken off before the end: some of it stays */ this.done = true; for (const q of this.caught) q.u.stun = Math.min(q.u.stun, 0.5); this.caught = []; this.move = 'home'; }
+  }
 
   ground(dt: number, held: boolean) {
-    this.soul = Math.max(0, this.soul - dt); if (!this.on) { if (this.cold > 0) this.cold -= dt; else this.wrath = Math.max(0, this.wrath - dt * 0.1); } const b = this.bar, { k } = this, h = k.hero; b.k = this.wrath; b.full = this.wrath >= 1; b.name = b.full ? 'Ashura' : 'Wrath'; b.color = b.full ? '#ff5a3a' : this.wrath > 0.5 ? '#e8303a' : '#a81424';
-    if (!held) return; const u = h.hotMat.u.uTint.value; u.set(1.6, 0.18, 0.12, clamp(this.wrath * 0.4 + (b.full ? 0.15 + Math.sin(k.g.t * 11) * 0.12 : 0))); if ((this.emit -= dt * (1 + this.wrath * 4)) > 0 || !h.root.visible || h.swimming) return; this.emit = 0.3; const v = Math.random() < 0.5 ? h.tip(k.p, rnd(0.8, 0.3)) : h.tipL(k.p, rnd(0.8, 0.3)); k.spark(v.x, v.y, v.z, 0, 1, 0, Math.random() < 0.3 ? '#ff7a4a' : '#d6222c', 0.5, 0.09, -1);
+    const b = this.bar, { k } = this, h = k.hero, six = this.on && this.move === 'six'; this.soul = Math.max(0, this.soul - dt); if (!this.on) { if (this.cold > 0) this.cold -= dt; else if (this.wrath < 1) this.wrath = Math.max(0, this.wrath - dt * 0.027); } for (const r of this.ribbons) r.update(dt);
+    b.k = six ? clamp(1 - this.b / FALL) : this.wrath; b.full = !six && this.wrath >= 1; b.name = six ? 'All Six' : b.full ? 'Hold: All Six' : 'Wrath'; b.color = b.full || six ? '#ff5a3a' : this.wrath > 0.5 ? '#e8303a' : '#a81424';
+    if (!held || this.on) return; const u = h.hotMat.u.uTint.value; u.set(1.6, 0.18, 0.12, clamp(this.wrath * 0.4 + (b.full ? 0.15 + Math.sin(k.g.t * 11) * 0.12 : 0))); if ((this.emit -= dt * (1 + this.wrath * 4)) > 0 || !h.root.visible || h.swimming) return; this.emit = 0.3; const v = Math.random() < 0.5 ? h.tip(k.p, rnd(0.8, 0.3)) : h.tipL(k.p, rnd(0.8, 0.3)); k.spark(v.x, v.y, v.z, 0, 1, 0, Math.random() < 0.3 ? '#ff7a4a' : '#d6222c', 0.5, 0.09, -1);
   }
 }

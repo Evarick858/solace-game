@@ -1,4 +1,4 @@
-# Solace 5.9: The Part She Left Out
+# Solace 6.1: Made by Hand
 
 Satu cahaya kecil melawan kegelapan yang sangat besar. Dunia balok 3D yang terlihat seperti pixel art, dilihat dari atas.
 
@@ -33,11 +33,79 @@ Pindah save ke HP atau laptop lain: Menu, Settings, Copy or load a save.
 | + / - | zoom |
 | X, Z, Y, spasi 2x, klik tengah | khusus creative: katalog, undo, redo, terbang, salin balok |
 
-Di HP, tombol sentuh muncul sendiri. Kiri bawah untuk jalan (ketuk sekali, lalu tekan lagi dan dorong untuk lari cepat), geser bagian layar lain untuk memutar kamera, cubit untuk zoom (cubit terus sampai first person). Ketuk angka level untuk skill, ketuk gambar Lumi untuk kekuatannya (tahan untuk ganti).
+Di HP, tombol sentuh muncul sendiri. Separuh kiri layar untuk jalan (ketuk sekali, lalu tekan lagi dan dorong untuk lari cepat), geser bagian layar lain untuk memutar kamera, cubit untuk zoom (cubit terus sampai first person). Ketuk angka level untuk skill, ketuk gambar Lumi untuk kekuatannya (tahan untuk ganti).
 
 Gali tanpa tombol: diamkan jari di balok atau pohon selama 1 detik; alat yang cocok dipilih sendiri. Ketuk layar untuk menyerang ke arah itu; tombol besar menyerang ke arah stik.
 
 Gali dan pasang di HP: tahan tombol aksi, muncul tanda "+", geser jari yang sama untuk memindahkannya. Posisi dan ukuran tombol bisa diatur: Menu, Settings, Move the buttons.
+
+## Yang baru di 6.7
+
+- **Tiga ulti dibuat ulang** supaya sekelas dengan All Six. Dunia menggelap dan hanya satu warna yang tersisa (emas, es, atau api; `Arm.hue`), kamera ikut bergerak (`Arm.lens`). Lukisannya ada di `extreme-ult.ts`.
+- **Dawnpiercer: Daybreak.** Lingkaran sihir besar di langit, lima belas lingkaran kecil di sekelilingnya, sekitar 500 anak panah ke musuh dan tanah sejauh 13 blok. Lalu hening, semua lingkaran jadi satu, dan satu panah raksasa jatuh ke bos atau musuh terkuat. Pemain bebas bergerak sesudah panah pertama.
+- **Skyreach: Deep Winter.** Lantai kotak diganti satu lapisan es alami (retak, keruh, tepi berjari; `IceSheet`). Sesudah semua membeku, duri es kurus sampai 6 blok tumbuh satu per satu, di bawah musuh dan di antaranya, lalu pecah bersama esnya. Efek damage dua kali lipat dipendekkan jadi 5 detik untuk mengimbangi duri.
+- **Heatstrike: Small Volcano**, pengganti Molten Slam. Palu api raksasa jatuh, tanah terbelah ke delapan arah, gunung berapi tumbuh dan melempar batu lava ke musuh 2,6 detik, lalu meletus.
+
+## Yang baru di 6.6
+
+- **Empat senjata Extreme disetarakan** berdasarkan ukuran, bukan perasaan. Kira-kira 65 sampai 75 damage per detik ke satu musuh; tiap senjata paling unggul di satu hal dan kartu barangnya menyebutkan itu ("Best at").
+- **Ashura**: damage saat dikepung dan damage All Six ke banyak musuh diturunkan; ledakan depan diperkuat. All Six lebih besar kalau yang terkait hanya sedikit, atau bos.
+- **Heatstrike**: menerima damage 45% lebih sedikit selama mengayun, melangkah ke arah musuh, pantulan dikurangi, dan tidak lagi memukul ke belakang kalau di sana tidak ada siapa-siapa.
+- **Skyreach**: selama 6 detik setelah Deep Winter, semua yang terkena (bos juga) menerima damage dua kali lipat dari pukulan biasa.
+- **Dawnpiercer**: jangkauan panah, bidikan, pecahan dan hujan cahaya 21 blok (dulu 10 sampai 15), dengan damage yang sama di semua jarak.
+
+## Yang baru di 6.5
+
+- **Serangan Ashura jadi empat gerakan berurutan**, semua setinggi badan musuh (`extreme-ashura.ts`, fungsi `way`): (1) kedua blade menyapu dari belakang ke depan, masing-masing di sisinya; (2) satu putaran penuh; (3) putaran tahap kedua, lebih lebar dan cepat; (4) seperti yang pertama, tapi kedua blade bertabrakan di depan dan meledak, terlempar lagi ke belakang lewat kedua sisi, bertabrakan dan meledak lagi, lalu ulang. Satu ketukan = satu gerakan; ditahan = berurutan terus. Lemparan ke depan yang lama dihapus.
+- **All Six**, pengganti Unchained. Dunia menggelap dan hanya merah yang tersisa (`uRage` di `pixel.ts`), kamera mendekat, empat rantai merah keluar dari punggung. Enam rantai mengait semua musuh sampai 10,5 blok, satu tarikan, enam tebasan makin cepat, hening, satu putaran enam blade. Musuh berat dan bos tidak terseret; pemain yang tertarik ke mereka. Kalau terputus di tengah, 40% Wrath kembali.
+
+## Yang baru di 6.4
+
+- **Ulti dengan menahan tombol serang.** Semua senjata Extreme: bar energi penuh, lepas tombol, lalu tekan dan tahan 0,65 detik (tombol aksi di HP; klik kiri atau J di laptop). Cincin di tombol menunjukkan berapa lama lagi. Ketukan biasa tetap serangan biasa dan tidak memakan energi. Tombol R dan ketukan di bar dihapus.
+- **Energi terisi 3x lebih lambat** di Ashura dan Heatstrike; Skyreach dan Dawnpiercer dapat bar baru (Frost, Light) dengan tempo yang sama. Bar yang sudah penuh tidak turun lagi.
+- **Skyreach: Deep Winter.** Tongkat diputar di atas kepala sambil memanjang; tanah membeku dari tempat pemain sejauh ujung tongkat (11 blok). Musuh di atas es melambat, lalu semuanya membeku 3,6 detik. Damage kecil. Bos tidak pernah membeku, hanya melambat.
+- **Dawnpiercer: Lighthouse.** Satu anak panah naik dan jadi lampu mercusuar di atas pemain; dua sorot cahaya menyapu 1,5 putaran, lalu lampunya jatuh ke musuh yang nyawanya paling besar.
+
+## Yang baru di 6.3
+
+- **Ashura dirancang ulang** (`extreme-ashura.ts`). Serangan biasa: tahan tombol dan kedua blade melayang di ujung rantai ke segala arah tanpa pola (datar, miring, lewat atas kepala), makin lama makin lebar. Lepas setelah sekitar satu detik: keduanya melesat ke depan dan menyeret musuh ringan. Tidak ada lagi yang menancap ke tanah. Rantainya simulasi tali sungguhan (`Chain`), jejaknya mengikuti blade (`Ribbon`). Kecepatan damage sama seperti dulu.
+- **Unchained**, pengganti ulti lama (iblis dan tulisannya dihapus). Rantai putus, kedua blade berburu sendiri sampai 4 detik dan melilit musuh dengan benang merah; musuh ringan tertahan di tempat. Blade pulang, hening setengah detik, lalu semua benang menegang dan memotong yang terlilit.
+
+## Yang baru di 6.2
+
+- **Biome baru: The Unburied.** Tanah para undead: rumput pucat, barisan makam, jalan tua, pohon putih, lampu dan lilin sian, dan bunga merah (spider lily). Satu tempat per dunia, sekitar 650 sampai 1.500 langkah dari rumah, dijauhkan dari desa, sarang bos dan laut. Di dunia lama, biome ini mencari tempat yang belum pernah dijelajahi atau dibangun.
+- **Undead.** Nyawa 3, serangan seperempat hati, jalannya sangat pelan. Selalu sekitar 80 sampai 88 sekaligus, siang atau malam, beacon menyala atau tidak (turun sampai paling sedikit 48 kalau perangkat mulai berat). Keluar dari tanah, tidak pernah habis.
+- **Undead Knight.** Pedang dan zirah, nyawa 26, serangan 1 hati, 10% lebih cepat dari undead. Paling banyak 4 sekaligus. Zirahnya menahan 25% pukulan ringan.
+- **Giant Undead.** Nyawa 95, serangan 2 hati, paling lambat. Menghantam tanah, menyapu dengan lengan, dan melempar batu nisan. Jarang: satu saja, kira-kira tiap 4 sampai 6,5 menit. Saat tumbang, beberapa undead merangkak keluar.
+- **Kamera (6.2.2).** Batas zoom menjauh dikurangi 20% (`ZOOM_MAX` di `ui.ts`, 1,7 menjadi 1,36).
+- **Joystick dan cubit (6.2.3).** Joystick dimulai di pojok kiri bawah (42% lebar, dua pertiga tinggi layar; `walkSide` di `game.ts`) dan tetap mengikuti ibu jari ke mana pun. Di atasnya untuk kamera dan cubit. Dua jari yang mendarat bersamaan lalu saling mendekat dibaca sebagai zoom menjauh, walaupun satu jari ada di pojok joystick (`closing`).
+- **Kecepatan senjata (6.2.4).** Pedang, belati dan tombak dulu memakai tempo kerja (sekitar 4 tebasan per detik) begitu ada rumput atau pohon di depan dan tidak ada musuh dekat; itu dihapus. Semua jeda biasa diperpanjang (`beat` di `STEPS`) dan pukulannya dikuatkan sebanding. Mengetuk cepat dengan kapak atau beliung tidak lagi mengulang ayunan tanpa hasil. Senjata Extreme tidak disentuh.
+- Tally menjual peta ke sana (18 koin dan 4 tulang). Di mode kreatif: Catalogue > World > The Unburied.
+- Skull post mencegah mereka bangkit di sekitarnya.
+
+## Yang baru di 6.1
+- **Serangan mengarah sendiri (6.1.4).** Di HP (dan tombol J) pukulan, panah, dan senjata besar menuju musuh terdekat yang terlihat; empat sudut pucat di kakinya menunjukkan siapa. Ketuk musuh dua kali (di komputer: klik dua kali) untuk mengunci; tandanya cahaya biru Lumi dan panah. Kunci lepas saat musuh mati, lari jauh, atau diketuk dua kali lagi. Bisa dimatikan: Settings, Fighting, "Aim at the nearest foe". Kode: `lockmark.ts`, `pick`/`lock` di `enemies.ts`, `autoFoe` di `game.ts`.
+- **Kecepatan senjata (6.1.6).** Tiap jenis punya irama dan jeda sendiri (`beat` di `STEPS`, `weapons.ts`): belati rentetan cepat, pedang stabil, tombak terukur, kapak sekali berat per detik, busur perlu ditarik dulu. Tiap pukulan lebih kuat sebagai gantinya. Kerja (menebang, menambang) tetap secepat dulu, senjata Extreme tidak disentuh. Jedanya terlihat di tombol serang, dan menghindar memotongnya.
+- **Joystick lebih luas.** Lingkarannya ikut ibu jari (areanya diatur ulang di 6.2.3). Zoom hanya kalau dua jari berdekatan benar-benar merenggang atau merapat.
+- **Crafting 3D, menggantikan jendela daftar resep.** Kamera melihat ke meja dari atas, tas terbuka di kiri, bahan digeser ke tempatnya, dan cahaya Lumi yang mengerjakan alatnya. Semua 233 resep bisa dibuat. Bahan baru diambil saat barang selesai, jadi keluar di tengah jalan tidak merugikan.
+  - **Handcraft** dan **Workbench:** susun bahan di kain. Alat dan senjata mengikuti bentuknya (kepala di atas, gagang di bawah); untuk yang lain cukup jenis bahannya. Kalau bisa jadi beberapa barang, game bertanya yang mana.
+  - **Forge:** lebur di api, pompa, lalu pukul di landasan (senjata), di cetakan kayu (baju), atau tuang ke pasir (lainnya). Celup air, lalu pasang kayu atau kain.
+  - **Campfire:** dua bahan atau lebih ke panci lalu diaduk; satu bahan ke wajan lalu dibalik dua kali.
+- **Buku resep** di setiap meja (ketuk bukunya, atau tekan R). "Show me" menunjukkan tempat tiap bahan. Barang yang sudah pernah dibuat bisa dibuat lagi langsung dari buku: 1, 5, atau sebanyak mungkin.
+- **Pelajaran pertama** dari Lumi, sekali untuk tiap jenis meja, dengan bahan pinjaman. Hasilnya boleh disimpan.
+- **Mode creative:** semua bahan tersedia di tiap meja dan tidak pernah habis.
+- **Alas mengikuti tempat.** Rumput, pasir, salju, batu, jalan, papan lantai: alas di semua meja sama dengan yang kamu injak, ikut musim, kegelapan, dan gua (`bench-floor.ts`).
+- Kode: `benches.ts` (keempat meja), `bench-kit.ts` (alat dan model), `bench-recipes.ts` (aturan), `bench-ui.ts` (buku, pelajaran, tulisan). Suara khusus belum dibuat.
+
+## Yang baru di 6.0
+Tentang menjelajah. Tata letak baru (bos jauh, tempat langka, pintu) hanya ada di **dunia baru**. Dunia lama tetap seperti semula, tapi dapat semua yang lain.
+- **Misi hanya perkenalan:** kayu, bengkel, slime, beacon pertama, desa, alat tembaga. Setelah itu bebas; tidak ada lagi panah ke bos. Save lama dipindahkan otomatis. Beacon terakhir tetap terbuka sendiri setelah ketiga bos kalah.
+- **Bos jauh:** Hollow Keep 1.500-2.000 m, Drowned Galleon 2.500-3.200 m, Dragon Nest 3.500-4.500 m. Bangunan besar lain jauh lebih jarang.
+- **Tally, penjual peta** (`peddler.ts`): di desa pertama tiap hari ganjil, di desa lain kadang-kadang. Petanya dibayar koin dan barang temuan, dan hanya menunjukkan lingkaran, bukan titik. Peta Dragon Nest butuh sobekan peta yang hanya ada di Yesterday.
+- **Dimensi baru, Yesterday** (`yesterday.ts`, `evening.ts`, `evening-life.ts`): malam sebelum semua beacon padam. Masuk lewat pintu yang berdiri sendiri di padang, atau pintu buatan sendiri. Tidak ada monster. Sekitar 7 menit terang, 3 menit gelap merayap dari cakrawala, lalu terlempar pulang tanpa kehilangan barang. Satu langkah di sana sama dengan empat langkah di dunia nyata, jadi bisa dipakai sebagai jalan pintas.
+- **Lilin Mimpi:** tiap masuk Deep Dream memakai satu Dream candle, malam hari, di beacon menyala mana pun atau di kasur. Yang pertama hadiah dari Lumi. Resep di api unggun: 2 madu, 1 stardust, 1 light shard; Tally juga menjualnya.
+- **Monster diatur ulang:** siang tiap 12-20 detik paling banyak 3, malam tiap 6-9 detik paling banyak 6, muncul 22-28 m darimu. Setelah tiga dikalahkan, daerah itu tenang setengah hari. Kekuatan naik dalam lima lingkar jarak (600, 1.500, 2.500, 3.500 m), dan tidak lagi naik tanpa batas.
+- **Hal kecil di jalan** (`trails.ts`): asap, jejak kaki, tumpukan batu, tenda kosong, batu berukir, pedagang tersesat, burung berputar, nyanyian malam.
 
 ## Yang baru di 5.9
 - **Intro cerita baru:** film 3D 30 detik dari mesin game sendiri. Planet voxel penuh cahaya, yang paling terang mati, kegelapan merambat, lalu kamera turun ke Lumi di padang tempat kamu mulai. Menggantikan intro malam badai. Kodenya: `src/planet.ts` (planet) dan `src/prologue.ts` (kamera, waktu, teks).
@@ -144,10 +212,10 @@ Gali dan pasang di HP: tahan tombol aksi, muncul tanda "+", geser jari yang sama
 
 | Senjata | Gaya | Peninggalan |
 |---|---|---|
-| Ashura | dua belati berantai, kumpulkan Wrath | Warden's link |
-| Skyreach | tongkat es yang memanjang | Drowned pearl (Widow) |
-| Heatstrike | palu tempa, kumpulkan Heat | Dragon's heart |
-| Dawnpiercer | busur cahaya tanpa anak panah | First light (The Dark) |
+| Ashura | dua blade berantai, ulti All Six | Warden's link |
+| Skyreach | tongkat es yang memanjang, ulti Deep Winter | Drowned pearl (Widow) |
+| Heatstrike | palu tempa, ulti Small Volcano | Dragon's heart |
+| Dawnpiercer | busur cahaya tanpa anak panah, ulti Daybreak | First light (The Dark) |
 
   Di dunia lama, peninggalan dari boss yang sudah kalah diberikan otomatis. Senjata Extreme tidak bisa dipasangi inti.
 - **Shadowbane** (8,8) dan **Widow's cutlass** (10) lebih kuat, dengan jurus baru.
@@ -231,6 +299,7 @@ Gali dan pasang di HP: tahan tombol aksi, muncul tanda "+", geser jari yang sama
 - `seasons.ts` (musim), `weather.ts` (cuaca), `fauna.ts` dan `wildlife.ts` (hewan), `flora.ts` dan `plants.ts` (tanaman), `places.ts` dan `visits.ts` (tempat baru)
 - `uititle.ts`, `uicatalog.ts`, `uilayout.ts`: layar judul, katalog, atur tombol
 - `fishing.ts`, `mount.ts`: mancing dan rusa
+- `peddler.ts` (Tally dan petanya), `yesterday.ts` (pintu dan jam Yesterday), `evening.ts` (isi daratannya), `evening-life.ts` (yang bergerak, surat), `trails.ts` (hal kecil di jalan)
 - `items.ts`, `icons.ts`, `ui.ts`, `uimap.ts`, `ui.css`: item, resep, tampilan, peta
 - `story.ts`, `npcs.ts`: cerita dan warga
 - `sound.ts` (mesin suara), `pack.ts` (paket rekaman `public/audio/solace.pack`), `cues.ts`, `cues-action.ts`, `cues-nature.ts` (suara tiap kejadian), `nature.ts` (suara alam), `score.ts` (musik)

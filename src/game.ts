@@ -14,12 +14,13 @@ import { meshChunk, meshProps, meshWater, propHigh } from './mesh';
 import { FarLand } from './far';
 import { LAMP_MAX, LIT_MAX, PixelView, darkness, uniforms, waterMaterial, worldMaterial } from './pixel';
 import { CaveSight } from './cavesight';
-import { Bits, Hero, Lumi, setNear, type Act } from './actors';
+import { Bits, Hero, Lumi, setNear, type Act, type Unit } from './actors';
+import { LockMark } from './lockmark';
 import { HeroCombat, heldModel, itemMesh } from './weapons';
 import { Enemies } from './enemies';
 import { ITEMS, PLACEABLE_PROPS, addItem, countItem, newInventory, takeItem } from './items';
-import { UI } from './ui';
-import { weaponClass } from './arms'; import { Sound, type SoundState } from './sound'; import { film, prepare } from './prologue';
+import { UI, ZOOM_MAX } from './ui';
+import { isExtreme, weaponClass } from './arms'; import { Sound, type SoundState } from './sound'; import { film, prepare } from './prologue';
 import { Ambience } from './ambience';
 import { Wildlife } from './wildlife';
 import { BeaconFx } from './beaconfx';
@@ -27,6 +28,10 @@ import { Npcs } from './npcs';
 import { Story } from './story';
 import { Rites } from './rites';
 import { Abyss } from './descent';
+import { Yesterday } from './yesterday';
+import { Peddler } from './peddler';
+import { BenchScreen } from './bench-ui';
+import { Trails } from './trails';
 import { NEUTRAL, Stars, need } from './stars';
 import { SLOTS4, keepsWarm, pieceId, pieceOf, wornDef } from './armor';
 import { POWER, Powers } from './powers';
@@ -75,7 +80,7 @@ function suits(s: SaveState) {
 }
 interface Fresh { name: string; mode: Mode; look: Look; seed: string; flat: boolean; id: string }
 function freshSave(seed: number, o?: Fresh): SaveState {
-  return { v: 1, seed, time: 0.3, day: 1, hero: { x: 0, y: 0, z: 0, hp: 10 }, inv: newInventory(), lit: [], bosses: [], quest: 0, flags: {}, edits: [], props: [], gone: [], opened: [], chests: {}, seen: [], bonds: {}, xp: 0, stars: [], log: {}, power: 'flare', mode: o?.mode ?? 'story', name: o?.name || 'First light', look: fixLook(o?.look ?? DEFAULT_LOOK), flat: !!o?.flat, crops: [], gen: (import.meta.env.DEV && Number(url.get('gen'))) || 10, herd: [] };
+  return { v: 1, seed, time: 0.3, day: 1, hero: { x: 0, y: 0, z: 0, hp: 10 }, inv: newInventory(), lit: [], bosses: [], quest: 0, flags: {}, edits: [], props: [], gone: [], opened: [], chests: {}, seen: [], bonds: {}, xp: 0, stars: [], log: {}, power: 'flare', mode: o?.mode ?? 'story', name: o?.name || 'First light', look: fixLook(o?.look ?? DEFAULT_LOOK), flat: !!o?.flat, crops: [], gen: (import.meta.env.DEV && Number(url.get('gen'))) || 11, herd: [] };
 }
 type Go = { play: string } | { fresh: Fresh }; let go: Go | null = null; try { go = JSON.parse(sessionStorage.getItem('solace-go') || 'null'); sessionStorage.removeItem('solace-go'); } catch { /* no session storage */ }
 const url = new URLSearchParams(location.search), urlSeed = Number(url.get('seed')); if (import.meta.env.DEV && url.get('go')) go ??= { fresh: { name: 'Test', mode: url.get('go') as Mode, look: DEFAULT_LOOK, seed: String(urlSeed), flat: !!url.get('flat'), id: 'test' } };
@@ -85,7 +90,11 @@ const fresh = go && 'fresh' in go ? go.fresh : null, worldId = go && 'play' in g
 const loaded = !!old, save: SaveState = old ?? freshSave(fresh ? seedOf(fresh.seed) : urlSeed || seedOf(''), fresh ?? undefined), creative = save.mode === 'creative';
 
 /* ---------- scene ---------- */
-const world = new World(save.seed); world.flat = !!save.flat; world.gen = save.gen; if (loaded) world.restore(save.edits as never, save.props as never, save.gone as never);
+const world = new World(save.seed); world.flat = !!save.flat; world.gen = save.gen; { // 6.2: where the unburied are. Found once, then written down; in a world that is already known it keeps out of places the player has walked or built in.
+  const f = save.flags; if (!world.flat && !f.graveR) { const cell = CS * 5, seen = new Set(Object.keys(f).filter(k => k.startsWith('map:')).map(k => k.slice(4))), works = [...save.edits.map(e => [e[0], e[2]]), ...save.props.map(p => [p[1], p[3]])] as [number, number][];
+    const G = world.findGrave((x, z, r) => { if (works.some(w => Math.hypot(w[0] - x, w[1] - z) < r * 1.35)) return 99; let n = 0, all = 0; for (let a = Math.floor((x - r) / cell); a <= Math.floor((x + r) / cell); a++) for (let b = Math.floor((z - r) / cell); b <= Math.floor((z + r) / cell); b++) { all++; if (seen.has(a + ',' + b)) n++; } return n / all * 6; });
+    if (G) [f.graveX, f.graveZ, f.graveR] = G; } if (f.graveR) world.grave = [f.graveX, f.graveZ, f.graveR]; }
+if (loaded) world.restore(save.edits as never, save.props as never, save.gone as never);
 const view = new PixelView($('game') as HTMLCanvasElement), scene = new THREE.Scene(); scene.background = new THREE.Color('#05040b');
 const sun = new THREE.DirectionalLight('#fff', 3), sky = new THREE.HemisphereLight('#fff', '#888', 1);
 sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 120 }); sun.shadow.bias = -0.0012; sun.shadow.normalBias = 0.03;
@@ -98,7 +107,7 @@ place(...(loaded ? [save.hero.x, save.hero.y, save.hero.z] as [number, number, n
 
 /* ---------- the Game object ---------- */
 const listeners: ((e: GameEvent) => void)[] = [];
-let fullAt = -99, shake = 0, stop = 0, flash = 0, heroDark = 0;
+let fullAt = -99, shake = 0, stop = 0, flash = 0, heroDark = 0, rage = 0, lens = 0;
 const g = {
   scene, world, view, hero, lumi, bits, t: 0, time: save.time, day: save.day, night: 0, rain: 0, underground: 0, danger: 0, save, hp: save.hero.hp, maxHp: 10, stamina: 1, paused: false, ended: false, stats: { ...NEUTRAL }, dreaming: false, siege: 0, creative, season: seasonAt(save.day).s.id, seasons: blend(save.day, save.time), weather: 'clear', gale: 0,
   log(k: string, n = 1) { save.log[k] = (save.log[k] ?? 0) + n; }, xp(n: number) { stars.gain(n); }, flash(a: number) { flash = Math.max(flash, a); },
@@ -127,11 +136,13 @@ const g = {
   shake(a: number) { if (ui.options.shake) shake = Math.max(shake, a); }, hitStop(s: number) { stop = Math.max(stop, s); },
   emit(e: GameEvent) { for (const f of listeners) f(e); }, on(f: (e: GameEvent) => void) { listeners.push(f); },
 } as unknown as Game;
-const sound = g.sound = new Sound(), ui = new UI(g); g.ui = ui;
+const sound = g.sound = new Sound(), ui = new UI(g); g.ui = ui; ui.bench = new BenchScreen(view);
 const enemies = g.enemies = new Enemies(g), npcs = g.npcs = new Npcs(g), combat = new HeroCombat(g), ambience = new Ambience(g), wildlife = new Wildlife(g), beacons = new BeaconFx(g), story = new Story(g), rites = new Rites(g, enemies);
 const stars = new Stars(g), powers = new Powers(g, enemies, combat, stars), events = new Events(g, enemies), dream = new Dream(g, enemies, stars, powers), wishes = new Wishes(g), journal = new Journal(g, enemies, wishes), fishing = new Fishing(g), mount = new Mount(g), farm = new Farm(g), home = new Homestead(g, farm, wildlife, stars);
-boats = new Boats(g, blocked); const grove = new Grove(g, () => { lightMap(); }); ui.boats = () => [...boats!.list, ...(ship?.s ? [{ x: ship.s.x, z: ship.s.z, icon: 'houseboat' }] : []), ...(save.trains ?? []).map(t => ({ x: t.x, z: t.z, icon: 'lightcart' })), ...(sea?.marks() ?? []).map(q => ({ x: q.x, z: q.z, icon: 'sealamp' })), ...(save.treasure ? [{ ...save.treasure, icon: 'bottle_map' }] : [])]; const remains = new Remains(g); ui.bodies = () => remains.marks();
+boats = new Boats(g, blocked); const grove = new Grove(g, () => { lightMap(); }); ui.boats = () => [...boats!.list, ...(ship?.s ? [{ x: ship.s.x, z: ship.s.z, icon: 'houseboat' }] : []), ...(save.trains ?? []).map(t => ({ x: t.x, z: t.z, icon: 'lightcart' })), ...(sea?.marks() ?? []).map(q => ({ x: q.x, z: q.z, icon: 'sealamp' })), ...(save.treasure ? [{ ...save.treasure, icon: 'bottle_map' }] : []), ...(tally() ? [{ x: tally()!.x, z: tally()!.z, icon: 'map_far' }] : [])]; ui.ways = () => { if (eve.on) { const d = eve.nearDoor(); return d ? [{ ...d, icon: 'lone_door' }] : []; } const p = hero.pos; return (save.charts ?? []).filter(c => Math.hypot(c.x - p.x, c.z - p.z) > c.r).map(c => ({ x: c.x, z: c.z, icon: c.icon })); }; const tally = () => peddler.info(); const remains = new Remains(g); ui.bodies = () => remains.marks();
 const abyss = new Abyss(g, enemies, rites, { go: (x, y, z) => { seat = null; hero.seated = false; fishing.cancel(); mount.dismount(true); place(x, y, z); hero.push.set(0, 0, 0); stream(5); lightMap(); }, aloft: () => flying, dry: (x, z) => freeSpot(x, z), sweep: () => { for (const l of loot) if (W.inAbyss(l.m.position.x, l.m.position.z)) { scene.remove(l.m); g.give(l.id, l.n); } loot = loot.filter(l => !W.inAbyss(l.m.position.x, l.m.position.z)); } });
+/** Yesterday, behind the doors with no house; and who sells the way to them */
+const eve = new Yesterday(g, enemies, { go: (x, y, z) => { seat = null; hero.seated = false; fishing.cancel(); mount.dismount(true); place(x, y, z); hero.push.set(0, 0, 0); stream(5); lightMap(); }, by: (x, y, z) => standBy(x, y, z), light: () => lightMap(), store: () => store(), sweep: () => { for (const l of loot) if (W.inEve(l.m.position.x, l.m.position.z)) { scene.remove(l.m); g.give(l.id, l.n); l.n = 0; } loot = loot.filter(l => l.n > 0); } }), peddler = new Peddler(g), trails = new Trails(g, { chart: () => { const c = (save.charts ?? []).filter(q => q.r > 0).sort((a, b) => Math.hypot(a.x - hero.pos.x, a.z - hero.pos.z) - Math.hypot(b.x - hero.pos.x, b.z - hero.pos.z))[0]; return c ? { x: c.x, z: c.z, r: c.r, kind: c.k } : null; }, give: (id, n) => { g.give(id, n); } }); story.eve = eve;
 const cheat = { time: g.time, freeze: false, weather: 'clear', monsters: false, elite: false, season: '' as SeasonId | '' }; let flying = false;
 story.rites = rites; let hurtFx = 0, lastHurt = -99, god = false, wornKey = '', dying = false, playing = false;
 /** The bag changed in any way: the hero, the numbers and the screen follow. Everybody who touches slots or armour ends up here. */
@@ -141,7 +152,7 @@ function hearts() { g.maxHp = Math.min(40, Math.min(24, 10 + save.lit.length * 2
 
 function store() {
   if (!playing || dying) return;
-  const out = rites.locked && !dream.active ? rites.at?.spots.find(q => q.type === 'door') : null /* closing the game is not an escape: a fight you leave starts over at the door */, p = dream.active ? dream.back : abyss.on ? abyss.back ?? { x: spawn[0], y: spawn[1], z: spawn[2] } : out ? new THREE.Vector3(out.x + 0.5, out.y, out.z + 0.5) : hero.pos; save.time = before?.time ?? g.time; save.day = g.day; save.hero = { x: p.x, y: p.y, z: p.z, hp: Math.max(1, g.hp) };
+  const out = rites.locked && !dream.active ? rites.at?.spots.find(q => q.type === 'door') : null /* closing the game is not an escape: a fight you leave starts over at the door */, p = dream.active ? dream.back : abyss.on ? abyss.back ?? { x: spawn[0], y: spawn[1], z: spawn[2] } : eve.on ? eve.back ?? { x: spawn[0], y: spawn[1], z: spawn[2] } : out ? new THREE.Vector3(out.x + 0.5, out.y, out.z + 0.5) : hero.pos; save.time = before?.time ?? g.time; save.day = g.day; save.hero = { x: p.x, y: p.y, z: p.z, hp: Math.max(1, g.hp) };
   save.edits = [...world.edits.values()] as never; save.props = [...world.addedProps.values()].map((q: any) => (Array.isArray(q) ? q : [q.type, q.x, q.y, q.z, q.rot])) as never;
   save.gone = [...world.goneProps].map((k: any) => (typeof k === 'string' ? k.split(',').map(Number) : k)) as never;
   if (!worldId) return; try { localStorage.setItem(keyOf(worldId), JSON.stringify(save)); const l = readWorlds().filter(w => w.id !== worldId); l.unshift(infoOf(worldId, save, Date.now(), place0)); localStorage.setItem(INDEX, JSON.stringify(l)); } catch { ui.toast('Could not save: storage is full'); }
@@ -191,14 +202,14 @@ function beaconById(id: string): Structure | null {
 }
 function lightMap() {
   const p = hero.pos, L = save.lit.map(beaconById).filter((s): s is Structure => !!s && s !== waving?.s).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)).slice(0, LIT_MAX - 2);
-  uniforms.uLit.value.forEach((v, i) => { const s = L[i]; if ((g.ended || dream.active || creative || abyss.on) && i === 0) v.set(0, 0, 1e6, 0); else if (s) v.set(s.x, s.z, healR(), 0); else v.set(0, 0, -99, 0); });
+  uniforms.uLit.value.forEach((v, i) => { const s = L[i]; if ((g.ended || dream.active || creative || abyss.on) && i === 0) v.set(0, 0, 1e6, 0); else if (s && !eve.on) v.set(s.x, s.z, healR(), 0); else v.set(0, 0, -99, 0); }); if (eve.on && !creative) eve.lit();
   if (!dream.active && !g.ended && !creative) { const c = world.structures(p.x, p.z, 70).find(s => s.kind === 'kingdom'); if (c) uniforms.uLit.value[LIT_MAX - 2].set(c.x, c.z, 66, 0); } // the one city whose light never went out
   if (waving) uniforms.uLit.value[LIT_MAX - 1].set(waving.s.x, waving.s.z, waving.r, 0);
   lamps = [];
   for (const v of shown.values()) for (const q of v.c.props) { const l = LAMP[q.type as string]; if (l) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < 24) lamps.push({ x: q.x + 0.5, y: q.y + l[1], z: q.z + 0.5, r: l[0], k: d }); } }
   const h = g.held(); if (h && (h.id === 'torch' || h.id === 'lantern')) lamps.push({ x: 0, y: -1, z: 0, r: h.id === 'torch' ? 6 : 8, k: -1 });
-  for (const q of powers.glows) lamps.push({ x: q.x, y: q.y, z: q.z, r: q.r * Math.min(1, q.t), k: 0 }); for (const q of events.glows) lamps.push({ ...q, k: 0.5 });
-  lamps.push({ x: 0, y: -2, z: 0, r: 6.5 + g.stats.glow, k: -2 }); // Lumi herself keeps a small bubble safe
+  for (const q of powers.glows) lamps.push({ x: q.x, y: q.y, z: q.z, r: q.r * Math.min(1, q.t), k: 0 }); for (const q of events.glows) lamps.push({ ...q, k: 0.5 }); for (const q of trails.glows) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < 26) lamps.push({ ...q, k: d }); }
+  lamps.push({ x: 0, y: -2, z: 0, r: eve.on ? 3 : 6.5 + g.stats.glow, k: -2 }); // Lumi herself keeps a small bubble safe
   if (enemies.boss) for (const [i, j] of [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9]]) lamps.push({ x: arenaAt.x + i, y: arenaAt.y + 1, z: arenaAt.z + j, r: 9, k: 0 }); // the arena must stay readable
   lamps.sort((a, b) => a.k - b.k);
 }
@@ -221,7 +232,7 @@ function keepVigil(dt: number) {
   if (d > 26 || g.hp <= 0) { vigil = null; ui.bossBar(null); g.say('Lumi: The spark went out. We can try again.', 4); return; }
   if (d < 11) v.t += dt; v.next -= dt; ui.bossBar(d < 11 ? 'The beacon is waking' : 'Stay near the beacon!', Math.min(1, v.t / VIGIL));
   if (v.next <= 0 && v.t < VIGIL - 3) {
-    v.next = 6; const pool = ({ meadow: ['slime', 'shade', 'bandit', 'spider', 'husk', 'orc'], forest: ['spider', 'shade', 'wisp', 'bat', 'seer', 'orc'], desert: ['scorpion', 'skeleton', 'bandit', 'seer', 'golem'], snow: ['frostling', 'shade', 'wisp', 'husk', 'seer', 'golem'], blossom: ['wisp', 'slime', 'shade', 'spider', 'seer', 'husk'], jungle: ['spider', 'orc', 'scorpion', 'bat', 'seer', 'mimic'], marsh: ['slime', 'wisp', 'spider', 'husk', 'seer', 'shade'], savanna: ['scorpion', 'bandit', 'orc', 'husk', 'skeleton'], glowwood: ['wisp', 'bat', 'slime', 'seer', 'spider', 'shade'], crystal: ['golem', 'wisp', 'frostling', 'seer', 'husk', 'bellback'], ash: ['bellback', 'golem', 'skeleton', 'husk', 'scorpion', 'orc', 'seer'] } as const)[world.biome(Math.floor(v.s.x), Math.floor(v.s.z))], n = enemies.sheltered ? 2 : 2 + Math.min(2, Math.floor(v.s.tier / 2));
+    v.next = 6; const pool = ({ meadow: ['slime', 'shade', 'bandit', 'spider', 'husk', 'orc'], forest: ['spider', 'shade', 'wisp', 'bat', 'seer', 'orc'], desert: ['scorpion', 'skeleton', 'bandit', 'seer', 'golem'], snow: ['frostling', 'shade', 'wisp', 'husk', 'seer', 'golem'], blossom: ['wisp', 'slime', 'shade', 'spider', 'seer', 'husk'], jungle: ['spider', 'orc', 'scorpion', 'bat', 'seer', 'mimic'], marsh: ['slime', 'wisp', 'spider', 'husk', 'seer', 'shade'], savanna: ['scorpion', 'bandit', 'orc', 'husk', 'skeleton'], glowwood: ['wisp', 'bat', 'slime', 'seer', 'spider', 'shade'], crystal: ['golem', 'wisp', 'frostling', 'seer', 'husk', 'bellback'], ash: ['bellback', 'golem', 'skeleton', 'husk', 'scorpion', 'orc', 'seer'], grave: ['undead', 'undead', 'undead', 'undead_knight', 'undead_knight', 'undead_giant'] } as const)[world.biome(Math.floor(v.s.x), Math.floor(v.s.z))], n = enemies.sheltered ? 2 : 2 + Math.min(2, Math.floor(v.s.tier / 2));
     for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, x = v.s.x + Math.sin(a) * 9, z = v.s.z + Math.cos(a) * 9; if (!world.isWater(Math.floor(x), Math.floor(z))) enemies.spawn(enemies.sheltered ? 'slime' : pool[Math.floor(Math.random() * Math.min(pool.length, 2 + v.s.tier))], x, z); }
   }
   if (v.t >= VIGIL) { vigil = null; ui.bossBar(null); pay(v.s); void ignite(v.s); }
@@ -262,24 +273,37 @@ function moveLoot(dt: number) {
 }
 
 /* ---------- input ---------- */
-const keys = new Set<string>(), stick = { id: -1, x: 0, y: 0, ox: 0, oy: 0, /** this push began with a double tap: run */ run: false, up: -9999, short: false }, mouse = { x: 0, y: 0, down: false }; let jump = false, glide = false, attackDown = false;
+let lastTouch = -9999, /** when the first finger came down */ firstDown = -9999; const keys = new Set<string>(), stick = { id: -1, x: 0, y: 0, ox: 0, oy: 0, /** this push began with a double tap: run */ run: false, up: -9999, short: false }, mouse = { x: 0, y: 0, down: false }; let jump = false, glide = false, attackDown = false;
 /** sprinting: W twice, or a tap on the stick and then a push. Burns energy until it is let go or runs out. */ const sprint = { on: false, tap: 0, dust: 0 }; const SPRINT = 1.45, BURN = 0.15, REFILL = 0.28;
 function startSprint() { if (!playing || g.stamina < 0.15 || flying || hero.swimming || hero.riding > 0.05) return; sprint.on = true; save.flags['did:sprint'] = 1; }
 function attack(down: boolean) { if (down === attackDown) return; attackDown = down; if (!playing) return; if (!down) { build.release(); fishing.release(); combat.release(); return; } if (ui.open || (hero.swimming && !creative && !/^(raft|sailboat|houseboat|bottle_map)$/.test(g.held()?.id ?? ''))) return;
-  stand(); const id = g.held()?.id; if (!dream.active && build.tool && (!mount.riding || (mount.dismount(), true)) && build.press(byMouse)) return; if (id === 'whistle') { whistle(); return; } if ((id === 'raft' || id === 'sailboat') && !dream.active && !abyss.on) { if (boats!.launch(id)) changed(); return; } if (id && /^(houseboat|lightcart|wagon_\w+|bottle_map)$/.test(id)) { if (!dream.active && !abyss.on && !carried() && (id === 'houseboat' ? ship!.launch() : id === 'bottle_map' ? sea!.read() : rails!.put(id as 'lightcart'))) changed(); return; } if (id === 'watering_can' && !dream.active) { if (home.swing()) hero.gesture('pour', 0.9); return; } if (mount.riding && id && ITEMS[id].kind !== 'food') mount.dismount(); if (id === 'rod' && !dream.active && fishing.press()) return; combat.press(); }
-function whistle() { if (ui.open || !playing || g.hp <= 0 || dream.active) return; if (abyss.on) { g.say('Lumi: No. You would not do that to a friend.', 3); return; } stand(); if (g.count('whistle')) { fishing.cancel(); mount.toggle(); } }
+  stand(); const id = g.held()?.id; if (!dream.active && build.tool && (!mount.riding || (mount.dismount(), true)) && build.press(byMouse)) return; if (id === 'whistle') { whistle(); return; } if (id && /^map_(keep|galleon|nest|far|door|grave)$/.test(id)) { peddler.read(id); return; } if (id === 'dream_candle') { g.say('Lumi: By a beacon, or by a bed. After dark. I do not make the rules.', 3.5); return; } if (eve.on && id && /^(raft|sailboat|houseboat|lightcart|wagon_\w+|bottle_map)$/.test(id)) { g.sfx('deny', 0.5); g.say('Lumi: Not here. It is barely a puddle yet.', 3); return; } if ((id === 'raft' || id === 'sailboat') && !dream.active && !abyss.on) { if (boats!.launch(id)) changed(); return; } if (id && /^(houseboat|lightcart|wagon_\w+|bottle_map)$/.test(id)) { if (!dream.active && !abyss.on && !carried() && (id === 'houseboat' ? ship!.launch() : id === 'bottle_map' ? sea!.read() : rails!.put(id as 'lightcart'))) changed(); return; } if (id === 'watering_can' && !dream.active) { if (home.swing()) hero.gesture('pour', 0.9); return; } if (mount.riding && id && ITEMS[id].kind !== 'food') mount.dismount(); if (id === 'rod' && !dream.active && fishing.press()) return; combat.press(); }
+function whistle() { if (ui.open || !playing || g.hp <= 0 || dream.active) return; if (abyss.on || eve.on) { g.say(eve.on ? 'Lumi: He will not come through a door. He is a stag. He has standards.' : 'Lumi: No. You would not do that to a friend.', 3); return; } stand(); if (g.count('whistle')) { fishing.cancel(); mount.toggle(); } }
 const rayO = new THREE.Vector3(), rayD = new THREE.Vector3();
 /** the way from the hero to a point of the screen, on the ground plane; null right on top of her */
 function wayTo(mx: number, my: number): number | null {
   if (view.first) return view.yaw + Math.PI; view.ray(mx, my, rayO, rayD); const y = hero.pos.y + 0.6, t = rayD.y < -0.02 ? (y - rayO.y) / rayD.y : -1, dx = t > 0 ? rayO.x + rayD.x * t - hero.pos.x : rayD.x, dz = t > 0 ? rayO.z + rayD.z * t - hero.pos.z : rayD.z; return Math.hypot(dx, dz) > 0.25 ? Math.atan2(dx, dz) : null;
 }
+/** the foe under a finger; the second tap of two may miss a little, because foes do not stand still */
+function foeAt(x: number, y: number, at: number): Unit | null { const p = (a: number, b: number, c: number) => view.project(a, b, c), u = enemies.under(x, y, 46, p); return pair.u && at - pair.t < 460 && u !== pair.u && enemies.under(x, y, 92, p) === pair.u ? pair.u : u; }
+let restWas = 0, holdWas = 0; const pair: { u: Unit | null; t: number } = { u: null, t: 0 }, mark = new LockMark(scene, world);
+/** keep to one foe until it falls; the same again lets go of it */
+function lockOn(u: Unit) { const off = enemies.focus === u; enemies.lock(off ? null : u); g.sfx(off ? 'close' : 'lumi', off ? 0.4 : 0.5); if (!off) { save.flags['did:lock'] = 1; try { navigator.vibrate?.(14); } catch { /* not here */ } } }
+/** how far away a foe may be for the weapon in the hand to turn to it */
+function reachNowOf(id: ItemId) { const c = weaponClass(id); return id === 'skyreach' ? 9 : id === 'dawnpiercer' ? 21 : c === 'bow' ? 15 : isExtreme(id) ? 6.5 : c === 'spear' ? 5.6 : c === 'pick' ? 3.6 : 4.8; }
+/** who the blows go to by themselves: the locked foe always, otherwise the nearest. A mouse points for itself. */
+function autoFoe(): Unit | null {
+  const id = g.held()?.id; enemies.auto = ui.options.auto && (document.body.classList.contains('touch') || keys.has('KeyJ')); if (!playing || g.hp <= 0 || !id || !weaponClass(id) || carried() || build.held || view.first || fishing.active || (!enemies.focus && !enemies.auto)) return null;
+  return enemies.pick(hero.pos.x, hero.pos.z, reachNowOf(id));
+}
+function autoYaw(): number | null { const u = autoFoe(); if (!u) return null; const e = enemies.aimAt(hero.pos.x, hero.pos.z, 21); return e && Math.hypot(e.x - hero.pos.x, e.z - hero.pos.z) > 0.05 ? Math.atan2(e.x - hero.pos.x, e.z - hero.pos.z) : null; }
 /** a tap with a weapon in the hand: strike that way. Lasts long enough for a blow that waits behind the one under way */ const tapAim = { yaw: 0, until: 0 }; let tapEnd = 0, tapLate = 0;
-function tapStrike(x: number, y: number, thumb: boolean, late = false) {
+function tapStrike(x: number, y: number, thumb: boolean, late = false, at = performance.now()) {
   clearTimeout(tapLate);
-  const id = g.held()?.id; if (!playing || ui.open || g.hp <= 0 || !id || !weaponClass(id) || carried() || fishing.active || (hero.swimming && !creative)) return;
-  let way: number | null = null, near = 46; const see = (e: { x: number; y: number; z: number }, high: number) => { for (const h of [0.2, high * 0.5, high]) { const [a, b] = view.project(e.x, e.y + h, e.z), d = Math.hypot(a - x, b - y); if (d < near) { near = d; way = Math.atan2(e.x - hero.pos.x, e.z - hero.pos.z); } } };
-  for (const f of enemies.foes) if (!f.dying && !f.fading && !f.hidden) see(f.pos, 1.2); if (enemies.boss) see(enemies.boss, 2.6); const foe = way !== null;
-  if (!foe && build.tool) return; /* a pick or an axe digs by resting the finger */ if (!foe && thumb && !late) { tapLate = window.setTimeout(() => { if (stick.id < 0) tapStrike(x, y, true, true); }, 230); return; } /* in the stick's corner this may be the first half of a sprint: wait and see */ way ??= wayTo(x, y); if (way === null) return; if (thumb) stick.short = false;
+  const id = g.held()?.id, seen = playing && !ui.open && g.hp > 0 ? foeAt(x, y, at) : null; if (seen) { if (pair.u === seen && at - pair.t < 460) { lockOn(seen); pair.u = null; } else { pair.u = seen; pair.t = at; } }
+  if (!playing || ui.open || g.hp <= 0 || !id || !weaponClass(id) || carried() || fishing.active || (hero.swimming && !creative)) return;
+  let way: number | null = null; if (seen) { way = Math.atan2(seen.pos.x - hero.pos.x, seen.pos.z - hero.pos.z); enemies.tap(seen); } const foe = way !== null;
+  if (!foe && build.tool) return; /* a pick or an axe digs by resting the finger */ if (!foe && thumb && !late) { tapLate = window.setTimeout(() => { if (stick.id < 0) tapStrike(x, y, true, true); }, 230); return; } /* in the stick's corner this may be the first half of a sprint: wait and see */ way ??= autoYaw() ?? wayTo(x, y); if (way === null) return; if (thumb) stick.short = false;
   byMouse = false; hero.steer = tapAim.yaw = way; tapAim.until = performance.now() + 700; if (attackDown) return; stand(); if (mount.riding) mount.dismount(); if (!combat.busy) hero.yaw = way;
   combat.press(); clearTimeout(tapEnd); tapEnd = window.setTimeout(() => { if (!attackDown) combat.release(); }, weaponClass(id) === 'bow' ? 420 : 50);
 }
@@ -304,18 +328,19 @@ addEventListener('wheel', e => { if (!playing || ui.open) return; if (e.altKey) 
 $('game').addEventListener('pointerdown', e => {
   sound.resume(); if (!playing || ui.open) return;
   if (e.pointerType === 'mouse') { mouse.x = e.clientX; mouse.y = e.clientY; build.cx = e.clientX; build.cy = e.clientY; if (e.button === 2) { orbit = { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0 }; return; } if (e.button === 1) { e.preventDefault(); const b = build.brush; build.brush = 'pick'; build.press(true); build.release(); build.brush = b; return; } mouse.down = true; facePointer(); byMouse = true; attack(true); return; }
-  document.body.classList.add('touch'); if (!fingers.size) stickAt = performance.now(); fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 2 && performance.now() - stickAt < 260) { endHold(); dropStick(); stick.short = false; orbit = null; pinch = span(); taps.clear(); return; } if (pinch) return; taps.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
-  if (stick.id < 0 && (document.body.classList.contains('mirror') ? e.clientX > innerWidth * 0.55 : e.clientX < innerWidth * 0.45) && e.clientY > innerHeight * 0.3) { stick.run = stick.short && performance.now() - stick.up < 340 && Math.hypot(e.clientX - stick.ox, e.clientY - stick.oy) < 120; stick.id = e.pointerId; stickAt = performance.now(); stick.ox = e.clientX; stick.oy = e.clientY; stick.x = stick.y = 0; const s = $('stick'); s.style.display = 'block'; s.style.left = e.clientX - 60 + 'px'; s.style.top = e.clientY - 60 + 'px'; } else if (!orbit) orbit = { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0 }; else if (fingers.size >= 2 && e.pointerId !== stick.id) { endHold(); pinch = span(); taps.clear(); } if (!hold && !pinch && (e.pointerId === stick.id || e.pointerId === orbit?.id)) hold = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), on: false };
+  lastTouch = performance.now(); document.body.classList.add('touch'); if (!fingers.size) { stickAt = performance.now(); firstDown = e.timeStamp; } fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 2 && e.timeStamp - firstDown < 260 && spread() < Math.min(320, innerWidth * 0.42)) { endHold(); dropStick(); stick.short = false; orbit = null; pinch = span(); taps.clear(); return; } if (pinch) return; duo = null; if (fingers.size === 2 && e.timeStamp - firstDown < 260) { const [a, b] = [...fingers]; duo = { a: a[0], b: b[0], A: [...a[1]], B: [...b[1]], t: e.timeStamp, yaw: view.yawTo, pitch: view.pitchTo }; } taps.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp });
+  if (stick.id < 0 && walkSide(e.clientX, e.clientY)) { stick.run = stick.short && performance.now() - stick.up < 340 && Math.hypot(e.clientX - stick.ox, e.clientY - stick.oy) < 120; stick.id = e.pointerId; stickAt = performance.now(); stick.ox = e.clientX; stick.oy = e.clientY; stick.x = stick.y = 0; const s = $('stick'); s.style.display = 'block'; s.style.left = e.clientX - 60 + 'px'; s.style.top = e.clientY - 60 + 'px'; } else if (!orbit) orbit = { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0, low: walkSide(e.clientX, e.clientY) }; else if (fingers.size >= 2 && e.pointerId !== stick.id && !walkSide(e.clientX, e.clientY) && !orbit.low) { endHold(); pinch = span(); taps.clear(); } if (!hold && !pinch && (e.pointerId === stick.id || e.pointerId === orbit?.id)) hold = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), on: false };
 });
+$('game').addEventListener('dblclick', e => { if (!playing || ui.open || performance.now() - lastTouch < 900) return; const u = enemies.under(e.clientX, e.clientY, 60, (a, b, c) => view.project(a, b, c)); if (u) lockOn(u); });
 addEventListener('pointerdown', () => sound.resume());
 addEventListener('pointermove', e => {
-  const q = taps.get(e.pointerId); if (q && Math.hypot(e.clientX - q.x, e.clientY - q.y) > 14) taps.delete(e.pointerId);
+  const q = taps.get(e.pointerId); if (q && Math.hypot(e.clientX - q.x, e.clientY - q.y) > 14) taps.delete(e.pointerId); if (duo && fingers.has(e.pointerId)) { fingers.set(e.pointerId, [e.clientX, e.clientY]); closing(e.timeStamp); }
   if (hold && e.pointerId === hold.id) { if (hold.on) { build.cx = e.clientX; build.cy = e.clientY; fingers.set(e.pointerId, [e.clientX, e.clientY]); return; } if (Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 12) hold = null; }
   if (orbit && e.pointerId === orbit.id && !pinch) { const dx = e.clientX - orbit.x, dy = e.clientY - orbit.y; orbit.x = e.clientX; orbit.y = e.clientY; orbit.far += Math.hypot(dx, dy); if (playing && !ui.open && (e.pointerType !== 'mouse' || orbit.far > 4)) look(dx, dy); if (e.pointerType !== 'mouse') { fingers.set(e.pointerId, [e.clientX, e.clientY]); return; } }
-  if (e.pointerType === 'mouse') { mouse.x = e.clientX; mouse.y = e.clientY; build.cx = e.clientX; build.cy = e.clientY; build.mouse = true; byMouse = true; } if (fingers.has(e.pointerId)) { fingers.set(e.pointerId, [e.clientX, e.clientY]); if (pinch && fingers.size >= 2) { const s = span(); setZoom(zoomNow() * (pinch / s)); pinch = s; return; } } if (e.pointerId !== stick.id) return;
-  const dx = e.clientX - stick.ox, dy = e.clientY - stick.oy, far = Math.hypot(dx, dy), l = Math.max(48, far); stick.x = dx / l; stick.y = dy / l; if (stick.run && far > 26 && !sprint.on) startSprint(); ($('stick').firstElementChild as HTMLElement).style.transform = `translate(${stick.x * 40}px,${stick.y * 40}px)`;
+  if (e.pointerType === 'mouse') { mouse.x = e.clientX; mouse.y = e.clientY; build.cx = e.clientX; build.cy = e.clientY; build.mouse = true; byMouse = true; } if (fingers.has(e.pointerId)) { fingers.set(e.pointerId, [e.clientX, e.clientY]); if (pinch && fingers.size >= 2) { const s = span(); if (!pinching) { if (Math.abs(s / pinch - 1) < 0.1 && Math.abs(s - pinch) < 30) return; pinching = true; pinch = s; return; } setZoom(zoomNow() * (pinch / s)); pinch = s; return; } } if (e.pointerId !== stick.id) return;
+  let dx = e.clientX - stick.ox, dy = e.clientY - stick.oy; const far = Math.hypot(dx, dy), l = Math.max(48, far); if (far > 76) { /* the pad follows a thumb that wanders off */ const k = 1 - 76 / far, s = $('stick').style; stick.ox += dx * k; stick.oy += dy * k; s.left = stick.ox - 60 + 'px'; s.top = stick.oy - 60 + 'px'; } stick.x = dx / l; stick.y = dy / l; if (stick.run && far > 26 && !sprint.on) startSprint(); ($('stick').firstElementChild as HTMLElement).style.transform = `translate(${stick.x * 40}px,${stick.y * 40}px)`;
 });
-const lift = (e: PointerEvent) => { const q = taps.get(e.pointerId); taps.delete(e.pointerId); if (q && e.type === 'pointerup' && performance.now() - q.t < 270) tapStrike(q.x, q.y, e.pointerId === stick.id); fingers.delete(e.pointerId); if (hold?.id === e.pointerId) endHold(true); if (fingers.size < 2) pinch = 0; if (orbit && (e.pointerId === orbit.id || (!fingers.size && e.pointerType !== 'mouse'))) { const tap = e.pointerType === 'mouse' && e.button === 2 && orbit.far <= 4; if (e.pointerType !== 'mouse' || e.button === 2 || e.type === 'pointercancel') orbit = null; if (tap && playing && !ui.open) use(); } if (e.pointerType === 'mouse' && mouse.down) { mouse.down = false; attack(false); } if (e.pointerId === stick.id) dropStick(); };
+const lift = (e: PointerEvent) => { const q = taps.get(e.pointerId); taps.delete(e.pointerId); if (q && e.type === 'pointerup' && e.timeStamp - q.t < 270) tapStrike(q.x, q.y, e.pointerId === stick.id, false, e.timeStamp); fingers.delete(e.pointerId); if (hold?.id === e.pointerId) endHold(true); if (fingers.size < 2) { pinch = 0; pinching = false; } if (orbit && (e.pointerId === orbit.id || (!fingers.size && e.pointerType !== 'mouse'))) { const tap = e.pointerType === 'mouse' && e.button === 2 && orbit.far <= 4; if (e.pointerType !== 'mouse' || e.button === 2 || e.type === 'pointercancel') orbit = null; if (tap && playing && !ui.open) use(); } if (e.pointerType === 'mouse' && mouse.down) { mouse.down = false; attack(false); } if (e.pointerId === stick.id) dropStick(); };
 addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
 function button(id: string, down: () => void, up?: () => void) { const b = document.getElementById(id); if (!b) return; b.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); sound.resume(); if (playing && !ui.open) down(); }); if (up) for (const n of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(n, up); }
 { // the action button is also the cursor: the finger stays captured and its movement steers the "+"
@@ -324,7 +349,7 @@ function button(id: string, down: () => void, up?: () => void) { const b = docum
 }
 button('bBuildUp', () => { climb = 1; }, () => { climb = 0; }); button('bBuildDown', () => { climb = -1; }, () => { climb = 0; });
 button('bJump', () => { jump = glide = true; tapJump(); }, () => { glide = false; }); button('bDash', dash); button('bUse', use); button('bBag', () => ui.bag()); button('bMap', () => showMap());
-function showMap() { if (dream.active || abyss.on) { g.say('Lumi: There is no map of this. I checked.', 2.5); return; } ui.map(); }
+function showMap() { if (dream.active || abyss.on || eve.on) { g.say(eve.on ? 'Lumi: Nobody has drawn yesterday. It was busy.' : 'Lumi: There is no map of this. I checked.', 2.5); return; } ui.map(); }
 if (matchMedia('(pointer:coarse)').matches) document.body.classList.add('touch');
 document.addEventListener('visibilitychange', () => { if (document.hidden) store(); sound.sleep(document.hidden); }); addEventListener('pagehide', store);
 
@@ -334,7 +359,15 @@ function brush(b: Brush) { build.cancel(); build.brush = b; g.sfx('click', 0.4);
 function fly(on: boolean) { flying = on && creative; hero.vy = 0; g.sfx(on ? 'lumi' : 'land', 0.5); showBuild(); }
 /** creative: two quick jumps start or stop flying */
 function tapJump() { if (!creative) return; const n = performance.now(); if (n - tapAt < 300) { fly(!flying); jump = false; tapAt = -9; } else tapAt = n; }
-const fingers = new Map<number, [number, number]>(), /** fingers that have not moved yet */ taps = new Map<number, { x: number; y: number; t: number }>(); let orbit: { id: number; x: number; y: number; far: number } | null = null, pinch = 0, stickAt = 0, byMouse = false; const span = () => { const [a, b] = [...fingers].filter(f => f[0] !== stick.id).map(f => f[1]).concat([...fingers.values()]); return Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])); };
+const fingers = new Map<number, [number, number]>(), /** fingers that have not moved yet */ taps = new Map<number, { x: number; y: number; t: number }>(); let orbit: { id: number; x: number; y: number; far: number; /** came down where the stick lives */ low?: boolean } | null = null, pinch = 0, /** the two fingers have really moved apart or together */ pinching = false, stickAt = 0, byMouse = false; /** where a thumb takes hold of the stick: the lower corner on the walking side. Above it and beside it is room for the camera and for two fingers. Once held, the stick follows the thumb anywhere. */ const walkSide = (x: number, y: number) => { const tall = innerHeight > innerWidth, X = document.body.classList.contains('mirror') ? innerWidth - x : x; return X < innerWidth * (tall ? 0.5 : 0.42) && y > innerHeight * (tall ? 0.52 : 0.34); }, /** how far apart two fingers landed */ spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); }; /** Two fingers that came down together, far apart: a stick and a camera, or a pinch about to close? The first steps tell. */
+let duo: { a: number; b: number; A: [number, number]; B: [number, number]; t: number; yaw: number; pitch: number } | null = null;
+function closing(now: number) {
+  if (!duo || pinch) return; const p = fingers.get(duo.a), q = fingers.get(duo.b); if (!p || !q || now - duo.t > 700) { duo = null; return; }
+  const { A, B } = duo, l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, x = (B[0] - A[0]) / l, y = (B[1] - A[1]) / l, ax = p[0] - A[0], ay = p[1] - A[1], bx = q[0] - B[0], by = q[1] - B[1], a = ax * x + ay * y, b = -(bx * x + by * y);
+  if (a < 11 || b < 11 || a < Math.hypot(ax, ay) * 0.75 || b < Math.hypot(bx, by) * 0.75) return; // both of them, and straight at each other
+  view.yawTo = duo.yaw; view.pitchTo = duo.pitch; duo = null; endHold(); dropStick(); stick.short = false; orbit = null; taps.clear(); pinch = span(); pinching = true;
+}
+const span = () => { const [a, b] = [...fingers].filter(f => f[0] !== stick.id).map(f => f[1]).concat([...fingers.values()]); return Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])); };
 /** a finger that stays where it is for a second digs what lies under it */ let hold: { id: number; x: number; y: number; t: number; on: boolean } | null = null; const HOLD = 1000;
 function endHold(keep = false) { if (hold?.on) { if (keep) build.release(); else build.cancel(); } hold = null; }
 function holding() {
@@ -344,7 +377,7 @@ function holding() {
 }
 function dropStick() { stick.up = performance.now(); stick.short = stick.up - stickAt < 260; stick.run = false; stick.id = -1; stick.x = stick.y = 0; $('stick').style.display = 'none'; }
 /** zoom as a starting point for more or less: from first person the first step leads out again */ const zoomNow = () => Math.max(0.19, ui.options.zoom);
-function setZoom(z: number) { ui.options.zoom = z < 0.2 ? 0 : Math.min(z, 1.7); try { localStorage.setItem('solace.options', JSON.stringify(ui.options)); } catch { /* private mode */ } }
+function setZoom(z: number) { ui.options.zoom = z < 0.2 ? 0 : Math.min(z, ZOOM_MAX); try { localStorage.setItem('solace.options', JSON.stringify(ui.options)); } catch { /* private mode */ } }
 const zoomBy = (d: number) => setZoom(zoomNow() + d);
 function wish(): [number, number] {
   let ix = stick.x, iy = -stick.y; const k = (a: string, b: string) => (keys.has(a) || keys.has(b) ? 1 : 0); ix += k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'); iy += k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown');
@@ -422,7 +455,7 @@ function move(dt: number) {
 
 /* ---------- using the world ---------- */
 type Aim = { kind: 'prop'; p: Prop } | { kind: 'dig' | 'put'; x: number; y: number; z: number } | null;
-const PLACED = PLACEABLE_PROPS, TREES = new Set(['oak', 'pine', 'snowpine', 'cactus', 'birch', 'deadtree', 'autumn', 'blossom', 'willow']), FIXED = new Set(['beacon', 'altar', 'bed', 'sign', 'oven', 'chair', 'stool', 'bench']);
+const PLACED = PLACEABLE_PROPS, TREES = new Set(['oak', 'pine', 'snowpine', 'cactus', 'birch', 'deadtree', 'autumn', 'blossom', 'willow']), FIXED = new Set(['lonedoor', 'beacon', 'altar', 'bed', 'sign', 'oven', 'chair', 'stool', 'bench']);
 const GATHER: Record<string, [ItemId, number]> = { bush: ['berries', 2], tuft: ['fiber', 1], tallgrass: ['fiber', 1], reeds: ['fiber', 2], drygrass: ['fiber', 1], wheat: ['puffwheat', 2], lanternflower: ['fiber', 1], flower: ['fiber', 1], mushroom: ['mushroom', 1], glowshroom: ['mushroom', 1], crystal: ['light_shard', 1], bones: ['bone', 2], crate: ['wood', 2], barrel: ['wood', 2], rock: ['stone', 3], boulder: ['stone', 6], lily: ['fiber', 1], cactus: ['fiber', 2] };
 const itemOfProp = (t: string) => t === 'elder_sapling' ? 'elder_seed' : t === 'rail_bend' || t === 'rail_slope' ? 'rail' : t === 'gate_open' ? 'gate' : t === 'stove_lit' ? 'stove' : (ITEMS[t as ItemId] ? (t as ItemId) : (Object.keys(ITEMS) as ItemId[]).find(k => ITEMS[k].prop === t)); const shaking = new Set<Prop>();
 function aim(): Aim {
@@ -437,7 +470,7 @@ function aim(): Aim {
   }
   let best: Prop | null = null, bd = 2;
   for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
-    const q = world.propAt(Math.floor(p.x) + i, Math.floor(p.z) + j, p.y); if (!q || Math.abs(q.y - p.y) > 1.4 || (FIXED.has(q.type as string) && !(q.type === 'bed' && isPlaced(q)))) continue;
+    const q = world.propAt(Math.floor(p.x) + i, Math.floor(p.z) + j, p.y); if (!q || Math.abs(q.y - p.y) > 1.4 || (FIXED.has(q.type as string) && !((q.type === 'bed' || q.type === 'lonedoor') && isPlaced(q)))) continue;
     const dx = q.x + 0.5 - p.x, dz = q.z + 0.5 - p.z, d = Math.hypot(dx, dz) + (SOLID_PROP[q.type] ? 0 : 0.35); if (d < bd && (dx * fx + dz * fz) / (Math.hypot(dx, dz) || 1) > 0.45) { bd = d; best = q; }
   }
   if (best) return { kind: 'prop', p: best };
@@ -457,7 +490,7 @@ function wrongTool(tree: boolean) { if (g.t - toldTool < 25) return; toldTool = 
 const LEAF = ['#5da04b', '#8cc156', '#418545', '#6b4631'], ROCK = ['#8c909f', '#a3a7b5', '#74788a'];
 function hitProp(p: Prop) {
   const type = p.type as string, s = g.held(), def = s && ITEMS[s.id], wild = FLORA[type], tree = TREES.has(type) || !!wild?.tree, soft = !SOLID_PROP[p.type] || type === 'bush', right = tree ? def?.weapon === 'axe' : type === 'rock' || type === 'boulder' || type === 'crystal' || wild?.rock ? def?.weapon === 'pick' : true;
-  if (type === 'helm' || type === 'mainmast') { g.sfx('deny', 0.5); g.say('Lumi: Not that part. That part is the boat.', 2.5); return; } if (isCrop(type)) { farm.pull(p); return; } if ((type === 'chest' || FIXED.has(type)) && !isPlaced(p)) return; const mine = PLACED.has(type) && isPlaced(p);
+  if (type === 'helm' || type === 'mainmast') { g.sfx('deny', 0.5); g.say('Lumi: Not that part. That part is the boat.', 2.5); return; } if (eve.on && type === 'yesterbloom') { wildPick()?.go(); return; } if (eve.on) { g.sfx('deny', 0.4); g.say('Lumi: Leave it. Somebody is going to want that tomorrow. ...I mean today. I mean then.', 3.5); return; } if (isCrop(type)) { farm.pull(p); return; } if ((type === 'chest' || FIXED.has(type)) && !isPlaced(p)) return; const mine = PLACED.has(type) && isPlaced(p);
   p.hp -= (right ? (1 + ((def?.tier || 1) - 1) * 0.45) / 1.5 : def?.weapon ? 0.13 : 0.2) * g.stats.gather; if (!right && !soft && !mine) wrongTool(tree); if (soft || mine) p.hp -= 1; p.shake = 1; world.touchProp(p); shaking.add(p); if (!soft) { stop = 0.045; shake = Math.max(shake, 0.06); }
   bits.burst(p.x + 0.5, p.y + (tree ? 1.1 : 0.4), p.z + 0.5, wild?.bits ?? (tree || soft ? LEAF : ROCK), soft ? 5 : 7, 2.4); g.sfx(tree ? 'chop' : soft ? 'step_grass' : 'mine', 0.8);
   { const rock = type === 'rock' || type === 'boulder' || type === 'crystal' || !!wild?.rock; combat.work(p.x + 0.5, p.y + (tree ? 0.85 : soft ? 0.3 : 0.5), p.z + 0.5, soft ? 'soft' : rock ? 'rock' : 'wood', p.hp <= 0.01, tree ? undefined : wild?.bits); }
@@ -481,7 +514,7 @@ function useOnWorld() {
 }
 combat.task = () => { const a = aim(); if (!a) return null; if (a.kind === 'dig') { const k = a.y - Math.floor(hero.pos.y + 0.05); return k < 0 ? 'low' : 'rock'; } if (a.kind !== 'prop') return null; const t = a.p.type as string; return TREES.has(t) || FLORA[t]?.tree ? 'tree' : !SOLID_PROP[a.p.type] || t === 'bush' ? 'soft' : 'rock'; };
 ship = new Ship(g, wildlife, () => { lightMap(); changed(); }); rails = new Rails(g, wildlife, () => save.lit.map(beaconById).filter((q): q is Structure => !!q), () => { changed(); }); sea = new Deep(g);
-const build = new Build(g, { rail: (x, y, z) => rails!.lay(x, y, z), work: (x, y, z, m, broke, cols) => combat.work(x, y, z, m, broke, cols), ward: (x, y, z) => rites.ward(x, y, z), front: aim, blocked, hitProp, plant: (id, x, y, z) => farm.plant(id, x, y, z), changed: () => { lightMap(); ui.refresh(); showBuild(); },
+const build = new Build(g, { rail: (x, y, z) => rails!.lay(x, y, z), work: (x, y, z, m, broke, cols) => combat.work(x, y, z, m, broke, cols), ward: (x, y, z) => (eve.on && (g.held()?.id !== 'lone_door' || build.tool !== 'put') ? 'Lumi: We cannot move yesterday about. Only doors work in here.' : rites.ward(x, y, z)), front: aim, blocked, hitProp, plant: (id, x, y, z) => farm.plant(id, x, y, z), changed: () => { lightMap(); ui.refresh(); showBuild(); },
   refuse: (x, y, z) => { const id = g.held()?.id ?? ''; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { const q = world.propAt(x + i, z + j, y); if (q?.type === 'beacon' && Math.abs(q.y - y) < 5) return 'Lumi: Not on the beacon, silly.'; } return id.startsWith('seed_') && build.tool === 'put' ? farm.refuse(x, y, z) : null; } });
 /** Fruit that can be taken without hurting the plant; it grows back. */
 function wildPick(): Use {
@@ -497,7 +530,8 @@ function near(type: string | null, r: number): Prop | null {
 type Use = { label: string; go: () => void } | null; let target: Use = null;
 function findUse(): Use {
   if (events.near()) return { label: 'Pick up the star', go: () => events.gather() }; if (dream.active) return null;
-  const body = remains.near(); if (body) return body; if (!abyss.on) { const q = rails!.ride || ship!.aboard ? null : boats!.near(), c = q ?? (rails!.ride ? null : ship!.near()) ?? rails!.near() ?? sea!.near(); if (c) return c; if (carried()) return null; }
+  if (eve.on) { const c = eve.find(); if (c) return c; const p = near(null, 2.2), t = p?.type as string | undefined; if (p && (t === 'chair' || t === 'stool' || t === 'bench')) return seat ? null : { label: 'Sit down', go: () => sit(p) }; return wildPick(); }
+  const body = remains.near(); if (body) return body; { const d = eve.find() ?? peddler.find() ?? trails.find(); if (d && !carried()) return d; } if (!abyss.on) { const q = rails!.ride || ship!.aboard ? null : boats!.near(), c = q ?? (rails!.ride ? null : ship!.near()) ?? rails!.near() ?? sea!.near(); if (c) return c; if (carried()) return null; }
   if (abyss.on) { const c = near('chest', 2.2); return abyss.find() ?? rites.find() ?? (c ? { label: 'Open chest', go: () => openChest(c) } : null); }
   const n = npcs.nearest(hero.pos.x, hero.pos.z, 2.1); if (n) return { label: `Talk to ${n.name}`, go: () => { void npcs.talk(n.id).then(() => { changed(); store(); }); } };
   const o = rites.find(); if (o) return o; const v = visits.find(); if (v) return v;
@@ -510,7 +544,7 @@ function findUse(): Use {
     if (type === 'chair' || type === 'stool' || type === 'bench') return seat ? null : { label: 'Sit down', go: () => sit(p) };
     if (type === 'sign') return { label: 'Read', go: () => read(p) };
     if (type === 'altar') return { label: 'Socket a core', go: () => ui.socket() };
-    if (type === 'bed') return { label: 'Sleep until morning', go: () => { void sleep(); } };
+    if (type === 'bed') return { label: 'Sleep until morning', go: () => { void bedtime(); } };
   }
   const w = wildPick(); if (w) return w;
   const crop = nearCrop(); if (crop) return { label: 'Harvest', go: () => farm.pull(crop) }; const wa = home.tend(); if (wa) return wa;
@@ -526,11 +560,23 @@ function sit(p: Prop) {
   if (!save.flags['l:sit']) { save.flags['l:sit'] = 1; g.say('Lumi: Oh. We are just sitting. This is nice. Nobody told me about sitting.', 5); }
 }
 function stand() { if (!seat) return; hero.pos.set(seat.x, seat.y, seat.z); hero.seated = false; seat = null; }
-/** At a burning beacon: just warm hands, or something stranger. */
+/** Why nobody can fall asleep into the dream right now, or null. */
+function wakeful(): string | null {
+  if (rites.locked || enemies.nearest(hero.pos.x, hero.pos.z, 9)) return 'Not with that thing nearby.'; if (events.siege) return 'Tonight? With THAT moon? I do not want to see what it dreams about.';
+  if (g.night < 0.4 && !creative) return 'Warm. Come back after dark, with a dream candle. Dreams do not work in the daytime. I tried.'; if (!g.count('dream_candle')) return 'Warm. No candle, no stairs. Honey, stardust and a light shard make a dream candle, over a campfire. Tally sells them, too.'; return null;
+}
+async function drift() { if (wakeful() || !g.take('dream_candle', 1)) return; fishing.cancel(); mount.dismount(true); store(); await dream.enter(); }
+/** At a burning beacon: just warm hands, or something stranger. Each dream costs a candle; the first one is a present. */
 async function rest() {
-  if (save.lit.length < 2) { g.say('Lumi: Warm. We did this.', 3); return; } if (enemies.nearest(hero.pos.x, hero.pos.z, 9)) { g.say('Lumi: Not with that thing nearby.', 3); return; }
-  const best = save.log['dream:best'] ?? 0, k = await ui.talk([{ who: 'Lumi', portrait: 'lumi', text: best ? `Warm. If you look right into it, the dream is still there. We got to floor ${best} last time.` : 'Warm. ...Look into it for a moment. Past the bright part. Do you see stairs? They go DOWN.', choices: ['Fall asleep by the fire (the Deep Dream)', 'Just warm my hands'] }]);
-  if (k === 0) { fishing.cancel(); mount.dismount(true); store(); await dream.enter(); }
+  if (!save.flags['l:candle']) {
+    save.flags['l:candle'] = 1; if (!save.log['dream:best']) { await ui.talk(['Warm. ...Look into it for a moment. Past the bright part. Do you see stairs? They go DOWN.', 'You cannot just walk in. It takes a dream candle, one for each time, and it has to be dark out. I saved one. Do not ask from where.'].map(text => ({ who: 'Lumi', portrait: 'lumi', text }))); g.give('dream_candle', 1); if (wakeful()) { g.say('Lumi: Tonight, then. Here, or beside a bed.', 4); return; } }
+  }
+  const no = wakeful(); if (no) { g.say('Lumi: ' + no, 4.5); return; } const best = save.log['dream:best'] ?? 0, n = g.count('dream_candle');
+  const k = await ui.talk([{ who: 'Lumi', portrait: 'lumi', text: best ? `Warm. The stairs are still there. We got to floor ${best} last time.` : 'Warm. The stairs are still there. Shall we?', choices: [creative ? 'Light a dream candle (the Deep Dream)' : `Light a dream candle (you have ${n})`, 'Just warm my hands'] }]); if (k === 0) await drift();
+}
+/** Into bed: until morning, or down the stairs. */
+async function bedtime() {
+  if (wakeful()) { await sleep(); return; } const k = await ui.talk([{ who: 'Lumi', portrait: 'lumi', text: 'Ordinary sleep, or the other kind?', choices: ['Sleep until morning', `Light a dream candle${creative ? '' : ` (you have ${g.count('dream_candle')})`}`, 'Not yet'] }]); if (k === 0) await sleep(); else if (k === 1) await drift();
 }
 const visits = new Visits(g, { stars, powers, go: (x, y, z) => { place(x, y, z); stream(5); lightMap(); }, sleep: () => void sleep(), open: () => {}, fade: async f => { await ui.fade(1, 0.5, '#e6dcff'); f(); await ui.fade(0, 0.7, '#e6dcff'); } });
 const SIGNS: Record<string, string[]> = {
@@ -561,7 +607,7 @@ async function sleep() {
   if (g.night < 0.4) { g.say('Lumi: The sun is up! Beds are for the dark.', 3); return; } if (enemies.nearest(hero.pos.x, hero.pos.z, 12)) { g.say('Lumi: Not with that thing nearby.', 3); return; }
   if (events.siege) { g.say('Lumi: Tonight? With THAT moon? No.', 3); return; } await ui.fade(1, 0.8); if (g.time > 0.5) nextDay(); g.time = 0.27; g.hp = g.maxHp; store(); await ui.fade(0, 1); g.say('Lumi: Good morning. You snore, by the way.', 4); ui.refresh();
 }
-function nextDay() { g.day++; g.emit({ k: 'day', n: g.day }); if (!creative && g.day === 2) g.say('Lumi: The worst of them have not noticed us yet. Only slimes, for the first week. Let us use it.', 7); if (!creative && g.day === 8) g.say('Lumi: A week! ...They know about us now. Bigger things than slimes will come. Is the door shut?', 8); }
+function nextDay() { g.day++; g.emit({ k: 'day', n: g.day }); if (!creative && g.day === 2) g.say('Lumi: Close to home there are mostly slimes. The further we walk, the stranger the company. Just so you know.', 7); }
 function turnYear() { // the season follows the calendar; creative can hold one still
   if (cheat.season) { g.season = cheat.season; for (const k in g.seasons) g.seasons[k as SeasonId] = k === cheat.season ? 1 : 0; return; }
   g.seasons = blend(g.day, g.time); const s = seasonAt(g.day).s; if (s.id !== g.season) { g.season = s.id; g.emit({ k: 'season', id: s.id }); if (playing && !dream.active) { ui.banner(s.name, `${s.days} days`); if (!creative && save.flags.lumi) setTimeout(() => g.say(s.line, 6), 2600); } }
@@ -569,8 +615,8 @@ function turnYear() { // the season follows the calendar; creative can hold one 
 async function die() {
   if (dying) return; if (dream.active) { dying = true; attack(false); g.sfx('die'); stop = 0.3; await dream.fallen(); dying = false; return; } dying = true; attack(false); lastStand = null; g.log('falls'); g.sfx('die'); stop = 0.35; enemies.clear(); rites.fail(); vigil = null; ui.bossBar(null); await ui.fade(1, 1.2);
   const lair = rites.at && !rites.over(rites.at) ? rites.at.spots.find(q => q.type === 'door') : null, gate = lair ? standBy(lair.x, lair.y, lair.z) : null; // a lair lets you try again from its own door
-  const fellAt = hero.pos.clone(), lost = abyss.on;
-  const p = hero.pos, b = save.lit.map(beaconById).filter((s): s is Structure => !!s).sort((x, y) => Math.hypot(x.x - p.x, x.z - p.z) - Math.hypot(y.x - p.x, y.z - p.z))[0];
+  const fellAt = hero.pos.clone(), lost = abyss.on || eve.on, p = eve.on && eve.back ? { ...eve.back } : hero.pos; if (eve.on) eve.drop();
+  const b = save.lit.map(beaconById).filter((s): s is Structure => !!s).sort((x, y) => Math.hypot(x.x - p.x, x.z - p.z) - Math.hypot(y.x - p.x, y.z - p.z))[0];
   if (gate) place(...gate); else if (b) { const f = freeSpot(b.x, b.z); place(f[0], f[1], f[2]); } else place(...spawn);
   let left = false; if (!creative) { // everything stays with the body; inside a lair Lumi drags it out with us
     const far = gate || lost || fellAt.y < 1, q = far ? freeSpot(hero.pos.x, hero.pos.z) : null, wx = Math.floor(fellAt.x), wz = Math.floor(fellAt.z);
@@ -600,7 +646,12 @@ ui.onWarp = (kind, wake) => {
   if (!creative || warping) return; if (dream.active || world.flat) { g.sfx('deny'); g.say(dream.active ? 'Lumi: Not from inside a dream.' : 'Lumi: A flat world has no such places. Make a normal one.', 4); return; }
   warping = true; void ui.fade(1, 0.35, '#05040b').then(async () => {
     try {
-      let s: Structure | undefined; for (const reach of [300, 650, 1300, 2600]) { s = world.structures(spawn[0], spawn[2], reach).find(q => q.kind === kind); if (s) break; } if (kind === 'abyss') s = world.beaconFor(W.PIT.x, W.PIT.z);
+      if (kind === 'grave') { // no building there, only the people
+        const G = world.grave; if (!G) return; enemies.clear(); enemies.dismiss(); vigil = null; if (wake) { cheat.monsters = true; enemies.quiet = false; }
+        let x = G[0], z = G[1]; for (let k = 0; k < 60; k++) { const a = k * 2.4, d = k * 2.6, X = Math.round(G[0] + Math.cos(a) * d), Z = Math.round(G[1] + Math.sin(a) * d); if (world.biome(X, Z) === 'grave' && world.genHeight(X, Z) > W.SEA && [0, 1, 2, 3, 4, 5, 6, 7].every(q => world.genHeight(Math.round(X + Math.cos(q * 0.785) * 13), Math.round(Z + Math.sin(q * 0.785) * 13)) > W.SEA) && !world.structures(X, Z, 12).length) { x = X; z = Z; break; } }
+        place(...freeSpot(x, z)); hero.push.set(0, 0, 0); stream(5); lightMap(); g.sfx('lumi'); ui.banner(BIOME_NAME.grave, ''); store(); return;
+      }
+      let s: Structure | undefined = world.landmarks().find(q => q.kind === kind && kind !== 'village'); if (!s) for (const reach of [300, 650, 1300, 2600]) { s = world.structures(spawn[0], spawn[2], reach).find(q => q.kind === kind); if (s) break; } if (kind === 'abyss') s = world.beaconFor(W.PIT.x, W.PIT.z);
       if (!s) { g.say('Lumi: I cannot find one in this world.', 4); return; }
       enemies.clear(); enemies.dismiss(); vigil = null;
       const lair = LAIR[s.kind], mark = s.spots.find(q => q.type === 'sign') ?? s.spots.find(q => q.type === 'door'), b = s.spots.find(q => q.type === 'boss');
@@ -619,6 +670,7 @@ ui.cheats = cheat; ui.onCheat = (k, v) => {
   else if (k === 'animal') wildlife.spawnAnimal(v as never, hero.pos.x + Math.sin(hero.yaw) * 3, hero.pos.z + Math.cos(hero.yaw) * 3);
   else if (k === 'boss') { const x = hero.pos.x + Math.sin(hero.yaw) * 6, z = hero.pos.z + Math.cos(hero.yaw) * 6; enemies.clear(); enemies.dismiss(); enemies.startBoss(v as BossId, x, world.floorAt(x, hero.pos.y + 6, z), z); }
   else if (k === 'banish') { enemies.clear(); enemies.dismiss(); }
+  else if (k === 'spawn' && String(v).startsWith('undead') && !(cheat.elite && v === 'undead_knight')) { for (let i = 0, n = v === 'undead' ? 14 : 1; i < n; i++) { const a = hero.yaw + (n > 1 ? (Math.random() - 0.5) * 2.4 : 0), d = v === 'undead_giant' ? 8 : 4.5 + Math.random() * (n > 1 ? 5 : 0), f = enemies.horde.raise(v as 'undead', hero.pos.x + Math.sin(a) * d, hero.pos.z + Math.cos(a) * d); if (f) f.called = f.awake = true; } }
   else if (k === 'spawn') { const x = hero.pos.x + Math.sin(hero.yaw) * 4, z = hero.pos.z + Math.cos(hero.yaw) * 4; if (cheat.elite) enemies.spawnElite(v as EnemyId, x, z); else enemies.spawn(v as EnemyId, x, z); }
 };
 ui.onBuild = (k, v) => { if (k === 'brush') brush(v!); else if (k === 'undo') build.undo(); else if (k === 'redo') build.redo(); else if (k === 'fly') fly(!flying); else if (k === 'catalog') ui.catalog(); showBuild(); };
@@ -644,6 +696,7 @@ function light() {
   uniforms.uDread.value = dream.active ? 0 : rites.dread; if (rites.dread > 0 && !dream.active) { const k = rites.dread, sea = rites.plan()?.tone === 'sea'; sun.intensity *= 1 - k * 0.7; sky.intensity *= 1 - k * 0.22; sky.color.lerp(tintA.set(sea ? '#4faea8' : '#8a5a7a'), k * 0.55); sky.groundColor.lerp(tintA.set(sea ? '#123a44' : '#3a1a1e'), k * 0.8); sun.color.lerp(tintA.set(sea ? '#9fe8e0' : '#ff9a6a'), k * 0.5); }
   view.shaft = low * (1 - heroDark) * (1 - under) * (1 - g.rain) * (day ? 1 : 0); view.dream = dream.active ? 1 : 0;
   if (abyss.on) { sun.color.set('#a99cff'); sun.intensity = 1.15; sky.color.set('#6a58c8'); sky.groundColor.set('#2c1260'); sky.intensity = 1.15 + arena * 0.5; dirV.set(-0.4, 0.75, 0.5).normalize(); }
+  if (eve.on) { const k = eve.dusk; sun.color.set('#ff9e5e').lerp(tintA.set('#6a5aa8'), k); sun.intensity = lerp(2.5, 0.5, k); sky.color.set('#b08ad0').lerp(tintA.set('#3a3a78'), k); sky.groundColor.set('#8a5a4a').lerp(tintA.set('#1d1833'), k); sky.intensity = lerp(1.45, 0.9, k); dirV.set(-0.72, 0.46, 0.5).normalize(); }
   if (g.siege > 0.01) { sun.color.lerp(tintA.set('#ff4a4a'), g.siege * 0.6); sky.color.lerp(tintA.set('#c04a6a'), g.siege * 0.5); sky.intensity *= 1 + g.siege * 0.35; }
   if (dream.active) { sun.color.set('#ffe4f4'); sun.intensity = 2.1; sky.color.set('#a9b4ff'); sky.groundColor.set('#7a3f8f'); sky.intensity = 1.7; dirV.set(0.45, 0.8, 0.4).normalize(); }
   { // the colours of the open sky
@@ -651,9 +704,10 @@ function light() {
     if (heroDark > 0.02) { h.lerp(tintA.set('#3b3352'), heroDark * 0.6); z.lerp(tintA.set('#1d1833'), heroDark * 0.6); } if (g.siege > 0.01) { h.lerp(tintA.set('#6a1f2c'), g.siege * 0.8); z.lerp(tintA.set('#2a0a18'), g.siege * 0.8); } if (g.seasons.starveil > 0.01) { h.lerp(tintA.set('#3f7fa8'), g.seasons.starveil * night * 0.6); z.lerp(tintA.set('#2b1f6e'), g.seasons.starveil * night * 0.7); }
     if (rites.dread > 0.01) { const k = Math.min(1, rites.dread * 1.8), sea = rites.plan()?.tone === 'sea'; h.lerp(tintA.set(sea ? '#0d2a30' : '#120a12'), k); z.lerp(tintA.set(sea ? '#061418' : '#07050b'), k); }
     if (abyss.on) { h.set('#1d0f42'); z.set('#05030d'); }
+    if (eve.on) { const k = eve.dusk; h.set('#ff9a5c').lerp(tintA.set('#1b1430'), k); z.set('#4a3a86').lerp(tintA.set('#07050f'), k); }
     if (under > 0.02) { h.lerp(tintA.set('#07060d'), under); z.lerp(tintA.set('#07060d'), under); } uniforms.uCloud.value = clamp(g.rain * 1.1 + heroDark * 0.4, 0, 1) * (1 - under); uniforms.uOrb.value.set(day ? Math.cos(a) * 0.9 + 0.1 : 0.4, day ? Math.max(0.06, el) : 0.62, 0.42).normalize(); uniforms.uOrbC.value.set(day ? (low > 0.4 ? '#ffb45e' : '#fff0c0') : g.siege > 0.3 ? '#ff5a4a' : '#dfe8ff').multiplyScalar((day ? 1.5 : 1.1) * (1 - uniforms.uCloud.value) * (1 - under)); uniforms.uEdge.value = abyss.on ? 48 : reachNow()[2]; uniforms.uLow.value = Math.min(11, hero.pos.y - 0.6);
   }
-  uniforms.uNight.value = dream.active ? 0.06 : night; view.warm = low * 0.6 * (1 - heroDark); view.gloom = Math.max(heroDark * 0.8, under * 0.5, rites.dread * 0.75) * (1 - arena * 0.6); g.night = dream.active ? 0.5 : night;
+  uniforms.uNight.value = dream.active ? 0.06 : eve.on ? lerp(0.5, 0.95, eve.dusk) : night; view.warm = low * 0.6 * (1 - heroDark); view.gloom = Math.max(heroDark * 0.8, under * 0.5, rites.dread * 0.75) * (1 - arena * 0.6); g.night = dream.active ? 0.5 : eve.on ? 0.3 : night;
   ax.set(0, 1, 0).cross(dirV).normalize(); ay.crossVectors(dirV, ax); const u = 44 / 1024, q = hero.root.position, c = sun.target.position.set(0, 0, 0);
   c.addScaledVector(ax, Math.round(q.dot(ax) / u) * u).addScaledVector(ay, Math.round(q.dot(ay) / u) * u).addScaledVector(dirV, q.dot(dirV)); sun.position.copy(c).addScaledVector(dirV, 60);
 }
@@ -681,13 +735,14 @@ function roofs(dt: number) {
 }
 
 /* ---------- main loop ---------- */
+/** the scene of Yesterday the hero stands in */ let nook = '';
 let last = performance.now(), slow = 0, saveIn = 20, regen = 0, place0 = '', placeT = 0, bossNear = 0;
 function step(dt: number) {
-  const before = g.time; if (!dream.active && !abyss.on && !cheat.freeze) g.time = (g.time + dt / DAY * (events.hurry ? 45 : 1)) % 1; if (g.time < before) nextDay();
-  move(dt); farOut(dt); rites.shroud.hold(hero.pos, hero.push); if (mouse.down && !combat.busy && !fishing.active) facePointer(); { const [a, b] = wish(); hero.steer = performance.now() < tapAim.until ? tapAim.yaw : stick.id >= 0 && Math.hypot(a, b) > 0.25 ? Math.atan2(a, b) : null; if (hero.steer !== null && hero.charge > 0 && !build.held) hero.yaw = hero.steer; } combat.update(dt); farm.update(dt); home.update(dt); remains.update(dt); grove.update(dt); ui.belly(creative || dream.active ? null : home.full); wishes.update(dt); if (creative) { g.stamina = 1; powers.light = 1; } if (!hero.sprinting) g.stamina = Math.min(1, g.stamina + dt * REFILL * g.stats.breath / Math.max(0.35, g.stats.rollCost)); if (g.stamina > 0.999) combat.spent = false;
+  const before = g.time; if (!dream.active && !abyss.on && !eve.on && !cheat.freeze) g.time = (g.time + dt / DAY * (events.hurry ? 45 : 1)) % 1; if (g.time < before) nextDay();
+  move(dt); farOut(dt); rites.shroud.hold(hero.pos, hero.push); if (mouse.down && !combat.busy && !fishing.active && !enemies.focus) facePointer(); { const [a, b] = wish(), to = autoYaw(); hero.steer = to ?? (performance.now() < tapAim.until ? tapAim.yaw : stick.id >= 0 && Math.hypot(a, b) > 0.25 ? Math.atan2(a, b) : null); if (hero.steer !== null && hero.charge > 0 && !build.held) hero.yaw = hero.steer; } combat.update(dt); farm.update(dt); home.update(dt); if (!eve.on) remains.update(dt); grove.update(dt); ui.belly(creative || dream.active ? null : home.full); wishes.update(dt); if (creative) { g.stamina = 1; powers.light = 1; } if (!hero.sprinting) g.stamina = Math.min(1, g.stamina + dt * REFILL * g.stats.breath / Math.max(0.35, g.stats.rollCost)); if (g.stamina > 0.999) combat.spent = false;
   turnYear(); weather(dt);
-  abyss.update(dt); enemies.update(dt); if (!dream.active) { rites.update(dt); npcs.update(dt); if (!abyss.on) wildlife.update(dt); if (!creative) { story.update(dt); bosses(); relics(dt); } keepVigil(dt); } owed(dt); moveLoot(dt); stars.update(dt); events.update(dt); dream.update(dt); journal.update(dt);
-  if (Math.hypot(hero.pos.x, hero.pos.z) < 4000) { if (world.chunks.size > 420) world.trim(Math.floor(hero.pos.x / CS), Math.floor(hero.pos.z / CS)); }
+  abyss.update(dt); eve.update(dt); if (!creative) trails.update(dt); enemies.update(dt); if (!dream.active) { rites.update(dt); npcs.update(dt); if (!abyss.on && !eve.on) { wildlife.update(dt); peddler.update(dt); } if (!creative) { story.update(dt); bosses(); relics(dt); } keepVigil(dt); } owed(dt); moveLoot(dt); stars.update(dt); events.update(dt); dream.update(dt); journal.update(dt);
+  if (!dream.active && !abyss.on) { if (world.chunks.size > 420) world.trim(Math.floor(hero.pos.x / CS), Math.floor(hero.pos.z / CS)); }
   for (const p of shaking) { p.shake *= -0.8; if (Math.abs(p.shake) < 0.06) { p.shake = 0; shaking.delete(p); } world.touchProp(p); }
   regen = g.t - lastHurt > 8 ? regen + dt : 0; if (regen > (stars.has('warm') ? 2.5 : 5) * home.mend) { regen = 0; if (g.hp < g.maxHp) g.heal(1); }
   if ((saveIn -= dt) <= 0) { saveIn = 20; store(); }
@@ -712,29 +767,30 @@ function bosses() { // stepping into an arena wakes its owner
 }
 g.on(e => {
   if (e.k === 'boss' && e.state === 'dead') { g.xp(dream.active ? 60 : 260); if (dream.active) return; if (!save.bosses.includes(e.id)) { save.bosses.push(e.id); store(); } if (e.id === 'dark' && !creative && abyss.on && abyss.from) { lastStand = abyss.from; g.say('Lumi: ...It is so quiet. Listen. Up there. That is OUR wind.', 4); void abyss.rise().then(s => { g.say('Lumi: Do it now. Light it now!', 4); setTimeout(() => { lastStand = null; if (s) { pay(s); void ignite(s); } }, 1800); }); } }
-  else if (e.k === 'kill') { const t = e.tier ?? 1; g.log('kills'); g.log('kill:' + e.id); if (e.elite) { g.log('elites'); g.log('elite:' + e.id); } g.xp(Math.round((XP[e.id] ?? 5) * (1 + (t - 1) * 0.3) * (e.elite ? 4 : 1))); }
+  else if (e.k === 'kill') { const t = e.tier ?? 1; g.log('kills'); g.log('kill:' + e.id); if (e.elite) { g.log('elites'); g.log('elite:' + e.id); } g.xp(Math.round((XP[e.id] ?? 5) * 1.7 * (1 + (t - 1) * 0.3) * (e.elite ? 4 : 1))); }
   else if (e.k === 'fish') g.log('fish'); else if (e.k === 'craft') { g.log('crafts'); g.xp(1); } else if (e.k === 'boss' && e.state === 'start') ui.ping(null);
 });
-const XP: Record<string, number> = { slime: 4, shade: 5, skeleton: 6, spider: 5, bat: 3, bandit: 8, wisp: 6, golem: 16, orc: 12, scorpion: 8, frostling: 7, mimic: 20, husk: 14, bellback: 22, seer: 10 };
+const XP: Record<string, number> = { slime: 4, shade: 5, skeleton: 6, spider: 5, bat: 3, bandit: 8, wisp: 6, golem: 16, orc: 12, scorpion: 8, frostling: 7, mimic: 20, husk: 14, bellback: 22, seer: 10, undead: 1, undead_knight: 12, undead_giant: 45 };
 const bow = new THREE.Vector3(); /** the name of the land, or of the water */ const landName = (x: number, z: number) => (world.sea(x, z) > 0.3 && world.genHeight(x, z) < 13 ? 'The Long Water' : BIOME_NAME[world.biome(x, z)]);
 function slowly() { // a few times per second
   RADIUS = Math.max(2, Math.min(8, Math.round(ui.options.near)) - nearBack); [far.reach, horizon.reach] = reachNow(); cheat.time = g.time; showBuild();
   { const lord = rites.plan()?.boss; if (lord && rites.at && !rites.over(rites.at)) sound.meet(lord); } // its voice is made while you walk through the rooms
   lightMap(); hearts(); save.log.level = stars.level; const pw = powers.now; ui.meter(pw ? { icon: POWER[pw].icon, frac: powers.light / powers.cost, cost: '' } : null, stars.level, stars.into / need(stars.level), stars.points); const p = hero.pos, foe = enemies.nearest(p.x, p.z, 11); g.danger += ((foe || vigil ? 1 : 0) - g.danger) * 0.25; if (!playing) return;
   if (save.flags.lumi && !save.flags['l:cam'] && !ui.open && !save.flags['l:look'] && !save.flags['did:turn'] && g.t > 40) { save.flags['l:cam'] = 1; g.say(document.body.classList.contains('touch') ? 'Lumi: Drag the right side to look around. Pinch to come closer.' : 'Lumi: Hold the right mouse button and drag to look around. The wheel brings you closer. All the way, if you like.', 7); }
+  if (foe && !save.flags['l:lock'] && !save.flags['did:lock'] && (save.flags.kills ?? 0) >= 1 && ui.options.auto && Math.hypot(foe.x - p.x, foe.z - p.z) < 7) { save.flags['l:lock'] = 1; g.say(document.body.classList.contains('touch') ? 'Lumi: You strike whatever is closest. Tap one twice and we stay on that one.' : 'Lumi: Click one of them twice and we stay on that one.', 6); }
   court = !dream.active && world.structures(p.x, p.z, 4).some(s => s.kind === 'kingdom');
   inHall = !dream.active && world.structures(p.x, p.z, 4).some(s => s.kind === 'keep' && Math.max(Math.abs(s.x - p.x), Math.abs(s.z - p.z)) < 48 || s.kind === 'nest' && Math.hypot(s.x - p.x, s.z - p.z) < 57 || s.kind === 'galleon' && Math.hypot(s.x - p.x, s.z - p.z) < 50 && covered === 0 || s.kind === 'abyss');
-  target = ui.open || g.hp <= 0 ? null : findUse(); ui.prompt(target ? target.label : null); if (dream.active || abyss.on) return;
+  target = ui.open || g.hp <= 0 ? null : findUse(); ui.prompt(target ? target.label : null); if (dream.active || abyss.on) return; if (eve.on) { const s = world.structures(p.x, p.z, 0)[0]; if ((s?.id ?? '') !== nook) { nook = s?.id ?? ''; if (s?.kind === 'evening' && s.name) ui.toast(s.name); } return; }
   for (const s of world.structures(p.x, p.z, 26)) {
     if (s.kind === 'beacon') beacons.setLit(s, save.lit.includes(s.id));
     if (!save.seen.includes(s.id) && Math.hypot(s.x - p.x, s.z - p.z) < s.r + 7) { save.seen.push(s.id); if (s.kind !== 'beacon') { ui.banner(s.name, g.dark(s.x, s.z) > 0.5 ? 'Swallowed by the Dark' : ''); g.sfx('quest', 0.6); visits.arrive(s); } }
   }
-  const b = landName(Math.floor(p.x), Math.floor(p.z)); if (!dream.active && b !== place0 && placeT > 2) { const k = 'land:' + world.biome(Math.floor(p.x), Math.floor(p.z)); if (!save.log[k]) g.log(k); } if (!save.log['season:' + g.season]) g.log('season:' + g.season); if (!place0) place0 = b; else if (b === place0) placeT = 0; else if ((placeT += 0.25) >= 3) { if (!enemies.boss && g.underground < 0.5) ui.banner(b); place0 = b; placeT = 0; } // a sliver of another land is not worth a name
+  const b = landName(Math.floor(p.x), Math.floor(p.z)); if (!dream.active && b !== place0 && placeT > 2) { const k = 'land:' + world.biome(Math.floor(p.x), Math.floor(p.z)); if (!save.log[k]) { g.log(k); if (k === 'land:grave' && !creative) g.say('Lumi: Nobody here is asleep. They are slow, and they fall over if you look at them hard. There are just so MANY.', 7); } } if (!save.log['season:' + g.season]) g.log('season:' + g.season); if (!place0) place0 = b; else if (b === place0) placeT = 0; else if ((placeT += 0.25) >= 3) { if (!enemies.boss && g.underground < 0.5) ui.banner(b); place0 = b; placeT = 0; } // a sliver of another land is not worth a name
 }
 /** What the weather does to people: a little slower in a gale, and cold in a blizzard unless there is fur or a fire. */
 let airs = { sight: 1, speed: 1, cold: 0, crops: 1 }, chill = 0, bite = 0, scald = 0.5;
 function weather(dt: number) {
-  airs = dream.active || abyss.on || g.underground > 0.5 || covered ? { sight: 1, speed: 1, cold: 0, crops: 1 } : weatherEffect(g.weather, g.gale, { winter: g.seasons.winter, night: g.night }); enemies.sight = airs.sight; farm.sky = weatherEffect(g.weather, g.gale).crops / (1 + g.rain * 0.3); if (creative) return;
+  airs = dream.active || abyss.on || eve.on || g.underground > 0.5 || covered ? { sight: 1, speed: 1, cold: 0, crops: 1 } : weatherEffect(g.weather, g.gale, { winter: g.seasons.winter, night: g.night }); enemies.sight = airs.sight; farm.sky = weatherEffect(g.weather, g.gale).crops / (1 + g.rain * 0.3); if (creative) return;
   if (hero.grounded && !dream.active && world.get(Math.floor(hero.pos.x), Math.floor(hero.pos.y - 0.1), Math.floor(hero.pos.z)) === B.lava) { if ((scald += dt) > 0.7) { scald = 0; g.hurtHero(1, hero.pos.x, hero.pos.z, 0); g.sfx('fire', 0.5); bits.burst(hero.pos.x, hero.pos.y + 0.2, hero.pos.z, ['#ffb648', '#ff6a1c'], 8, 3); } } else scald = 0.5;
   const warm = home.warm || keepsWarm(save.inv.worn) || stars.buffs.some(b => b.id === 'soaked' || b.id === 'kale_soup') || lamps.some(l => l.k >= 0 && l.k < 5 && l.r >= 5); chill = clamp(chill + (airs.cold > 0.45 && !warm ? dt / 28 : -dt / 6), 0, 1);
   if (chill > 0.5 && !save.flags['l:cold']) { save.flags['l:cold'] = 1; g.say('Lumi: Your nose is blue. Find a fire, or a roof, or something furry to wear. Not a live one.', 6); }
@@ -757,7 +813,7 @@ function camClear(o: THREE.Vector3, d: THREE.Vector3, far: number): number {
 function frame(now: number) {
   requestAnimationFrame(frame); const real = clamp((now - last) / 1000, 0, 0.05); keepPace(now - last); last = now; if (!manual) tick(real);
 }
-let manual = false;
+let manual = false; /** what the world sounded like when we last looked */ let air0: SoundState = { night: 0, dark: 0, biome: 'meadow', danger: 0, boss: false, underground: 0, rain: 0, title: false };
 /** A phone that cannot keep up sees less far, step by step; one that has air to spare gets it back. */
 function keepPace(ms: number) {
   if (!ui.options.steady || !playing || film.on || document.hidden || ms > 400 || manual) return; pace += (ms - pace) * 0.04; const s = ms / 1000;
@@ -774,25 +830,29 @@ function cinema() {
   if (!film.on && before) { g.time = before.time; view.yaw = view.yawTo = before.yaw; view.pitch = view.pitchTo = before.pitch; view.rows = before.rows; view.resize(); uniforms.uLit.value[0].copy(before.lit); before = null; }
 }
 function tick(real: number) {
+  if (ui.bench?.on) { ui.bench.update(real); ui.update(real); sound.update(real, { ...air0, title: false }); return; } // leaning over a table: the world waits, unseen
   let dt = real; if (stop > 0) { stop -= real; dt = real * 0.06; }
   const live = playing && !ui.open && !dying && !dressing && !settling; if (live) step(dt);
   cinema(); g.t += dt; uniforms.uTime.value = g.t; if (!live) hero.speed = 0; hero.animate(dt, g.t); mount.update(dt); fishing.update(dt); roofs(real); inFog(); light();
+  { const k = Math.ceil(combat.rest * 24) / 24; if (k !== restWas) { restWas = k; $('bAct').style.setProperty('--cd', k * 360 + 'deg'); } const c = Math.ceil((combat.extreme.gauge?.hold ?? 0) * 40) / 40; if (c !== holdWas) { holdWas = c; $('bAct').style.setProperty('--ch', c * 360 + 'deg'); } } // the button fills up again while the arm recovers
+  { const u = playing ? enemies.focus ?? autoFoe() : null; mark.update(dt, u && !u.hidden ? u : null, !!enemies.focus, view.yaw); }
   lumi.update(hero, view.yaw, live ? dt : Math.min(dt, 0.03), g.t, dream.active ? 0.12 : Math.max(g.night, g.underground, heroDark * 0.55)); if (live) powers.update(dt); boats!.update(dt); ship!.update(); rails!.update(); sea!.update(dt); if (boats!.lamp(bow) || ship!.lamp(bow) || rails!.lamp(bow)) lumi.root.position.copy(bow); if (film.lumi) { lumi.root.position.copy(film.lumi); lumi.light.intensity *= 0.42; } uniforms.uLumi.value.copy(lumi.root.position); uniforms.uPlayer.value.copy(hero.root.position);
-  if (dream.active || abyss.on) (ambience as unknown as { wet: number }).wet = 0; rites.shroud.update(real); ambience.hush = dream.active ? 0 : rites.dread; ambience.update(dt); beacons.update(dt); bits.update(dt);
+  if (dream.active || abyss.on || eve.on) (ambience as unknown as { wet: number }).wet = 0; rites.shroud.update(real); ambience.hush = dream.active ? 0 : rites.dread; ambience.update(dt); beacons.update(dt); bits.update(dt);
   if (waving) { waving.r = Math.min(healR(), waving.r + real * lerp(9, 20, Math.min(1, waving.r / 30)) * healR() / HEAL_R); uniforms.uWave.value.set(waving.s.x, waving.s.z, waving.r, smooth(healR(), healR() - 14, waving.r)); lightMap(); }
   heroDark += (g.dark(hero.pos.x, hero.pos.z) - heroDark) * Math.min(1, real * 2.5); if ((slow -= real) <= 0) { slow = 0.25; slowly(); } flicker();
   build.update(dt, live && !waving && !seat && g.hp > 0 && !mount.riding && !fishing.active); holding();
-  if (!igniting) { const z = photoZoom || (playing ? ui.options.zoom * (1 - 0.13 * build.close * (ui.options.zoom > 0.5 ? 1 : 0)) * (enemies.boss?.id === 'dark' ? 1.4 : enemies.boss?.id === 'warden' ? 1.5 : enemies.boss ? 1.45 : rites.at && !dream.active ? 1.22 : court && !covered ? 1.18 : 1) : 1); view.setZoom(lerp(view.zoom, z, Math.min(1, real * 5))); }
+  rage += ((playing ? combat.extreme.mood : 0) - rage) * Math.min(1, real * 9); if (rage < 0.005) rage = 0; lens += ((playing && combat.extreme.mood > 0.05 ? combat.extreme.lens : 0) - lens) * Math.min(1, real * 6); view.rage(rage, combat.extreme.hue);
+  if (!igniting) { const z = photoZoom || (playing ? ui.options.zoom * (1 + lens * (ui.options.zoom > 0.5 ? 1 : 0)) * (1 - 0.13 * build.close * (ui.options.zoom > 0.5 ? 1 : 0)) * (enemies.boss?.id === 'dark' ? 1.4 : enemies.boss?.id === 'warden' ? 1.5 : enemies.boss ? 1.45 : rites.at && !dream.active ? 1.22 : court && !covered ? 1.18 : 1) : 1); view.setZoom(lerp(view.zoom, z, Math.min(1, real * 5))); }
   { const p = hero.pos, vx = Math.sin(view.yaw), vz = Math.cos(view.yaw), y = Math.floor(p.y + 0.05), hole = live && build.close > 0.3 && !flying && [0.8, 1.6].some(d => world.get(Math.floor(p.x + vx * d), y, Math.floor(p.z + vz * d))); uniforms.uPit.value += ((hole ? 1 : 0) - uniforms.uPit.value) * Math.min(1, real * 6); if (uniforms.uPit.value < 0.02) uniforms.uPit.value = 0; }
   hurtFx = Math.max(0, hurtFx - real * 2.5); view.hurt = Math.max(hurtFx, g.hp <= 2 && playing ? 0.35 + Math.sin(g.t * 5) * 0.15 : 0); flash = Math.max(0, flash - real * 1.1); view.flash = flash * flash; shake = Math.max(0, shake - real * 1.4);
-  ui.update(real); const air: SoundState = { night: g.night, dark: heroDark, biome: world.biome(Math.floor(hero.pos.x), Math.floor(hero.pos.z)), danger: g.danger, boss: !!enemies.boss, foe: enemies.boss?.id, down: g.hp <= 0, underground: Math.max(g.underground, dream.active ? 0 : rites.dread), rain: g.rain, title: !playing, dream: dream.active, siege: g.siege > 0.4, season: g.season, weather: g.weather, gale: g.gale }; if (!film.on) sound.update(real, air); // the film is silent
+  ui.update(real); const air: SoundState = air0 = { night: g.night, dark: heroDark, biome: world.biome(Math.floor(hero.pos.x), Math.floor(hero.pos.z)), danger: g.danger, boss: !!enemies.boss, foe: enemies.boss?.id, down: g.hp <= 0, underground: Math.max(g.underground, dream.active ? 0 : rites.dread), rain: g.rain, title: !playing, dream: dream.active, siege: g.siege > 0.4, season: g.season, weather: g.weather, gale: g.gale }; if (!film.on) sound.update(real, air); // the film is silent
   if (!playing) view.yaw = view.yawTo += real * 0.05;
   stream(1); { const away = dream.active || abyss.on; far.visible = horizon.visible = !away && g.underground < 0.98; if (!away) { far.update(focus.x, focus.z, playing ? 3 : 12, real); if (horizon.reach || horizon.size) horizon.update(focus.x, focus.z, playing ? 2 : 6, real); } } focus.lerp(hero.root.position, 1 - Math.exp(-real * 8)); eye.set(focus.x, focus.y + 0.7, focus.z); if (shake > 0.01) { eye.x += Math.sin(g.t * 71) * shake * 0.35; eye.y += Math.sin(g.t * 93) * shake * 0.35; }
   if (playing && !ui.open) { const q = (keys.has('Period') ? 1 : 0) - (keys.has('Comma') ? 1 : 0); if (q) view.yawTo += q * real * 2.4; } if (view.first) { eye.set(hero.pos.x, hero.root.position.y + 0.7, hero.pos.z); if (playing && !combat.busy && hero.speed < 0.2 && !hero.seated) hero.yaw = view.yaw + Math.PI; } hero.root.visible = (!view.first || !playing) && !film.on; setNear(view.dist); if (!view.first) eye.y += 0.6 * smooth(0.7, 0.2, view.pitch);
   if (film.land) { const f = film.land; eye.set(f.x, f.y, f.z); view.yaw = view.yawTo = f.yaw; view.pitch = view.pitchTo = f.pitch; view.dist = f.dist; view.aim(eye, 0); if (before && !before.down) { before.down = true; view.resize(); } } else view.aim(eye, real, camClear); if (playing && !film.on) { lumi.root.visible = view.camera.position.distanceTo(lumi.root.position) > (view.first ? 2.6 : 1.7); inHand(); } view.spot(hero.pos.x, hero.root.position.y + 0.85, hero.pos.z); if (film.space) film.space(view.renderer); else view.render(scene);
 }
 async function begin() {
-  if (creative) { save.flags.lumi = 1; g.ended = false; enemies.quiet = true; } hearts(); enemies.fx.v.warm(hero.pos.x, hero.pos.y + 0.5, hero.pos.z); if (loaded) unstick(); if (loaded) g.hp = Math.min(g.maxHp, save.hero.hp); else if (creative) g.hp = g.maxHp; lightMap(); if (!loaded && !creative) uniforms.uLit.value[0].set(hero.pos.x, hero.pos.z, 13, 0); heroDark = g.dark(hero.pos.x, hero.pos.z); changed(); stream(5); farm.tidy(); view.setZoom(ui.options.zoom);
+  if (creative) { save.flags.lumi = 1; g.ended = false; enemies.quiet = true; } hearts(); enemies.fx.v.warm(hero.pos.x, hero.pos.y + 0.5, hero.pos.z); if (loaded) { eve.clean(); unstick(); } if (loaded) g.hp = Math.min(g.maxHp, save.hero.hp); else if (creative) g.hp = g.maxHp; lightMap(); if (!loaded && !creative) uniforms.uLit.value[0].set(hero.pos.x, hero.pos.z, 13, 0); heroDark = g.dark(hero.pos.x, hero.pos.z); changed(); stream(5); farm.tidy(); view.setZoom(ui.options.zoom);
   if (go && !loaded && !creative) void prepare(); // the film's planet
   // the land grows while the intro plays; what is still missing after it, the cat waits for
   { const land = settle(intro.on ? 1 : 3, 20); if (!go) { await showIntro(); sound.resume(); } await land; last = performance.now(); requestAnimationFrame(frame); const t = last; await new Promise<void>(r => { const look = () => (far.calm && performance.now() - t > 120) || performance.now() - t > 4000 ? r() : void setTimeout(look, 30); look(); }); catOff(); }
@@ -805,5 +865,5 @@ async function begin() {
   if (creative) { if (!loaded) { save.inv.slots.fill(null); (['turf', 'plank', 'stone_brick', 'glass', 'lantern', 'thatch', 'pick_diamond', 'sword_diamond'] as ItemId[]).forEach((id, i) => { if (ITEMS[id]) save.inv.slots[i] = { id, n: ITEMS[id].stack }; }); changed(); ui.banner(save.name, 'Everything is yours. Nothing bites.'); g.say(document.body.classList.contains('touch') ? 'Lumi: Hold the big button and slide your finger to aim. Jump twice to fly!' : 'Lumi: Point and click to build. Press X for everything there is, Space twice to fly!', 8); } } else await story.start(!loaded);
   store();
 }
-if (import.meta.env.DEV) Object.assign(window, { game: g, dev: { boats, ship, rails, sea, findUse, far, horizon, build, farm, wishes, fly, brush, setZoom, fishing, mount, whistle, run: async (secs: number) => { manual = true; for (let i = 0; i < secs * 30; i++) { tick(1 / 30); if (i % 6 === 0) await new Promise(r => setTimeout(r, 0)); } manual = false; }, god: () => (god = !god), go: (x: number, z: number, y?: number) => { place(x + 0.5, y ?? world.floorAt(x + 0.5, H - 1, z + 0.5), z + 0.5); stream(25); lightMap(); }, light: (id: string) => ignite(beaconById(id)!), quick: (id: string) => { save.lit.push(id); lightMap(); }, step, store, play: () => { playing = true; }, rites, abyss, tryBeacon, combat, stars, powers, events, dream, journal, story, wildlife, beacons, ambience, use, attack, keys, info: () => view.renderer.info } });
+if (import.meta.env.DEV) Object.assign(window, { game: g, dev: { eve, peddler, trails, boats, ship, rails, sea, findUse, far, horizon, build, farm, wishes, fly, brush, setZoom, fishing, mount, whistle, run: async (secs: number) => { manual = true; for (let i = 0; i < secs * 30; i++) { tick(1 / 30); if (i % 6 === 0) await new Promise(r => setTimeout(r, 0)); } manual = false; }, god: () => (god = !god), go: (x: number, z: number, y?: number) => { place(x + 0.5, y ?? world.floorAt(x + 0.5, H - 1, z + 0.5), z + 0.5); stream(25); lightMap(); }, light: (id: string) => ignite(beaconById(id)!), quick: (id: string) => { save.lit.push(id); lightMap(); }, step, store, play: () => { playing = true; }, rites, abyss, tryBeacon, combat, stars, powers, events, dream, journal, story, wildlife, beacons, ambience, use, attack, keys, info: () => view.renderer.info } });
 void begin();

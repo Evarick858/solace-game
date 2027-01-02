@@ -114,23 +114,29 @@ export class Fx {
 /* ================= the hero's side of a fight ================= */
 /** Hit plus things only our own Enemies understands; other implementations can ignore them. */
 export interface HitX extends Hit { /** already hit by this blow */ skip?: Set<object>; /** double damage from behind */ back?: boolean; crit?: boolean; heavy?: boolean; /** half width of a line attack */ wide?: number; shot?: boolean; /** colours of the weapon, for the flash where it bites */ pal?: readonly string[] }
-export interface Step { act: Act; /** how the body does it; the picture of the blow follows act */ pose?: Act; dur: number; mul: number; reach: number; arc: number; kb: number; push?: number; wide?: number; stun?: number; heavy?: boolean }
+export interface Step { act: Act; /** how the body does it; the picture of the blow follows act */ pose?: Act; dur: number; /** seconds from the start of this blow to the start of the next: what is left after dur is the pause */ beat?: number; mul: number; reach: number; arc: number; kb: number; push?: number; wide?: number; stun?: number; heavy?: boolean }
+/* Every weapon has its own rhythm. dagger: a flurry; sword: steady; spear: measured; axe: one heavy blow a second. The four Extreme weapons keep their own time (extreme-*.ts). */
 const STEPS: Record<WeaponClass, Step[]> = {
-  sword: [{ act: 'slash0', pose: 'swA', dur: 0.34, mul: 1, reach: 2.1, arc: 0.05, kb: 5, push: 3 }, { act: 'slash1', pose: 'swB', dur: 0.32, mul: 1, reach: 2.1, arc: 0.05, kb: 5, push: 3 }, { act: 'spin', pose: 'swC', dur: 0.5, mul: 1.6, reach: 2.4, arc: -1, kb: 10, push: 4, heavy: true }],
-  dagger: [{ act: 'stab0', pose: 'dgA', dur: 0.21, mul: 1, reach: 1.75, arc: 0.5, kb: 2, push: 5 }, { act: 'stab1', pose: 'dgB', dur: 0.2, mul: 1, reach: 1.75, arc: 0.4, kb: 2, push: 5 }, { act: 'stab0', pose: 'dgC', dur: 0.2, mul: 1, reach: 1.75, arc: 0.5, kb: 2, push: 5 }, { act: 'stab1', pose: 'dgD', dur: 0.24, mul: 1.5, reach: 1.9, arc: 0.2, kb: 5, push: 7 }],
-  axe: [{ act: 'chop', pose: 'axA', dur: 0.56, mul: 1.15, reach: 2.05, arc: 0.45, kb: 9, push: 2, stun: 0.25, heavy: true }, { act: 'chop', pose: 'axB', dur: 0.54, mul: 1.15, reach: 2.05, arc: 0.45, kb: 9, push: 2, stun: 0.25, heavy: true }, { act: 'chop', pose: 'axC', dur: 0.62, mul: 1.7, reach: 2.2, arc: 0.3, kb: 13, push: 3, stun: 0.5, heavy: true }],
-  spear: [{ act: 'thrust', pose: 'spA', dur: 0.4, mul: 1, reach: 3.4, arc: 0.985, wide: 0.4, kb: 6, push: 2 }, { act: 'thrust', pose: 'spB', dur: 0.38, mul: 1, reach: 3.4, arc: 0.985, wide: 0.4, kb: 6, push: 2 }, { act: 'sweep', pose: 'spC', dur: 0.5, mul: 1.4, reach: 2.9, arc: -0.1, kb: 11, push: 1, heavy: true }],
-  bow: [{ act: 'shoot', pose: 'bwA', dur: 0.3, mul: 1, reach: 0, arc: 1, kb: 5 }],
-  pick: [{ act: 'pick', pose: 'pkA', dur: 0.4, mul: 1, reach: 1.75, arc: 0.5, kb: 5, stun: 0.15 }, { act: 'pick', pose: 'pkB', dur: 0.4, mul: 1, reach: 1.75, arc: 0.5, kb: 5, stun: 0.15 }],
+  sword: [{ act: 'slash0', pose: 'swA', dur: 0.5, beat: 0.72, mul: 2.1, reach: 2.1, arc: 0.05, kb: 5, push: 3 }, { act: 'slash1', pose: 'swB', dur: 0.48, beat: 0.72, mul: 2.1, reach: 2.1, arc: 0.05, kb: 5, push: 3 }, { act: 'spin', pose: 'swC', dur: 0.66, beat: 1.15, mul: 3.3, reach: 2.4, arc: -1, kb: 10, push: 4, heavy: true }],
+  dagger: [{ act: 'stab0', pose: 'dgA', dur: 0.28, beat: 0.4, mul: 1.8, reach: 1.75, arc: 0.5, kb: 2, push: 5 }, { act: 'stab1', pose: 'dgB', dur: 0.27, beat: 0.4, mul: 1.8, reach: 1.75, arc: 0.4, kb: 2, push: 5 }, { act: 'stab0', pose: 'dgC', dur: 0.27, beat: 0.4, mul: 1.8, reach: 1.75, arc: 0.5, kb: 2, push: 5 }, { act: 'stab1', pose: 'dgD', dur: 0.36, beat: 0.7, mul: 2.8, reach: 1.9, arc: 0.2, kb: 5, push: 7 }],
+  axe: [{ act: 'chop', pose: 'axA', dur: 0.74, beat: 1.1, mul: 2.3, reach: 2.05, arc: 0.45, kb: 9, push: 2, stun: 0.25, heavy: true }, { act: 'chop', pose: 'axB', dur: 0.72, beat: 1.1, mul: 2.3, reach: 2.05, arc: 0.45, kb: 9, push: 2, stun: 0.25, heavy: true }, { act: 'chop', pose: 'axC', dur: 0.86, beat: 1.45, mul: 3.45, reach: 2.2, arc: 0.3, kb: 13, push: 3, stun: 0.5, heavy: true }],
+  spear: [{ act: 'thrust', pose: 'spA', dur: 0.54, beat: 0.8, mul: 2, reach: 3.4, arc: 0.985, wide: 0.4, kb: 6, push: 2 }, { act: 'thrust', pose: 'spB', dur: 0.52, beat: 0.8, mul: 2, reach: 3.4, arc: 0.985, wide: 0.4, kb: 6, push: 2 }, { act: 'sweep', pose: 'spC', dur: 0.66, beat: 1.15, mul: 2.8, reach: 2.9, arc: -0.1, kb: 11, push: 1, heavy: true }],
+  bow: [{ act: 'shoot', pose: 'bwA', dur: 0.34, beat: 0.5, mul: 1.38, reach: 0, arc: 1, kb: 5 }],
+  pick: [{ act: 'pick', pose: 'pkA', dur: 0.52, beat: 0.78, mul: 1.95, reach: 1.75, arc: 0.5, kb: 5, stun: 0.15 }, { act: 'pick', pose: 'pkB', dur: 0.52, beat: 0.78, mul: 1.95, reach: 1.75, arc: 0.5, kb: 5, stun: 0.15 }],
 };
+/** An axe on a tree and a pick on rock: work, as quick as it always was. Everything else keeps the pace of a weapon, so a sword does not race just because there is grass in front of it. */ const WORK: Partial<Record<WeaponClass, number>> = { axe: 0.56, pick: 0.4 };
 const CHARGED: Record<WeaponClass, Step> = {
-  sword: { act: 'spin2', pose: 'swX', dur: 0.72, mul: 1, reach: 2.8, arc: -1, kb: 9, push: 6, heavy: true }, dagger: { act: 'stab0', pose: 'dgX', dur: 0.34, mul: 2.4, reach: 4.6, arc: 0.99, wide: 0.8, kb: 3, push: 26, heavy: true }, axe: { act: 'slam', pose: 'axX', dur: 0.7, mul: 2, reach: 3.4, arc: -1, kb: 12, push: 3, stun: 1.2, heavy: true },
-  spear: { act: 'thrust', pose: 'spX', dur: 0.5, mul: 2.4, reach: 5.4, arc: 0.99, wide: 0.65, kb: 14, push: 15, heavy: true }, bow: { act: 'shoot', pose: 'bwX', dur: 0.4, mul: 2, reach: 0, arc: 1, kb: 10 }, pick: { act: 'slam', pose: 'pkX', dur: 0.66, mul: 2.2, reach: 2.4, arc: -1, kb: 9, push: 2, stun: 0.9, heavy: true },
+  sword: { act: 'spin2', pose: 'swX', dur: 0.78, beat: 1.5, mul: 1.6, reach: 2.8, arc: -1, kb: 9, push: 6, heavy: true }, dagger: { act: 'stab0', pose: 'dgX', dur: 0.36, beat: 0.9, mul: 3.9, reach: 4.6, arc: 0.99, wide: 0.8, kb: 3, push: 26, heavy: true }, axe: { act: 'slam', pose: 'axX', dur: 0.84, beat: 1.6, mul: 3.3, reach: 3.4, arc: -1, kb: 12, push: 3, stun: 1.2, heavy: true },
+  spear: { act: 'thrust', pose: 'spX', dur: 0.55, beat: 1.3, mul: 4.1, reach: 5.4, arc: 0.99, wide: 0.65, kb: 14, push: 15, heavy: true }, bow: { act: 'shoot', pose: 'bwX', dur: 0.42, beat: 0.7, mul: 3.1, reach: 0, arc: 1, kb: 10 }, pick: { act: 'slam', pose: 'pkX', dur: 0.72, beat: 1.25, mul: 3.5, reach: 2.4, arc: -1, kb: 9, push: 2, stun: 0.9, heavy: true },
 };
 const BASE: Record<WeaponClass, number> = { sword: 1, dagger: 0.6, axe: 1.4, spear: 0.95, bow: 1.1, pick: 0.6 };
+/** how quick a weapon is, in a word, for the bag */
+/** what an Extreme weapon is the best of the four at */
+export function bestOf(id: string): string | null { return ({ heatstrike: 'One big foe, face to face', skyreach: 'Holding a crowd still', ashura: 'Being surrounded', dawnpiercer: 'Anything far away' } as Record<string, string>)[id] ?? null; }
+export function paceOf(id: string): string | null { const c = weaponClass(id); return !c ? null : id === 'ashura' || c === 'dagger' ? 'Very fast' : id === 'dawnpiercer' ? 'Fast' : id === 'heatstrike' ? 'Steady' : c === 'axe' ? 'Slow' : 'Steady'; }
 export class HeroCombat {
   /** true while a blow, a roll or a shot is under way. Drawing a bow or charging leaves the hero free to aim. */ busy = false; /** x walking speed while a blow is wound up; game.ts multiplies it in */ slowMul = 1; private blade: Stack | null = null; // what was in the hand when the swing began
-  readonly fx: Fx; private down = false; private queued = false; private step: Step | null = null; private landed = true; private ticks = 0; private charged = false; private combo = 0; private idle = 9; private hold = 0; private fire = false; private ready = false;
+  readonly fx: Fx; private down = false; private queued = false; private step: Step | null = null; private landed = true; private ticks = 0; private charged = false; private combo = 0; private idle = 9; private hold = 0; /** the pause after a blow: seconds until the next may begin, and how long it was */ private wait = 0; private waited = 1; /** how long ago the button asked for a blow */ private asked = 0; private fire = false; private ready = false;
   private dx = 0; private dz = 0; private riposte = 0; private cool = 0; /** Shadowbane: seconds left in which the next blow comes out of the dark */ private veil = 0; /** Widow's cutlass: blows that struck */ private tally = 0; private fell = false; private worked = false; private inLand = false;
   readonly art: WeaponFx;
   readonly extreme: ExtremeCombat;
@@ -141,14 +147,16 @@ export class HeroCombat {
   private get cls(): WeaponClass | null { const s = this.g.held(); return s ? weaponClass(s.id) : null; }
   private near(r: number) { const p = this.g.hero.pos; return this.g.enemies?.nearest(p.x, p.z, r) || null; }
 
-  press() { if (isExtreme(this.g.held()?.id)) { this.extreme.press(); return; } this.down = true; this.queued = true; this.hold = 0; if (this.cls === 'bow') { this.fire = false; } }
+  press() { if (isExtreme(this.g.held()?.id)) { this.extreme.press(); return; } this.down = true; this.queued = true; this.asked = 0; if (this.cls === 'bow' && this.g.hero.charge > 0) return; /* a shot is on its way already: this one is for the next */ this.hold = 0; if (this.cls === 'bow') this.fire = false; }
+  /** 1 right after a blow, 0 when the next may come */ get rest() { return this.wait > 0 ? Math.min(1, this.wait / this.waited) : 0; }
+  private pause(secs: number) { this.wait = this.waited = secs / statsOf(this.g).haste; }
   release() { this.extreme.release(); this.down = false; if (this.cls === 'bow' && this.g.hero.charge > 0) this.fire = true; }
 
   /** a dash was used and the energy has not filled up again since. Energy burnt by sprinting alone leaves one dash while a third is left. */ spent = false;
   dash(dirX: number, dirZ: number): boolean {
     const g = this.g, h = g.hero, l = Math.hypot(dirX, dirZ); if (h.rolling > 0 || this.cool > 0 || h.swimming || l < 0.01) return false;
     if (this.spent ? g.stamina < 0.999 : g.stamina < 0.35) { g.sfx('deny', 0.5); return false; }
-    this.spent = true; g.stamina = 0; /* one dash, then wait: cheaper rolls come back sooner (game.ts) */ this.dx = dirX / l; this.dz = dirZ / l; h.yaw = Math.atan2(this.dx, this.dz); h.roll(0.3); this.veil = 3; this.step = null; this.landed = true; this.fire = false; this.hold = 0; this.cool = 0.42; g.sfx('dash');
+    this.spent = true; g.stamina = 0; /* one dash, then wait: cheaper rolls come back sooner (game.ts) */ this.dx = dirX / l; this.dz = dirZ / l; h.yaw = Math.atan2(this.dx, this.dz); h.roll(0.3); this.veil = 3; this.step = null; this.landed = true; this.fire = false; this.hold = 0; this.cool = 0.42; this.wait = Math.min(this.wait, 0.12); /* a dodge shakes the weight off */ g.sfx('dash');
     g.bits.burst(h.pos.x, h.pos.y + 0.1, h.pos.z, ['#e8dfc6', '#c9bfa4'], 7, 2); this.fx.v.lance(h.pos.x, h.pos.y + 0.45, h.pos.z, h.yaw, -0.3, 3.2, 0.7, 0.3, PALS.steel); this.fx.v.smoke(h.pos.x, h.pos.y, h.pos.z, 3, 0.35, 0.34, 0.45, ['#6f6250', '#8d7d66', '#b5a486', '#d3c4a4', '#eee3c8'], 0.6); return true;
   }
 
@@ -159,13 +167,13 @@ export class HeroCombat {
   private damage() { const s = this.g.held(); if (!s) return 1; const d = this.g.def?.(s.id)?.dmg, k = statsOf(this.g); return (d || 2.7 * 1.45 ** (weaponTier(s.id) - 2) * BASE[weaponClass(s.id) || 'sword']) * k.dmg * (weaponClass(s.id) === 'bow' ? k.arrow : 1); }
 
   /** Turn towards a foe that is roughly in front, so thumbs do not need to be precise. */
-  private assist(r: number) { const h = this.g.hero, own = h.steer !== null; if (own) h.yaw = h.steer!; const e = this.near(r); if (!e) return; const a = Math.atan2(e.x - h.pos.x, e.z - h.pos.z), d = Math.abs(Math.atan2(Math.sin(a - h.yaw), Math.cos(a - h.yaw))); if (d < (own ? 0.35 : 0.95) || (!own && Math.hypot(e.x - h.pos.x, e.z - h.pos.z) < 1.6)) h.yaw = a; }
+  private assist(r: number) { const h = this.g.hero, own = h.steer !== null; if (own) h.yaw = h.steer!; const e = this.g.enemies?.aimAt(h.pos.x, h.pos.z, r); if (!e) return; const a = Math.atan2(e.x - h.pos.x, e.z - h.pos.z), d = Math.abs(Math.atan2(Math.sin(a - h.yaw), Math.cos(a - h.yaw))); if (d < (own ? 0.35 : 0.95) || (!own && Math.hypot(e.x - h.pos.x, e.z - h.pos.z) < 1.6)) h.yaw = a; }
 
   private begin(cls: WeaponClass | null, charged = false) {
     const g = this.g, h = g.hero, s = this.blade = g.held(); if (this.idle > 0.75) this.worked = false; this.queued = false; h.charge = 0; this.ready = false; this.hold = 0; this.ticks = 0; this.fell = false;
     if (!cls) { const food = s && g.def(s.id)?.kind === 'food'; this.step = { act: food ? 'eat' : 'poke', pose: food ? 'nibble' : 'jab', dur: food ? 0.85 : 0.28, mul: 0, reach: 0, arc: 0, kb: 0 }; h.play(this.step.pose!, this.step.dur); this.landed = false; this.charged = false; return; }
-    const list = STEPS[cls]; if (this.idle > 0.75) this.combo = 0; const st = charged ? CHARGED[cls] : list[this.combo % list.length]; this.combo = charged ? 0 : (this.combo + 1) % list.length;
-    this.assist(st.reach + 1.6); this.step = st; this.charged = charged; this.landed = false; h.play(this.toil(cls, st, charged) ?? st.pose ?? st.act, st.dur / statsOf(g).haste); g.sfx(cls === 'sword' ? (st.heavy ? 'fx:blade_2' : st.act === 'slash1' ? 'fx:blade_1' : 'fx:blade_0') : cls === 'spear' ? (st.act === 'sweep' ? 'fx:blade_2' : 'fx:spear') : cls === 'axe' ? 'fx:axe' : cls === 'dagger' ? 'fx:dagger' : st.heavy ? 'heavy' : 'swing', cls === 'dagger' ? 0.5 : 0.8);
+    const list = STEPS[cls]; if (this.idle > 0.95) this.combo = 0; const st = charged ? CHARGED[cls] : list[this.combo % list.length]; this.combo = charged ? 0 : (this.combo + 1) % list.length;
+    this.assist(st.reach + 1.6); this.step = st; this.charged = charged; this.landed = false; const job = this.toil(cls, st, charged), quick = job && (cls === 'axe' ? /^fell/.test(job) : job !== 'scythe') && !this.near(8) ? WORK[cls] : undefined, secs = quick ?? st.dur; this.pause(quick ? quick * 0.72 : st.beat ?? st.dur); h.play(job ?? st.pose ?? st.act, secs / statsOf(g).haste); g.sfx(cls === 'sword' ? (st.heavy ? 'fx:blade_2' : st.act === 'slash1' ? 'fx:blade_1' : 'fx:blade_0') : cls === 'spear' ? (st.act === 'sweep' ? 'fx:blade_2' : 'fx:spear') : cls === 'axe' ? 'fx:axe' : cls === 'dagger' ? 'fx:dagger' : st.heavy ? 'heavy' : 'swing', cls === 'dagger' ? 0.5 : 0.8);
     if (st.push && (charged || this.near(5))) { const e = this.near(1.3), k = e && cls !== 'dagger' ? 0.2 : 1; h.push.x += Math.sin(h.yaw) * st.push * k; h.push.z += Math.cos(h.yaw) * st.push * k; }
   }
 
@@ -207,14 +215,14 @@ export class HeroCombat {
   }
   private loose(power: number, perfect: boolean) {
     const g = this.g, h = g.hero, s = g.held(), S = this.style; if (!s || !S) return; const st = perfect ? CHARGED.bow : STEPS.bow[0], y = h.visY + 0.95; let yaw = h.yaw, vy = 0; h.charge = 0; this.fire = false; this.ready = false; this.hold = 0; this.queued = false;
-    const e = this.near(13), sp = 13 + power * 9; if (e) { const a = Math.atan2(e.x - h.pos.x, e.z - h.pos.z), d = Math.atan2(Math.sin(a - yaw), Math.cos(a - yaw)); if (Math.abs(d) < 0.38) { yaw = h.yaw = a; const D = Math.hypot(e.x - h.pos.x, e.z - h.pos.z); vy = ((e.y + 0.5 - y) / Math.max(1, D)) * sp; } }
-    const real = g.count('arrow') > 0 && g.take('arrow', 1), sx = Math.sin(yaw), sz = Math.cos(yaw), dmg = this.damage() * (0.5 + power * 0.8) * st.mul * (real ? 1 : 0.5) * (this.riposte > 0 ? 1.6 : 1);
+    const e = g.enemies.aimAt(h.pos.x, h.pos.z, 15), sp = 13 + power * 9; if (e) { const a = Math.atan2(e.x - h.pos.x, e.z - h.pos.z), d = Math.atan2(Math.sin(a - yaw), Math.cos(a - yaw)); if (Math.abs(d) < 0.38) { yaw = h.yaw = a; const D = Math.hypot(e.x - h.pos.x, e.z - h.pos.z); vy = ((e.y + 0.5 - y) / Math.max(1, D)) * sp; } }
+    const real = g.count('arrow') > 0 && g.take('arrow', 1), sx = Math.sin(yaw), sz = Math.cos(yaw), dmg = this.damage() * (0.3 + power) * st.mul * (real ? 1 : 0.5) * (this.riposte > 0 ? 1.6 : 1);
     const shot = this.fx.shoot(real ? 'arrow' : 'bolt', h.pos.x + sx * 0.6, y, h.pos.z + sz * 0.6, sx * sp, vy, sz * sp, 1.3, dmg, true, { pierce: perfect, core: s.core || null, real, r: perfect ? 0.45 : 0.3, from: { ...s } }); this.art.tail(S, shot); this.art.loose(S, shot.x, y, shot.z, yaw, power, perfect);
-    this.step = st; this.landed = true; h.play(perfect ? 'bwX' : 'bwA', st.dur / statsOf(g).haste); g.sfx('bow', 0.6 + power * 0.4); if (perfect) g.shake(0.08); h.push.x -= sx * power * 3; h.push.z -= sz * power * 3;
+    this.step = st; this.landed = true; this.pause(st.beat ?? st.dur); h.play(perfect ? 'bwX' : 'bwA', st.dur / statsOf(g).haste); g.sfx('bow', 0.6 + power * 0.4); if (perfect) g.shake(0.08); h.push.x -= sx * power * 3; h.push.z -= sz * power * 3;
   }
 
   update(dt: number) {
-    const g = this.g, h = g.hero, cls = this.cls; this.riposte = Math.max(0, this.riposte - dt); this.cool = Math.max(0, this.cool - dt); this.slowMul = 1; this.veil = Math.max(0, this.veil - dt); this.art.update(dt);
+    const g = this.g, h = g.hero, cls = this.cls; this.riposte = Math.max(0, this.riposte - dt); this.cool = Math.max(0, this.cool - dt); this.slowMul = 1; this.wait = Math.max(0, this.wait - dt); if (this.queued && !this.down && (this.asked += dt) > 0.45) this.queued = false; /* an old tap is forgotten */ this.veil = Math.max(0, this.veil - dt); this.art.update(dt);
     const xs = g.held()?.id, xid = isExtreme(xs) ? xs : null; if (!xid || h.rolling > 0 || h.swimming) this.extreme.cancel(); this.extreme.update(dt, h.rolling > 0 || h.swimming ? null : xid);
     if (h.rolling > 0) { const k = h.rolling > 0.06 ? 10.5 : 5; h.push.x = this.dx * k; h.push.z = this.dz * k; if (Math.random() < dt * 30) g.bits.burst(h.pos.x, h.pos.y + 0.05, h.pos.z, ['#e8dfc6', '#c9bfa4'], 1, 1); }
     else if (xid) { this.step = null; this.landed = true; this.queued = false; this.hold = 0; this.idle = 9; this.slowMul = this.extreme.slowMul; }
@@ -230,13 +238,13 @@ export class HeroCombat {
       if (h.swimming) { this.queued = false; h.charge = 0; }
       else if (free && cls === 'bow') this.bow(dt);
       else if (free) {
-        const list = cls ? STEPS[cls] : null, tool = cls === 'axe' || cls === 'pick', can = !!cls && !!list && this.combo === list.length - 1 && this.idle < 0.75 && (cls === 'pick' ? !!this.near(4) : !tool || !!this.near(7));
+        const list = cls ? STEPS[cls] : null, tool = cls === 'axe' || cls === 'pick', can = !!cls && !!list && this.combo === list.length - 1 && this.idle < 0.95 && (cls === 'pick' ? !!this.near(4) : !tool || !!this.near(7));
         if (h.charge > 0 && cls) { // winding up the finisher
           this.idle = 0; this.hold += dt * statsOf(g).haste; h.charge = Math.min(1, this.hold / 0.5); this.art.gather(this.style!, dt, h.charge, this.ready);
           if (h.charge >= 1 && !this.ready) { this.ready = true; g.sfx('fx:ready'); this.flare(); }
-          if (!this.down || this.hold > 1.15) this.begin(cls, this.ready); else this.drag(0.5);
-        } else if (this.queued) this.begin(cls);
-        else if (this.down) { if (can && (u >= 1 || !st)) { h.charge = 0.01; this.hold = 0; this.ready = false; } else if (!can) this.begin(cls); }
+          if ((!this.down || this.hold > 1.15) && this.wait <= 0) this.begin(cls, this.ready); else this.drag(0.5);
+        } else if (this.queued) { if (this.wait <= 0) this.begin(cls); }
+        else if (this.down) { if (can && (u >= 1 || !st)) { h.charge = 0.01; this.hold = 0; this.ready = false; } else if (!can && this.wait <= 0) this.begin(cls); }
       }
     }
     if (h.charge <= 0 || cls !== 'bow') this.art.slack();
@@ -249,12 +257,12 @@ export class HeroCombat {
   private drag(k: number) { this.slowMul = 1 - k; }
   private flare() { const S = this.style; if (S) this.art.flare(S); }
   private bow(dt: number) {
-    const g = this.g, h = g.hero; if (this.queued && h.charge <= 0) { this.queued = false; h.charge = 0.02; this.hold = 0; this.ready = false; this.fire = !this.down; }
+    const g = this.g, h = g.hero; if (this.wait > 0 && h.charge <= 0) return; if (this.queued && h.charge <= 0) { this.queued = false; h.charge = 0.02; this.hold = 0; this.ready = false; this.fire = !this.down; }
     if (h.charge <= 0) { if (this.down && !this.queued && this.idle > 0.1) { h.charge = 0.02; this.hold = 0; this.ready = false; this.fire = false; } return; }
     this.idle = 0; this.hold += dt * statsOf(g).haste; h.charge = Math.min(1, 0.02 + this.hold / 0.55); this.drag(0.45); const S = this.style; if (S) this.art.draw(S, dt, h.charge, this.ready);
     if (this.hold > 1 && !this.ready) { this.ready = true; g.sfx('fx:ready'); this.flare(); }
     if (this.hold > 1.7 && this.near(12)) this.fire = true; // a thumb that never lifts still shoots
-    if (this.fire && this.hold > 0.16) this.loose(h.charge, this.ready);
+    if (this.fire && this.hold > 0.34) this.loose(h.charge, this.ready);
   }
   private fly(s: Shot, dt: number): boolean {
     const g = this.g, l = Math.hypot(s.vx, s.vz) || 1;

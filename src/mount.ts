@@ -19,7 +19,7 @@ const TAIL: Box[] = [[-0.07, -0.16, -0.12, 0.14, 0.2, 0.13, LIGHT], [-0.06, 0.0,
 const thigh = (w: number): Box[] => [[-w / 2, -0.26, -0.13, w, 0.36, 0.27, COAT], [-w / 2 + 0.02, -0.46, -0.08, w - 0.04, 0.22, 0.17, DARK]], SHIN: Box[] = [[-0.06, -0.38, -0.06, 0.12, 0.42, 0.12, LEG], [-0.065, -0.3, -0.065, 0.13, 0.05, 0.13, GLOW], [-0.08, -0.5, -0.07, 0.16, 0.13, 0.18, HOOF]];
 /** front left, front right, back left, back right: when each foot falls, trotting and galloping (share of a stride) */
 const TROT = [0, 0.5, 0.5, 0], RUN = [0.46, 0.6, 0, 0.13];
-const DUST: Record<number, string[]> = { [B.sand]: ['#f5dfa6', '#e2c281'], [B.snow]: ['#ffffff', '#d3e2f2'], [B.grass]: ['#8fc455', '#cbbf9a', '#a8a08a'], [B.forest]: ['#6fae4c', '#a8a08a'], [B.lush_turf]: ['#5fbf6e', '#7a4a4a'], [B.gold_turf]: ['#f0d070', '#c98f4a'], [B.myco_turf]: ['#7a7ae0', '#9ff0e0'], [B.ash_sand]: ['#9a8f92', '#5c525a'], [B.ice]: ['#ffffff', '#a9def0'], [B.mud]: ['#8a7660', '#50423c'] }, DUST0 = ['#cbbf9a', '#a8a08a'], SPRAY = ['#bfeaf0', '#7fc4d6', '#eafcff'], MOTES = ['#9ff5e0', '#e4fff8', '#a8e05f'];
+const DUST: Record<number, string[]> = { [B.sand]: ['#f5dfa6', '#e2c281'], [B.snow]: ['#ffffff', '#d3e2f2'], [B.grass]: ['#8fc455', '#cbbf9a', '#a8a08a'], [B.forest]: ['#6fae4c', '#a8a08a'], [B.grave_turf]: ['#9aa88a', '#5b4750'], [B.lush_turf]: ['#5fbf6e', '#7a4a4a'], [B.gold_turf]: ['#f0d070', '#c98f4a'], [B.myco_turf]: ['#7a7ae0', '#9ff0e0'], [B.ash_sand]: ['#9a8f92', '#5c525a'], [B.ice]: ['#ffffff', '#a9def0'], [B.mud]: ['#8a7660', '#50423c'] }, DUST0 = ['#cbbf9a', '#a8a08a'], SPRAY = ['#bfeaf0', '#7fc4d6', '#eafcff'], MOTES = ['#9ff5e0', '#e4fff8', '#a8e05f'];
 
 /** The animal itself, posed from its speed. */
 class Stag {

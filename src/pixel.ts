@@ -156,9 +156,9 @@ export class PixelView {
         void main(){vec3 c=S(vU)*.227;c+=(S(vU+uD*1.385)+S(vU-uD*1.385))*.316;c+=(S(vU+uD*3.23)+S(vU-uD*3.23))*.0703;gl_FragColor=vec4(c,1.);}` });
     this.post = new THREE.ShaderMaterial({
       depthTest: false, depthWrite: false,
-      uniforms: { tC: { value: null }, tD: { value: null }, uRes: { value: this.low }, uPx: { value: 1 }, uNight: uniforms.uNight, uHurt: { value: 0 }, uWarm: { value: 0 }, uFlash: { value: 0 }, uGloom: { value: 0 }, uFull: { value: new THREE.Vector2() }, tB: { value: null }, tB2: { value: null }, uGlow: { value: 1 }, uScroll: { value: new THREE.Vector2() }, uTime: uniforms.uTime, uBlood: uniforms.uBlood, uDream: { value: 0 }, uShaft: { value: 0 }, uCam: { value: new THREE.Vector3() }, uR: { value: this.right }, uU: { value: this.up }, uV: { value: this.view }, uTan: { value: new THREE.Vector2(1, 1) }, uHori: uniforms.uHori, uZen: uniforms.uZen, uOrb: uniforms.uOrb, uOrbC: uniforms.uOrbC, uEdge: uniforms.uEdge, uLow: uniforms.uLow, uCloud: uniforms.uCloud, uPlayer: uniforms.uPlayer, uFogC: uniforms.uFogC, uFog: uniforms.uFog, uFogV: uniforms.uFogV, uHeat: uniforms.uHeat, uAurora: uniforms.uAurora, uBow: uniforms.uBow, uTint: uniforms.uTint },
+      uniforms: { tC: { value: null }, tD: { value: null }, uRes: { value: this.low }, uPx: { value: 1 }, uNight: uniforms.uNight, uHurt: { value: 0 }, uWarm: { value: 0 }, uFlash: { value: 0 }, uGloom: { value: 0 }, uRage: { value: 0 }, uHue: { value: 0 }, uFull: { value: new THREE.Vector2() }, tB: { value: null }, tB2: { value: null }, uGlow: { value: 1 }, uScroll: { value: new THREE.Vector2() }, uTime: uniforms.uTime, uBlood: uniforms.uBlood, uDream: { value: 0 }, uShaft: { value: 0 }, uCam: { value: new THREE.Vector3() }, uR: { value: this.right }, uU: { value: this.up }, uV: { value: this.view }, uTan: { value: new THREE.Vector2(1, 1) }, uHori: uniforms.uHori, uZen: uniforms.uZen, uOrb: uniforms.uOrb, uOrbC: uniforms.uOrbC, uEdge: uniforms.uEdge, uLow: uniforms.uLow, uCloud: uniforms.uCloud, uPlayer: uniforms.uPlayer, uFogC: uniforms.uFogC, uFog: uniforms.uFog, uFogV: uniforms.uFogV, uHeat: uniforms.uHeat, uAurora: uniforms.uAurora, uBow: uniforms.uBow, uTint: uniforms.uTint },
       vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
-      fragmentShader: `uniform sampler2D tC,tD;uniform vec2 uRes,uFull;uniform float uPx,uNight,uHurt,uWarm,uFlash,uGloom,uGlow,uTime,uBlood,uDream,uShaft;uniform sampler2D tB,tB2;uniform vec2 uScroll,uFogV;uniform vec3 uCam,uR,uU,uV,uPlayer,uFogC,uTint;uniform vec4 uFog;uniform float uHeat,uAurora,uBow,uEdge,uCloud,uLow;uniform vec2 uTan;uniform vec3 uHori,uZen,uOrb,uOrbC;${NOISE}
+      fragmentShader: `uniform sampler2D tC,tD;uniform vec2 uRes,uFull;uniform float uPx,uNight,uHurt,uWarm,uFlash,uGloom,uRage,uHue,uGlow,uTime,uBlood,uDream,uShaft;uniform sampler2D tB,tB2;uniform vec2 uScroll,uFogV;uniform vec3 uCam,uR,uU,uV,uPlayer,uFogC,uTint;uniform vec4 uFog;uniform float uHeat,uAurora,uBow,uEdge,uCloud,uLow;uniform vec2 uTan;uniform vec3 uHori,uZen,uOrb,uOrbC;${NOISE}
         vec3 heaven(vec2 q){ // the sky under the dream: drifting nebula and two layers of stars
           vec2 a=q*.012+uTime*vec2(.012,.006);float n=vn(a)*.55+vn(a*2.3+4.)*.3+vn(a*5.1-uTime*.02)*.15;
           vec3 c=mix(vec3(.012,.008,.04),vec3(.10,.03,.20),smoothstep(.3,.62,n));c=mix(c,vec3(.05,.22,.34),smoothstep(.56,.82,n));c+=vec3(.5,.18,.32)*smoothstep(.68,.95,n)*.6;
@@ -201,7 +201,7 @@ export class PixelView {
             float ry=vn(vec2(floor(x*uRes.y/2.)*.09+uTime*.22,k*9.+uTime*.15))*.6+vn(vec2(floor(x*uRes.y/2.)*.31-uTime*.4,k*5.))*.4,b=(h<0.?1.+h*10.:exp(-h*(5.-ry*3.2))*(1.-h))*(.25+1.1*ry*ry);
             c+=(mix(vec3(.14,1.,.62),vec3(.50,.22,1.),smoothstep(.02,.5,h))+vec3(.5,.6,.4)*step(abs(h-.01),.02))*b*uAurora*(.62-.2*k);}}}
           if(uBow>.004){vec2 q=(bu-vec2(.62,-.42))*vec2(uRes.x/uRes.y,1.);float b=(length(q)-1.24)/.13;if(b>0.&&b<1.){float h=floor(b*7.)/7.;vec3 k=clamp(abs(fract(vec3(1.,.6667,.3333)+.76*(1.-h*1.16))*6.-3.)-1.,0.,1.);c=mix(c,k*.85+.12,uBow*.42*smoothstep(.1,.75,bu.y)*(.8+.2*vn(bu*9.+uTime*.1)));}}
-          c=mix(c,c*vec3(1.1,.93,.78),uWarm);c=mix(c,vec3(dot(c,vec3(.35,.5,.15)))*vec3(1.5,.42,.5)+c*vec3(.35,.12,.18),uBlood*.62);c=mix(c,c*vec3(.86,.84,1.08),uGloom);c+=uFlash*vec3(1.,.95,.85);
+          c=mix(c,c*vec3(1.1,.93,.78),uWarm);c=mix(c,vec3(dot(c,vec3(.35,.5,.15)))*vec3(1.5,.42,.5)+c*vec3(.35,.12,.18),uBlood*.62);c=mix(c,c*vec3(.86,.84,1.08),uGloom);if(uRage>.004){float l=dot(c,vec3(.35,.5,.15)),r=uHue<.5?smoothstep(.04,.3,c.r-max(c.g,c.b)*1.15):uHue<1.5?smoothstep(.07,.26,c.r-c.g*.72-c.b*.3):smoothstep(.05,.22,c.b-c.r*1.18);r=max(r,smoothstep(1.3,2.,l));vec3 t=uHue<.5?vec3(1.,.57,.66):uHue<1.5?vec3(.92,.66,.52):vec3(.5,.7,1.);c=mix(c,mix((l*l*.5+l*.1)*t,c*1.1,r),uRage);}c+=uFlash*vec3(1.,.95,.85);
           c=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14);
           c=pow(clamp(c,0.,1.),vec3(1./2.2));
           c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,.8);c=mix(c,c*c*(3.-2.*c),.16);c*=vec3(.985,.985,1.);
@@ -218,6 +218,7 @@ export class PixelView {
   set shaft(v: number) { this.post.uniforms.uShaft.value = v; }
   set hurt(v: number) { this.post.uniforms.uHurt.value = v; }
   set flash(v: number) { this.post.uniforms.uFlash.value = v; }
+  /** the world goes dark and only one colour stays; hue see Arm.hue */ rage(v: number, hue: number) { this.post.uniforms.uRage.value = v; this.post.uniforms.uHue.value = hue; }
   set gloom(v: number) { this.post.uniforms.uGloom.value = v; }
   zoom = 1; /** the point the camera looks at */ eye = new THREE.Vector3();
   /** Closer or further; 0 = first person. */

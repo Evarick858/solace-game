@@ -412,7 +412,7 @@ function solidAt(w: World, x: number, y: number, z: number) {
   return false;
 }
 /** Nearest cell where somebody fits, spiralling out from a wish. */
-function roomNear(w: World, x: number, y: number, z: number, reach = 7): P3 | null {
+export function roomNear(w: World, x: number, y: number, z: number, reach = 7): P3 | null {
   const cx = Math.floor(x), cz = Math.floor(z), h = Math.round(y);
   for (let r = 0; r <= reach; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (Math.max(Math.abs(i), Math.abs(j)) === r) { const f = standable(w, cx + i, cz + j, h, 3); if (f >= 0) return [cx + i + 0.5, f, cz + j + 0.5]; }
   return null;
@@ -772,7 +772,7 @@ export class Npcs implements NpcsApi {
   /** Idris marks the nearest place you have not seen. Returns what he says, or null when nothing is left. */
   private reveal(quiet = false): string | null {
     const g = this.g, h = g.hero.pos, seen = g.save.seen; let s: Structure | null = null, bd = 1e9;
-    for (const r of [150, 320, 640]) { for (const q of this.places(h.x, h.z, r)) { const d = Math.hypot(q.x - h.x, q.z - h.z); if (d < bd && d > 24 && !seen.includes(q.id)) { bd = d; s = q; } } if (s) break; }
+    for (const r of [150, 320, 640]) { for (const q of this.places(h.x, h.z, r)) { const d = Math.hypot(q.x - h.x, q.z - h.z); if (d < bd && d > 24 && !seen.includes(q.id) && !['keep', 'galleon', 'nest'].includes(q.kind)) { bd = d; s = q; } } if (s) break; }
     if (!s) return null; const dx = s.x - h.x, dz = s.z - h.z; seen.push(s.id); g.ui.toast(`On your map: ${s.name}`); if (quiet) return s.name;
     const way = (Math.abs(dz) > Math.abs(dx) * 0.45 ? (dz < 0 ? 'north' : 'south') : '') + (Math.abs(dx) > Math.abs(dz) * 0.45 ? (dx < 0 ? 'west' : 'east') : ''), far = Math.max(10, Math.round(bd / 10) * 10);
     const tip: Partial<Record<Structure['kind'], string>> = { beacon: 'A dead beacon. Take light shards.', kingdom: 'A walled town! With a mayor in it. Comb your hair.', keep: 'Bring a friend. Or two swords.', nest: 'It is warm there. Too warm.', galleon: 'A ship, on dry land. I checked twice.', greattree: 'A tree so big I drew it on two pages.', cavemouth: 'A hole. A good one.', ruin: 'Lovely by day. Talkative by night.', camp: 'Bandits. They steal pencils.', village: 'Empty houses. For now.' };

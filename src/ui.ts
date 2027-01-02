@@ -1,19 +1,21 @@
 import type * as THREE from 'three'; import { prologue } from './prologue'; import { DEFAULT_LOOK } from './looks';
 import { filling } from './homestead';
 import { mealText } from './stars';
+import { bestOf, paceOf } from './weapons';
 import type { CaveSight } from './cavesight';
-import { BIOME_NAME } from './world';
+import { BIOME_NAME, inEve } from './world';
 import { SEASONS, seasonAt } from './seasons';
 // Everything on top of the 3D view: HUD, windows, dialogue, map, title. Pure DOM plus a few small canvases.
 // uikit = small parts, uilayout = touch buttons, uititle = title screen, uicatalog = creative window, uimap = maps.
 import './ui.css';
 import { CORE_COLOR } from './api';
-import type { ArmorId, SlotId, Brush, BuildState, CoreId, Game, ItemId, Line, Look, Offer, Recipe, Stack, Station, Structure, TitleChoice, UIApi, WorldInfo } from './api';
-import { HOTBAR, ITEMS, RECIPES, addItem, addToSlots, canPay, costOf, countItem, exchange } from './items';
+import type { Chart, ArmorId, SlotId, Brush, BuildState, CoreId, Game, ItemId, Line, Look, Offer, Recipe, Stack, Station, Structure, TitleChoice, UIApi, WorldInfo } from './api';
+import { HOTBAR, ITEMS, addItem, addToSlots, canPay, costOf, countItem, exchange } from './items';
 import { SETS, SLOTS4, SLOT_NAME, pieceId, pieceOf, setCount, wornDef } from './armor';
 import { portrait } from './icons';
 import { pic as icon } from './uiglyph';
 import { WorldMap } from './uimap';
+import type { BenchScreen } from './bench-ui';
 import { PadLayout } from './uilayout';
 import { openTitle } from './uititle';
 import { openCatalog } from './uicatalog';
@@ -38,6 +40,7 @@ const PLACE = BIOME_NAME;
 interface Place { arr: (Stack | null)[]; i: number; slot: Slot }
 interface Win { kind: string; el: HTMLElement; keys: string[]; /** cannot be closed, only answered */ lock?: boolean; refresh?: () => void; close?: () => void; key?: (e: KeyboardEvent) => boolean }
 
+/** as far out as the camera goes: a fifth less than before 6.2.2 */ export const ZOOM_MAX = 1.36;
 export class UI implements UIApi {
   /* ---------- hooks: all of these are set by the game ---------- */
   onSky: (() => void) | null = null; onJournal: (() => void) | null = null; onPower: (() => void) | null = null; onPowerNext: (() => void) | null = null; onOptions: (() => void) | null = null; saveText: (() => string) | null = null; loadText: ((s: string) => boolean) | null = null;
@@ -53,9 +56,9 @@ export class UI implements UIApi {
   onPhoto: ((k: 'shoot' | 'zoom' | 'close', v?: number) => void) | null = null;
   onCheat: ((k: CheatKey, v: number | string | boolean) => void) | null = null;
   /** creative: go to any known place. Without it only beacons work, through onTravel. */ onTeleport: ((s: Structure) => void) | null = null;
-  /** creative: jump to the nearest place of a kind, seen or not; wake = its lord rises too */ onWarp: ((kind: Structure['kind'], wake: boolean) => void) | null = null;
+  /** creative: jump to the nearest place of a kind, seen or not; wake = its lord rises too */ onWarp: ((kind: Structure['kind'] | 'grave', wake: boolean) => void) | null = null;
   cheats: Cheats = { time: 0.4, freeze: false, weather: 'clear', monsters: false, elite: false };
-  options = { shake: true, glow: true, rows: 270, zoom: 0.85, /** camera drag: speed, and the other way round */ turn: 1, flip: false, /** see less far when the device cannot keep up */ steady: true, /** how far the land is drawn */ range: ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) < 4 ? 2 : 4, /** chunks around the hero drawn in full detail */ near: ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) < 4 ? 2 : matchMedia('(pointer:coarse)').matches ? 3 : 5 };
+  options = { shake: true, glow: true, rows: 270, zoom: 0.85, /** camera drag: speed, and the other way round */ turn: 1, flip: false, /** blows go to the nearest foe by themselves */ auto: true, /** see less far when the device cannot keep up */ steady: true, /** how far the land is drawn */ range: ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) < 4 ? 2 : 4, /** chunks around the hero drawn in full detail */ near: ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) < 4 ? 2 : matchMedia('(pointer:coarse)').matches ? 3 : 5 };
 
   private root = h('div'); private win: Win | null = null; private layer: HTMLElement | null = null; private talking: { key: (code: string) => void; stop: () => void } | null = null; private showing: { next: () => void } | null = null; private titleEl: (HTMLElement & { back?: () => void }) | null = null; private photoEl: HTMLElement | null = null;
   // HUD pieces
@@ -84,7 +87,7 @@ export class UI implements UIApi {
     this.lvl.type = this.pow.type = 'button'; this.lvl.ariaLabel = 'Open your sky'; this.pow.ariaLabel = "Lumi's power"; this.lvl.hidden = this.pow.hidden = this.edge.hidden = true; this.lvl.onclick = () => { if (!this.open) this.onSky?.(); this.lvl.blur(); };
     let held = 0; const next = () => { held = 0; this.onPowerNext?.(); };
     this.pow.onpointerdown = e => { e.preventDefault(); if (this.open) return; if (e.button) { this.onPowerNext?.(); return; } clearTimeout(held); held = window.setTimeout(next, 420); }; this.pow.onpointerup = () => { if (!held) return; clearTimeout(held); held = 0; if (!this.open) this.onPower?.(); }; this.pow.onpointercancel = () => { clearTimeout(held); held = 0; }; this.pow.oncontextmenu = e => e.preventDefault();
-    for (const e of [this.pow, this.edge, this.hot, this.boss]) e.classList.add('hud-a'); const o = recall<Partial<UI['options']>>('solace.options'); if (o && typeof o === 'object') { Object.assign(this.options, o); if (o.steady === undefined && this.options.range === 3) this.options.range = 4; } // the view got longer in 4.3
+    for (const e of [this.pow, this.edge, this.hot, this.boss]) e.classList.add('hud-a'); const o = recall<Partial<UI['options']>>('solace.options'); if (o && typeof o === 'object') { Object.assign(this.options, o); this.options.zoom = Math.min(+this.options.zoom || 0, ZOOM_MAX); if (o.steady === undefined && this.options.range === 3) this.options.range = 4; } // the view got longer in 4.3
     this.makeBar(); document.body.append(this.root); this.layout = new PadLayout(this.root, this.pow); this.layout.apply();
     for (const [id, ic, k] of [['bAct', 'g_fist', 2.5], ['bUse', 'hand', 2], ['bJump', 'jump', 2], ['bDash', 'dodge', 2], ['bBag', 'bag', 1.75], ['bMap', 'map', 1.75], ['bPause', 'g_more', 1.75], ['bBuildUp', 'g_up', 2], ['bBuildDown', 'g_down', 2]] as const) document.getElementById(id)?.replaceChildren(icon(ic, k));
     const pause = document.getElementById('bPause'); if (pause) pause.onclick = () => { if (!this.open) this.pauseMenu(); };
@@ -97,8 +100,8 @@ export class UI implements UIApi {
   /** set by game.ts: what is known of the tunnels around the hero */ cave: CaveSight | null = null;
   private get inv() { return this.g.save.inv; }
   get open() { return !!(this.win || this.talking || this.showing || this.titleEl || this.photoEl || this.layout?.open); }
-  /** Heat and Wrath: a bar over the belt while such a weapon is in hand; set by game.ts */ gauge: (() => { k: number; color: string; name: string; full: boolean } | null) | null = null;
-  private drawGauge() { const q = this.gauge?.() ?? null, k = q ? Math.round(clamp(q.k, 0, 1) * 50) / 50 + (q.full ? 1 : 0) : -1; if (k === this.gauK) return; this.gauK = k; this.gau.hidden = !q; if (!q) return; this.gau.dataset.name = q.name; this.gau.style.setProperty('--c', q.color); this.gau.classList.toggle('full', q.full); (this.gau.firstChild as HTMLElement).style.transform = `scaleX(${clamp(q.k, 0, 1)})`; }
+  /** Heat and Wrath: a bar over the belt while such a weapon is in hand; set by game.ts */ gauge: (() => { k: number; color: string; name: string; full: boolean; hold?: number } | null) | null = null;
+  private drawGauge() { const q = this.gauge?.() ?? null, k = q ? Math.round(clamp(q.k, 0, 1) * 50) / 50 + (q.full ? 1 : 0) + Math.round((q.hold ?? 0) * 40) * 10 : -1; if (k === this.gauK) return; this.gauK = k; this.gau.hidden = !q; document.body.classList.toggle('gauged', !!q); if (!q) return; this.gau.dataset.name = q.name; this.gau.style.setProperty('--c', q.color); this.gau.style.setProperty('--h', String(q.hold ?? 0)); this.gau.classList.toggle('full', q.full); (this.gau.firstChild as HTMLElement).style.transform = `scaleX(${clamp(q.k, 0, 1)})`; }
   private sync() { document.body.classList.toggle('ui-open', this.open); }
   /** Slots changed behind the game's back: taking nothing makes it look at the hand and armour again. */
   private touchInv() { this.onBag?.(); this.refresh(); }
@@ -137,7 +140,7 @@ export class UI implements UIApi {
   /** The big button shows what it will do with the thing in your hand. */
   private drawAct(s: Stack | null) {
     const b = document.getElementById('bAct'), d = s && ITEMS[s.id]; if (!b) return;
-    const [verb, ic]: [string, string] = !s || !d ? ['Hit', 'g_fist'] : d.kind === 'food' ? ['Eat', s.id] : d.kind === 'block' ? ['Place', s.id] : s.id === 'watering_can' ? ['Water', s.id] : s.id === 'rod' ? ['Cast', s.id] : s.id === 'whistle' ? ['Call', s.id] : d.weapon ? [{ pick: 'Dig', axe: 'Chop', bow: 'Shoot', spear: 'Thrust', dagger: 'Stab', sword: 'Swing' }[d.weapon], s.id] : ['Hit', 'g_fist'];
+    const [verb, ic]: [string, string] = !s || !d ? ['Hit', 'g_fist'] : d.kind === 'food' ? ['Eat', s.id] : d.kind === 'block' ? ['Place', s.id] : s.id === 'watering_can' ? ['Water', s.id] : s.id === 'rod' ? ['Cast', s.id] : s.id === 'whistle' ? ['Call', s.id] : s.id === 'ashura' ? ['Lash', s.id] : d.weapon ? [{ pick: 'Dig', axe: 'Chop', bow: 'Shoot', spear: 'Thrust', dagger: 'Stab', sword: 'Swing' }[d.weapon], s.id] : ['Hit', 'g_fist'];
     const k = verb + ic; if (k === this.was.act) return; this.was.act = k; b.replaceChildren(icon(ic, 2.5), h('span', '', verb)); b.ariaLabel = verb;
   }
   /** Set by the dream: its own name and floor instead of place and clock. */ dreamAt: string | null = null;
@@ -145,6 +148,7 @@ export class UI implements UIApi {
     const g = this.g, w = this.was; document.body.classList.toggle('dreaming', !!this.dreamAt);
     if (w.creative !== !!g.creative) { w.creative = !!g.creative; this.root.classList.toggle('creative', w.creative); }
     if (w.touch !== isTouch()) { w.touch = isTouch(); w.prompt = null; }
+    if (inEve(g.hero.pos.x, g.hero.pos.z) && this.g.world.gen > 0) { const name = this.where(); if (name !== w.place) { this.placeEl.textContent = w.place = name; this.placeEl.classList.toggle('long', name.length > 15); } if (w.clock !== 'Yesterday') this.clockEl.textContent = w.clock = 'Yesterday'; return; }
     if (this.dreamAt) { if (w.place !== 'dream') { w.place = 'dream'; this.placeEl.textContent = 'The Deep Dream'; } if (w.clock !== this.dreamAt) this.clockEl.textContent = w.clock = this.dreamAt; return; }
     const p = g.hero.pos, name = this.where(); if (name !== w.place) { this.placeEl.textContent = w.place = name; this.placeEl.classList.toggle('long', name.length > 15); } void p;
     const m = Math.floor((g.time % 1) * 144) * 10, clock = `${seasonAt(g.day).s.id === g.season ? `${seasonAt(g.day).s.name} ${1 + Math.floor(seasonAt(g.day).into)}` : SEASONS.find(q => q.id === g.season)?.name ?? ''}, ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; if (clock !== w.clock) this.clockEl.textContent = w.clock = clock;
@@ -152,7 +156,7 @@ export class UI implements UIApi {
       w.orb = k; const a = (g.time - 0.25) * Math.PI * 2, day = Math.sin(a) > -0.05, b = day ? a : a - Math.PI, kind = day ? 'sun' : 'moon'; if (kind !== this.orbKind) { this.orbKind = kind; this.orb.replaceChildren(icon(kind, 1.5)); } this.orb.style.setProperty('--x', (50 - Math.cos(b) * 50).toFixed(1) + '%'); this.orb.style.setProperty('--y', (50 - Math.sin(b) * 50).toFixed(1) + '%');
     }
   }
-  /** where the hero fell with everything (remains.ts) */ bodies: () => { x: number; z: number }[] = () => []; /** boats left on the water */ boats: () => { x: number; z: number; icon?: string }[] = () => [];
+  /** where the hero fell with everything (remains.ts) */ bodies: () => { x: number; z: number }[] = () => []; /** boats left on the water */ boats: () => { x: number; z: number; icon?: string }[] = () => []; ways: () => { x: number; z: number; icon: string }[] = () => [];
   private where() { const g = this.g, p = g.hero.pos; return this.wmap.near(g.world.structures?.(p.x, p.z, 40) ?? []) ?? (g.underground > 0.5 ? 'The Underways' : g.world.sea(p.x, p.z) > 0.3 && g.world.genHeight(Math.floor(p.x), Math.floor(p.z)) < 13 ? 'The Long Water' : PLACE[g.world.biome(Math.floor(p.x), Math.floor(p.z))]); }
   private drawWay() {
     const g = this.g, t = this.target!, dx = t.x - g.hero.pos.x, dz = t.z - g.hero.pos.z, d = Math.hypot(dx, dz), y = g.view.yaw, sx = dx * Math.cos(y) - dz * Math.sin(y), sy = dx * Math.sin(y) + dz * Math.cos(y);
@@ -286,7 +290,7 @@ export class UI implements UIApi {
   /** Numbers, each one next to what you hold or wear now. */
   private facts(id: ItemId): HTMLElement {
     const d = ITEMS[id], box = h('div', 'facts'), held = this.g.held(), hd = held && ITEMS[held.id], piece = pieceOf(id), on = piece && this.inv.worn[piece.slot], worn = on ? ITEMS[on] : null, row = (name: string, v: string, diff?: number, unit = '') => box.append(h('div', '', h('span', '', name), h('b', '', v), diff ? h('i', diff > 0 ? 'more' : 'less', `${diff > 0 ? '+' : ''}${+diff.toFixed(1)}${unit}`) : null));
-    if (d.dmg) row('Damage', String(d.dmg), hd?.dmg && held!.id !== id ? d.dmg - hd.dmg : 0); if (d.heal) { row('Heals', plural(d.heal / 2, 'heart')); row('Fills', `${filling(id)}%`); const m = mealText(id); if (m) box.append(h('p', 'note', m)); } if (d.def) row('Blocks', `${Math.round(d.def * 100)}%`, worn && worn.id !== id ? Math.round((d.def - (worn.def ?? 0)) * 100) : 0, '%'); if (d.stack > 1) row('Stacks to', String(d.stack)); if (piece) box.append(this.setNote(piece.set)); return box;
+    if (d.dmg) row('Damage', String(d.dmg), hd?.dmg && held!.id !== id ? d.dmg - hd.dmg : 0); { const pace = paceOf(id); if (pace) row('Speed', pace); const best = bestOf(id); if (best) row('Best at', best); } if (d.heal) { row('Heals', plural(d.heal / 2, 'heart')); row('Fills', `${filling(id)}%`); const m = mealText(id); if (m) box.append(h('p', 'note', m)); } if (d.def) row('Blocks', `${Math.round(d.def * 100)}%`, worn && worn.id !== id ? Math.round((d.def - (worn.def ?? 0)) * 100) : 0, '%'); if (d.stack > 1) row('Stacks to', String(d.stack)); if (piece) box.append(this.setNote(piece.set)); return box;
   }
 
   bag() {
@@ -346,37 +350,10 @@ export class UI implements UIApi {
     b.dataset.quiet = '1'; let byPointer = false; b.onpointerdown = e => { if (e.button) return; byPointer = true; stop(); if (go()) again(380); }; for (const n of ['pointerup', 'pointercancel', 'pointerleave'] as const) b.addEventListener(n, stop); b.onclick = () => { if (byPointer) byPointer = false; else go(); };
   }
   private chips(cost: Recipe['cost']) { return h('span', 'chips', ...costOf(cost).map(([id, n]) => { const c = h('span', countItem(this.inv, id) >= n ? 'chip' : 'chip no', icon(id, 1.25), String(n)); c.title = ITEMS[id].name; return c; })); }
+  /** the crafting stations in 3D; set by game.ts, which also draws them */ bench: BenchScreen | null = null;
   craft(at: Station) {
-    const inv = this.inv, rail = h('div', 'rail'), tabs = h('div', 'cats'), list = h('div', 'list scroll'), card = h('div', 'card tag'), find = h('input', 'field'), flags = this.g.save.flags; let where: Station | 'here' = 'here', tab = 0, only = !!flags.canmake, cur: Recipe | null = null, amount = 1, rows: [Recipe, HTMLButtonElement, HTMLElement][] = [];
-    find.type = 'search'; find.placeholder = 'Search'; find.ariaLabel = 'Search recipes'; find.autocomplete = 'off'; find.oninput = () => fill();
-    const now = check('Can make now', only, v => { only = v; flags.canmake = v ? 1 : 0; fill(); });
-    const w = this.show('craft', STATION[at][0], 'craft', ['KeyC', 'KeyF'], h('div', 'crbody', rail, h('div', 'crmid', h('div', 'crtools', find, now), tabs, list), card)), near = (q: Recipe) => q.at === at || q.at === 'hand', can = (q: Recipe) => near(q) && canPay(inv, q.cost), most = (q: Recipe) => Math.max(1, Math.min(99, ...costOf(q.cost).map(([id, n]) => Math.floor(countItem(inv, id) / n))));
-    const make = (q: Recipe, times = 1): boolean => {
-      if (!near(q)) { this.g.sfx('deny', 0.6); return false; } let n = 0; for (; n < times; n++) { const r = exchange(inv, q.cost, q.out, q.n); if (r !== 'ok') { if (r === 'full') this.whisper('Your bag is full'); break; } this.g.emit({ k: 'craft', id: q.out }); }
-      if (!n) { this.g.sfx('deny', 0.6); return false; } this.g.sfx('craft', 0.8); this.touchInv(); const row = rows.find(x => x[0] === q); if (row) replay(row[1], 'made'); return true;
-    };
-    const go = button('btn gold make', 'Craft', () => {}); this.holdable(go, () => !!cur && make(cur, amount) && amount === 1);
-    const qty = h('div', 'seg qty'); for (const [t, n] of [['x1', 1], ['x5', 5], ['Max', 0]] as const) { const b = h('button', '', t); b.type = 'button'; b.dataset.n = String(n); b.onclick = () => { amount = n || (cur ? most(cur) : 1); qty.dataset.on = String(n); detail(); }; qty.append(b); } qty.dataset.on = '1';
-    const detail = () => {
-      if (!cur) { card.replaceChildren(h('p', 'note', 'Nothing here fits. Clear the search or the filter.')); return; } const q = cur; if (qty.dataset.on === '0') amount = most(q); [...qty.children].forEach(b => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.n === qty.dataset.on)));
-      go.lastChild!.textContent = q.n * amount > 1 ? `Craft ${q.n * amount}` : 'Craft'; go.disabled = !near(q); go.classList.toggle('gold', can(q));
-      const need = h('div', 'need', ...costOf(q.cost).map(([id, n]) => { const have = countItem(inv, id); return h('div', have >= n * amount ? '' : 'no', icon(id, 1.25), h('span', '', ITEMS[id].name), h('b', '', `${have} / ${n * amount}`)); }));
-      const kids = [this.head(q.out), this.facts(q.out), h('p', 'desc', ITEMS[q.out].desc), need, ...(near(q) ? [] : [h('p', 'away', STATION[q.at][2])]), h('div', 'acts', qty, go)], had = document.activeElement === go; [...card.children].forEach(c => { if (!c.contains(go)) c.remove(); }); // the button stays in place so holding it keeps working
-      const acts = go.parentElement?.parentElement === card ? go.parentElement : null; if (acts) acts.before(...kids.slice(0, -1)); else card.replaceChildren(...kids); if (had) go.focus({ preventScroll: true });
-    };
-    const select = (q: Recipe) => { cur = q; if (qty.dataset.on !== '0') amount = +qty.dataset.on!; for (const [r, b] of rows) b.classList.toggle('sel', r === q); if (can(q) && !flags['new:' + q.out]) flags['new:' + q.out] = 1; paint(); };
-    const paint = () => { for (const [q, b, mark] of rows) { b.classList.toggle('no', !can(q)); b.lastChild!.replaceWith(this.chips(q.cost)); mark.hidden = !can(q) || !!flags['new:' + q.out]; } detail(); };
-    const fill = () => {
-      const text = find.value.trim().toLowerCase(), match = TABS[tab][2], mine = RECIPES.filter(q => (where === 'here' ? near(q) : q.at === where) && match(q.out) && (!text || ITEMS[q.out].name.toLowerCase().includes(text) || costOf(q.cost).some(([id]) => ITEMS[id].name.toLowerCase().includes(text))) && (!only || can(q))), rank = (q: Recipe) => (can(q) ? 0 : 2) + (q.at === at ? 0 : 1);
-      rows = mine.map((q, i) => [q, i] as const).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([q]) => { const mark = h('i', 'new', 'New'), nm = h('span', 'nm', ITEMS[q.out].name + (q.n > 1 ? ` x${q.n}` : ''), mark), b = h('button', 'rec', icon(q.out, 2), nm, h('span')); b.type = 'button'; b.onclick = () => select(q); b.onfocus = () => { if (cur !== q && b.matches(':focus-visible')) select(q); }; this.enter.set(b, () => { select(q); make(q, amount); }); return [q, b, mark]; });
-      list.replaceChildren(...(rows.length ? rows.map(r => r[1]) : [h('p', 'note', only ? 'Nothing you can make right now. Go and hit something useful.' : 'No recipe by that name.')])); list.scrollTop = 0; [...tabs.children].forEach(t => t.setAttribute('aria-pressed', String((t as HTMLElement).dataset.i === String(tab)))); [...rail.children].forEach(t => t.setAttribute('aria-pressed', String((t as HTMLElement).dataset.k === where)));
-      cur = rows.find(r => r[0] === cur)?.[0] ?? rows[0]?.[0] ?? null; for (const [r, b] of rows) b.classList.toggle('sel', r === cur); paint();
-    };
-    const spot = (k: Station | 'here', name: string, ic: string) => { const b = h('button', '', icon(ic, 1.5), h('span', '', name)); b.type = 'button'; b.dataset.k = k; if (k !== 'here' && k !== 'hand' && k !== at) b.classList.add('locked'); b.onclick = () => { where = k; fill(); }; return b; };
-    rail.append(spot('here', 'All here', 'star'), ...(['hand', 'table', 'forge', 'campfire'] as const).map(k => spot(k, STATION[k][0], STATION[k][1])));
-    TABS.forEach(([name, ic], i) => { const b = h('button', '', icon(ic, 1.25), h('span', '', name)); b.type = 'button'; b.title = name; b.ariaLabel = name; b.dataset.i = String(i); b.onclick = () => { tab = i; fill(); }; tabs.append(b); });
-    if (at === 'forge') this.headButton(button('btn', 'Set cores', () => this.socket(), 'core_ember')); this.headButton(button('btn', 'Bag', () => this.bag(), 'bag'));
-    w.refresh = paint; fill(); rows[0]?.[1].focus({ preventScroll: true });
+    const b = this.bench; if (!b || b.on) return; b.open(at, { g: this.g, tabs: TABS, touch: () => this.touchInv(), whisper: t => this.whisper(t), shut: () => this.shut(), bag: () => this.bag(), socket: () => this.socket(), head: e => this.headButton(e),
+      show: (body, close, key, refresh) => { const w = this.show('craft', STATION[at][0], 'benchwin', ['KeyC', 'KeyF'], ...body); this.layer!.classList.add('benchlayer'); w.close = close; w.key = key; w.refresh = refresh; return w.el; } });
   }
 
   trade(who: string, offers: Offer[]) {
@@ -420,8 +397,8 @@ export class UI implements UIApi {
   private setRows(): HTMLElement[] {
     const o = this.options, save = () => { keep('solace.options', o); this.onOptions?.(); }, s = this.g.sound, line = (ic: string, t: string, e: HTMLElement) => h('div', 'set', icon(ic, 1.25), h('span', '', t), e);
     const vol = (name: string, ic: string, key: 'music' | 'effects') => line(ic, name, range(name, 0, 100, 5, Math.round((s?.[key] ?? 0.7) * 100), v => String(v), v => { if (s) { s[key] = v / 100; keep('solace.volume', { music: s.music, effects: s.effects }); } }, () => { if (key === 'effects') this.g.sfx('coin'); }));
-    return [h('section', 'cheat', h('h3', '', 'Sound'), vol('Music', 'music', 'music'), vol('Effects', 'speaker', 'effects')),
-      h('section', 'cheat', h('h3', '', 'Picture'), line('g_search', 'Zoom', range('Zoom', 0, 1.7, 0.05, clamp(+o.zoom, 0, 1.7), v => (v < 0.2 ? 'Own eyes' : v.toFixed(2)), v => { o.zoom = v < 0.2 ? 0 : v; save(); })), line('turn', 'Camera speed', range('Camera speed', 0.4, 2, 0.1, o.turn, v => v.toFixed(1), v => { o.turn = v; save(); })), check('Flip camera drag', o.flip, v => { o.flip = v; save(); }, 'g_mirror'), line('map', 'View distance', range('View distance', 2, 6, 1, clamp(Math.round(+o.range) || 4, 2, 6), v => ['Near', 'Far', 'Very far', 'Horizon', 'Farthest'][v - 2], v => { o.range = v; save(); })), line('g_search', 'Full detail', range('Full detail', 2, 8, 1, clamp(Math.round(+o.near) || 3, 2, 8), v => `${v * 16} m`, v => { o.near = v; save(); })), check('Less far when it stutters', o.steady, v => { o.steady = v; save(); }, 'map'), line('g_paint', 'Pixels', seg('Pixels', [['Fine', 360], ['Normal', 270], ['Chunky', 200]], o.rows, v => { o.rows = v; save(); })), check('Glow', o.glow, v => { o.glow = v; save(); }, 'sun'), check('Screen shake', o.shake, v => { o.shake = v; save(); }, 'hammer'))];
+    return [h('section', 'cheat', h('h3', '', 'Fighting'), check('Aim at the nearest foe', o.auto, v => { o.auto = v; save(); }, 'sword')), h('section', 'cheat', h('h3', '', 'Sound'), vol('Music', 'music', 'music'), vol('Effects', 'speaker', 'effects')),
+      h('section', 'cheat', h('h3', '', 'Picture'), line('g_search', 'Zoom', range('Zoom', 0, ZOOM_MAX, 0.04, clamp(+o.zoom, 0, ZOOM_MAX), v => (v < 0.2 ? 'Own eyes' : v.toFixed(2)), v => { o.zoom = v < 0.2 ? 0 : v; save(); })), line('turn', 'Camera speed', range('Camera speed', 0.4, 2, 0.1, o.turn, v => v.toFixed(1), v => { o.turn = v; save(); })), check('Flip camera drag', o.flip, v => { o.flip = v; save(); }, 'g_mirror'), line('map', 'View distance', range('View distance', 2, 6, 1, clamp(Math.round(+o.range) || 4, 2, 6), v => ['Near', 'Far', 'Very far', 'Horizon', 'Farthest'][v - 2], v => { o.range = v; save(); })), line('g_search', 'Full detail', range('Full detail', 2, 8, 1, clamp(Math.round(+o.near) || 3, 2, 8), v => `${v * 16} m`, v => { o.near = v; save(); })), check('Less far when it stutters', o.steady, v => { o.steady = v; save(); }, 'map'), line('g_paint', 'Pixels', seg('Pixels', [['Fine', 360], ['Normal', 270], ['Chunky', 200]], o.rows, v => { o.rows = v; save(); })), check('Glow', o.glow, v => { o.glow = v; save(); }, 'sun'), check('Screen shake', o.shake, v => { o.shake = v; save(); }, 'hammer'))];
   }
   /** Move a game to another device by hand. */
   private saves(w: Win, col: HTMLElement, back: () => void) {
@@ -430,18 +407,20 @@ export class UI implements UIApi {
   }
   private controls(w: Win, col: HTMLElement, back: () => void) {
     const k = (...s: string[]) => h('span', '', ...s.map(q => h('kbd', '', q))), t = (ic: string) => h('span', '', icon(ic, 1.5)), row = (a: Node, s: string) => h('div', '', a, h('span', '', s)), b = this.back(w, 'Controls', back); w.el.classList.add('wide');
-    const rows = isTouch() ? [row(t('point'), 'Drag at the lower left to walk. Tap there once, then press again and push to sprint. That uses energy'), row(t('pick'), 'Or rest a finger on a block for 1 second to dig it'), row(t('sword'), 'Tap the screen to strike that way with a weapon. The big button uses what you hold. Drag from it to aim while building'), row(t('hand'), 'Lights up when there is something to open, read or talk to'), row(t('jump'), 'Jump. Keep holding to glide'), row(t('dodge'), 'Dodge through trouble'), row(t('turn'), 'Drag the other side to look around. Pinch to zoom, all the way in for your own eyes'), row(t('bag'), 'Bag and crafting'), row(t('map'), 'Map. Tap a lit beacon to travel'), row(t('pow_flare'), "Tap for Lumi's power, hold to switch"), row(t('star'), 'Tap your level to light stars')]
-      : [row(k('W', 'A', 'S', 'D'), 'Walk'), row(k('W', 'W'), 'Press twice and hold to sprint. Uses energy'), row(k('Click', 'J'), 'Attack or use a tool'), row(k('F'), 'Open, talk, light'), row(k('Space'), 'Jump, hold to glide'), row(k('Shift'), 'Dash. One at a time, then it has to come back'), row(k('1-8'), 'Pick from the belt'), row(k('Right drag'), 'Look around, or hold , and .'), row(k('Wheel'), 'Closer, further, all the way in'), row(k('E'), 'Bag'), row(k('C'), 'Craft'), row(k('M'), 'Map'), row(k('Q'), "Lumi's power"), row(k('T'), 'Switch power'), row(k('N'), 'Your sky'), row(k('L'), 'Journal'), row(k('V'), 'Whistle for the stag'), ...(this.g.creative ? [] : [row(k('X'), 'Put down a torch')]), row(k('G'), 'Change brush'), row(k('Alt + wheel'), 'Next thing on the belt'), ...(this.g.creative ? [row(k('X'), 'Catalogue'), row(k('Z', 'Y'), 'Undo, redo'), row(k('Space', 'Space'), 'Fly, then Space and Shift'), row(k('Middle click'), 'Copy a block')] : []), row(k('Esc'), 'Pause')];
+    const rows = isTouch() ? [row(t('point'), 'Drag in the lower left to walk. Tap there once, then press again and push to sprint. That uses energy'), row(t('pick'), 'Or rest a finger on a block for 1 second to dig it'), row(t('sword'), 'The big button uses what you hold. Blows go to the nearest foe. Tap a foe twice to lock on to it, twice more to let go'), row(t('sword'), 'Extreme weapons: when their bar is full, press and hold the big button for the big one'), row(t('point'), 'Tap the screen to strike that way. Drag from the big button to aim while building'), row(t('hand'), 'Lights up when there is something to open, read or talk to'), row(t('jump'), 'Jump. Keep holding to glide'), row(t('dodge'), 'Dodge through trouble'), row(t('turn'), 'Drag the other side to look around. Pinch to zoom, all the way in for your own eyes'), row(t('bag'), 'Bag and crafting'), row(t('map'), 'Map. Tap a lit beacon to travel'), row(t('pow_flare'), "Tap for Lumi's power, hold to switch"), row(t('star'), 'Tap your level to light stars')]
+      : [row(k('W', 'A', 'S', 'D'), 'Walk'), row(k('W', 'W'), 'Press twice and hold to sprint. Uses energy'), row(k('Click', 'J'), 'Attack or use a tool'), row(k('Double click'), 'Lock on to a foe, or let go of it'), row(k('Hold click'), 'Extreme weapons: the big one, when their bar is full'), row(k('F'), 'Open, talk, light'), row(k('Space'), 'Jump, hold to glide'), row(k('Shift'), 'Dash. One at a time, then it has to come back'), row(k('1-8'), 'Pick from the belt'), row(k('Right drag'), 'Look around, or hold , and .'), row(k('Wheel'), 'Closer, further, all the way in'), row(k('E'), 'Bag'), row(k('C'), 'Craft'), row(k('M'), 'Map'), row(k('Q'), "Lumi's power"), row(k('T'), 'Switch power'), row(k('N'), 'Your sky'), row(k('L'), 'Journal'), row(k('V'), 'Whistle for the stag'), ...(this.g.creative ? [] : [row(k('X'), 'Put down a torch')]), row(k('G'), 'Change brush'), row(k('Alt + wheel'), 'Next thing on the belt'), ...(this.g.creative ? [row(k('X'), 'Catalogue'), row(k('Z', 'Y'), 'Undo, redo'), row(k('Space', 'Space'), 'Fly, then Space and Shift'), row(k('Middle click'), 'Copy a block')] : []), row(k('Esc'), 'Pause')];
     col.replaceChildren(h('div', 'keys scroll', ...rows)); b.focus({ preventScroll: true });
   }
 
   /* ---------- map ---------- */
   map() {
     this.g.save.flags['did:map'] = 1;
-    const view = h('div', 'view'), lits = h('div', 'lits scroll'), legend = h('div', 'legend', ...LEGEND.map(([ic, t]) => h('span', '', icon(ic, 1), t))), w = this.show('map', 'Map', 'mapwin', ['KeyM'], h('div', 'mapbody', view, h('aside', '', h('h3', '', 'Lit beacons'), lits, h('h3', 'lg', 'Marks'), legend))); let tag: HTMLElement | null = null;
+    const view = h('div', 'view'), lits = h('div', 'lits scroll'), legend = h('div', 'legend', ...LEGEND.map(([ic, t]) => h('span', '', icon(ic, 1), t))), w = this.show('map', 'Map', 'mapwin', ['KeyM'], h('div', 'mapbody', view, h('aside', '', h('h3', '', 'Maps and beacons'), lits, h('h3', 'lg', 'Marks'), legend))); let tag: HTMLElement | null = null;
     const go = (s: Structure) => { this.shut(); if (this.wmap.isLit(s) || !this.onTeleport) this.onTravel?.(s.id); else this.onTeleport(s); };
     const choose = (s: Structure | null, x = 0, y = 0) => { tag?.remove(); tag = null; if (!s) return; const lit = this.wmap.isLit(s), free = !!this.g.creative && !!this.onTeleport; tag = h('div', 'maptag', h('b', '', s.name || 'Beacon'), lit || free ? button('btn gold', 'Travel here', () => go(s)) : s.kind === 'beacon' ? h('small', '', 'Still dark') : null); if (y < 120) { tag.style.transform = 'translate(-50%,0)'; y += 28; } else y -= 14; tag.style.left = clamp(x, 90, Math.max(90, view.clientWidth - 90)) + 'px'; tag.style.top = y + 'px'; view.append(tag); };
     this.wmap.openBig(view, choose, this.target); view.append(h('div', 'zoom', button('btn sq', 'Zoom in', () => { choose(null); this.wmap.zoom(1); }, 'g_plus'), button('btn sq', 'Zoom out', () => { choose(null); this.wmap.zoom(-1); }, 'g_minus'), button('btn sq', 'Find me', () => { choose(null); this.wmap.center(null); }, 'point')));
+    const note = (c: Chart) => { choose(null); if (c.r) this.wmap.wide(); this.wmap.center(c); this.wmap.stepBig(this.target); const q = this.wmap.screen(c.x, c.z); tag = h('div', 'maptag deedmap', h('b', '', c.name), h('p', '', c.note), c.r ? h('small', '', 'Somewhere inside the circle') : null); tag.style.left = q[0] + 'px'; tag.style.top = c.r ? 'auto' : q[1] + 24 + 'px'; if (c.r) { tag.style.bottom = tag.style.left = '8px'; tag.style.width = '200px'; } tag.style.transform = c.r ? 'none' : 'translate(-50%,0)'; view.append(tag); };
+    lits.append(...(this.g.save.charts ?? []).map(c => { const o = this.g.hero.pos, b = h('button', 'lit', icon(c.icon, 1.5), h('span', '', h('b', '', c.name), h('small', '', `About ${Math.max(10, Math.round(Math.hypot(c.x - o.x, c.z - o.z) / 50) * 50)} m away`))); b.type = 'button'; b.onclick = () => note(c); return b; }));
     const lit = this.wmap.known().filter(s => this.wmap.isLit(s)), p = this.g.hero.pos; lits.append(...lit.map(s => { const b = h('button', 'lit', icon('beacon_lit', 1.5), h('span', '', h('b', '', s.name || 'Beacon'), h('small', '', `${Math.round(Math.hypot(s.x - p.x, s.z - p.z))} m away`))); b.type = 'button'; b.onclick = () => { this.wmap.center(s); this.wmap.stepBig(this.target); const q = this.wmap.screen(s.x, s.z); choose(s, q[0], q[1]); }; return b; })); if (!lit.length) lits.append(h('p', 'note', 'Light a beacon to travel back to it from here.'));
     this.headButton(button('btn leg', 'Marks', () => w.el.classList.toggle('legends'), 'quest'));
     const pan: Record<string, [number, number]> = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };

@@ -10,7 +10,7 @@ import { pic } from './uiglyph';
 export interface Cheats { time: number; freeze: boolean; weather: string; monsters: boolean; elite: boolean; season?: string }
 export type CheatKey = 'time' | 'freeze' | 'weather' | 'monsters' | 'season' | 'animal' | 'spawn' | 'elite' | 'boss' | 'banish';
 export interface CatalogHost {
-  g: Game; cheats: Cheats; cheat(k: CheatKey, v: number | string | boolean): void; places(): Structure[]; travel(s: Structure): void; warp(kind: StructureKind, wake: boolean): void; picture: ((id: string) => HTMLElement) | null; touchInv(): void; say(t: string): void;
+  g: Game; cheats: Cheats; cheat(k: CheatKey, v: number | string | boolean): void; places(): Structure[]; travel(s: Structure): void; warp(kind: StructureKind | 'grave', wake: boolean): void; picture: ((id: string) => HTMLElement) | null; touchInv(): void; say(t: string): void;
   open(title: string, cls: string, body: Kid[], key: (e: KeyboardEvent) => boolean, refresh: () => void): void;
 }
 const KINDS: [string, string, string][] = [['block', 'To build with', 'plank'], ['weapon', 'Weapons and tools', 'sword'], ['armor', 'Armour', 'shield'], ['food', 'Food', 'apple'], ['core', 'Cores', 'core_ember'], ['gear', 'Gear', 'rod'], ['material', 'Materials', 'stone']];
@@ -24,7 +24,7 @@ function categories(): { name: string; icon: string; ids: ItemId[] }[] {
   const seen = new Set([...out.values()].flat()), rest = all.filter(q => !seen.has(q)); if (rest.length) for (const id of rest) put('The rest', id);
   return [...out].map(([n, l]) => ({ name: n[0].toUpperCase() + n.slice(1), icon: KINDS.find(k => k[1] === n || k[0] === n)?.[2] ?? l[0], ids: l }));
 }
-const FOES: [EnemyId, string][] = [['slime', 'Slime'], ['shade', 'Shade'], ['skeleton', 'Skeleton'], ['spider', 'Spider'], ['bat', 'Bat'], ['bandit', 'Bandit'], ['wisp', 'Wisp'], ['frostling', 'Frostling'], ['scorpion', 'Scorpion'], ['orc', 'Orc'], ['golem', 'Golem'], ['mimic', 'Mimic'], ['seer', 'Seer'], ['husk', 'Husk'], ['bellback', 'Bellback']];
+const FOES: [EnemyId, string][] = [['slime', 'Slime'], ['shade', 'Shade'], ['skeleton', 'Skeleton'], ['spider', 'Spider'], ['bat', 'Bat'], ['bandit', 'Bandit'], ['wisp', 'Wisp'], ['frostling', 'Frostling'], ['scorpion', 'Scorpion'], ['orc', 'Orc'], ['golem', 'Golem'], ['mimic', 'Mimic'], ['seer', 'Seer'], ['husk', 'Husk'], ['bellback', 'Bellback'], ['undead', 'Undead'], ['undead_knight', 'Undead Knight'], ['undead_giant', 'Giant Undead']];
 /** Each lord of the Dark that has a home of its own. */
 const LAIRS: [StructureKind, string, string][] = [['keep', 'Hollow Keep', 'Hollow Warden'], ['galleon', 'Drowned Galleon', 'Salt Widow'], ['nest', 'Dragon Nest', 'Ash Dragon'], ['abyss', 'Where You Were Not', 'Dark']];
 const SIGHTS: [StructureKind, string][] = [['kingdom', 'Walled town'], ['village', 'Village'], ['beacon', 'Beacon'], ['camp', 'Bandit camp'], ['ruin', 'Ruins'], ['greattree', 'Great tree'], ['cavemouth', 'Cave mouth'], ['hotspring', 'Hot spring'], ['oasis', 'Oasis'], ['moonshrine', 'Moon shrine'], ['jungletemple', 'Jungle temple'], ['stilts', 'Stilt post'], ['observatory', 'Observatory'], ['fairyring', 'Fairy ring'], ['crystalspire', 'Crystal spire'], ['caravan', 'Caravan'], ['treehouse', 'Tree house'], ['wreck', 'Shipwreck'], ['giantbones', 'Giant bones']];
@@ -51,6 +51,7 @@ export function openCatalog(H: CatalogHost) {
     const c = H.cheats, spots = H.places(), box = (t: string, ...k: Kid[]) => h('section', 'cheat', h('h3', '', t), ...k), quick = (t: string, v: number) => button('btn', t, () => { H.cheat('time', v); draw(); });
     return h('div', 'worldpage scroll',
       box('Boss lairs', ...LAIRS.map(([kind, place, boss]) => h('div', 'row quicks', button('btn', place, () => H.warp(kind, false), kind), button('btn gold', `Wake the ${boss}`, () => H.warp(kind, true), 'skull')))),
+      ...(g.world.grave ? [box('The Unburied', h('div', 'row quicks', button('btn', 'Go and look', () => H.warp('grave', false), 'map_grave'), button('btn gold', 'Wake all of them', () => H.warp('grave', true), 'skull')))] : []),
       box('Special places', h('div', 'spots', ...SIGHTS.map(([kind, name]) => button('btn', name, () => H.warp(kind, false), kind)))),
       box('Time of day', range('Time of day', 0, 0.99, 0.01, c.time, clock, v => H.cheat('time', v)), h('div', 'row quicks', quick('Dawn', 0.26), quick('Noon', 0.5), quick('Dusk', 0.74), quick('Midnight', 0)), check('Freeze the clock', c.freeze, v => H.cheat('freeze', v), 'lock')),
       box('Season', h('div', 'row quicks', ...([['By the calendar', ''], ...SEASONS.map(s => [s.name, s.id])] as [string, string][]).map(([t, v]) => { const b = button('btn', t, () => { H.cheat('season', v); draw(); }, SEASONS.find(s => s.id === v)?.icon); b.setAttribute('aria-pressed', String((c.season ?? '') === v)); return b; }))),

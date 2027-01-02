@@ -176,7 +176,7 @@ export function buildProp(b: Builder, type: PropType, v: number): boolean {
 }
 
 /** How many looks a prop has; which one is used depends on where it stands. */
-export const looks = (t: PropType) => (t === 'flower' || t === 'tuft' || t === 'banner' || t === 'flowerpot' || t === 'awning' ? 4 : t === 'rug' || t === 'planter' || t === 'gianthood' || t === 'canopy' || t === 'parasol' || t === 'coral' || t === 'orchid' ? 3 : 2);
+export const looks = (t: PropType) => (t === 'gravestone' ? 6 : t === 'bonewood' ? 3 : t === 'flower' || t === 'tuft' || t === 'banner' || t === 'flowerpot' || t === 'awning' ? 4 : t === 'rug' || t === 'planter' || t === 'gianthood' || t === 'canopy' || t === 'parasol' || t === 'coral' || t === 'orchid' ? 3 : 2);
 
 /** A string of lanterns between the tops of two posts, in world units from the first. */
 export function buildString(b: Builder, x: number, y: number, z: number, dx: number, dy: number, dz: number) {

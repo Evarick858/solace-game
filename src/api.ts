@@ -14,7 +14,7 @@ export type CoreId = 'ember' | 'frost' | 'storm' | 'soul';
 export const CORE_COLOR: Record<CoreId, string> = { ember: '#ff8a3c', frost: '#8fe3ff', storm: '#ffe95c', soul: '#c08bff' };
 /** Item ids. Gear is `${WeaponClass}_${tierKey}` (sword_copper, pick_diamond...) plus two legends (shadowbane, widow_cutlass) and four Extreme weapons (heatstrike, skyreach, ashura, dawnpiercer). */
 export type MaterialId = 'wood' | 'stone' | 'puffwheat' | 'soil' | 'sand' | 'snow' | 'coal' | 'copper' | 'iron' | 'obsidian' | 'diamond' | 'gel' | 'bone' | 'fiber' | 'wool' | 'shadow_dust' | 'light_shard' | 'dragon_scale' | 'coin'
-  /* 4.0, from animals */ | 'hide' | 'feather' | 'horn' | 'shell' | 'moonfluff' | 'stardust' /* from monsters */ | 'dragon_heart' | 'drowned_pearl' | 'warden_link' | 'first_light' /* what the four lords leave, for the Extreme weapons */ | 'silk' | 'stinger' | 'frost_heart' | 'stone_heart' | 'wing' /* from plants and rocks */ | 'resin' | 'crystal_shard' | 'bamboo' | 'spore';
+  /* 4.0, from animals */ | 'hide' | 'feather' | 'horn' | 'shell' | 'moonfluff' | 'stardust' /* from monsters */ | 'dragon_heart' | 'drowned_pearl' | 'warden_link' | 'yesterlight' /* 6.0, from Yesterday */ | 'first_light' /* what the four lords leave, for the Extreme weapons */ | 'silk' | 'stinger' | 'frost_heart' | 'stone_heart' | 'wing' /* from plants and rocks */ | 'resin' | 'crystal_shard' | 'bamboo' | 'spore';
 export type FoodId = 'berries' | 'apple' | 'mushroom' | 'cooked_mushroom' | 'berry_pie' | 'moon_stew' | 'lumi_tea' | 'sunroot' | 'emberpepper' | 'moonmelon' | 'flatbread' | 'ember_curry' | 'sun_salad' | 'moon_tart'
   /* 4.0, raw */ | 'meat' | 'poultry' | 'egg' | 'milk' | 'honey' | 'truffle' | 'coconut' | 'mango' | 'starfruit' | 'frostberry' | 'pumpkin' | 'glowcap'
   /* cooked */ | 'steak' | 'roast_poultry' | 'omelette' | 'hunter_stew' | 'cheese' | 'honey_cake' | 'fruit_bowl' | 'gel_jelly' | 'truffle_roast' | 'glow_soup' | 'pumpkin_pie' | 'frost_sorbet' | 'crab_claws'
@@ -26,8 +26,8 @@ export type BlockItemId = 'plank' | 'stone_brick' | 'thatch' | 'glass' | 'lanter
   | 'turf' | 'forest_turf' | 'petal_turf' | 'rock_block' | 'basalt' | 'dark_brick' | 'mossy_brick' | 'gold_block' | 'log' | 'leaves' | 'wool_block' | 'path' | 'farmland' | 'lava' | 'coal_ore' | 'copper_ore' | 'iron_ore' | 'obsidian_ore' | 'diamond_ore'
   | 'seed_puffwheat' | 'seed_sunroot' | 'seed_emberpepper' | 'seed_moonmelon'
   | 'seed_pumpkin' | 'seed_frostberry' | 'seed_frostkale' | 'gate' | 'nestbox' | 'stove' | 'larder'
-  | 'lush_turf' | 'mud' | 'gold_turf' | 'myco_turf' | 'prism_rock' | 'ash_sand' | 'ice' | 'bamboo_wall' | 'crystal_block' | 'shroom_block' | 'shroom_stem' | 'palm_log'
-  | 'rail' | 'pulley' | 'sealamp'
+  | 'grave_turf' | 'grave_soil' | 'lush_turf' | 'mud' | 'gold_turf' | 'myco_turf' | 'prism_rock' | 'ash_sand' | 'ice' | 'bamboo_wall' | 'crystal_block' | 'shroom_block' | 'shroom_stem' | 'palm_log'
+  | 'rail' | 'pulley' | 'sealamp' | 'lone_door' | 'evelamp'
   | 'well' | 'fountain' | 'handcart' | 'woodpile' | 'laundry' | 'rosearch' | 'scarecrow' | 'birdhouse' | 'letterbox' | 'picnic' | 'topiary' | 'flowerbox'
   | 'elder_wood' | 'rope_bridge' | 'ladder' | 'rope_ladder' | 'sapling' | 'elder_seed'
   | 'beehive' | 'trough' | 'hide_rug' | 'crystal_lamp' | 'silk_net' | 'skull_post'
@@ -37,7 +37,7 @@ export type SetId = 'leather' | 'copper' | 'fur' | 'bone' | 'iron' | 'shell' | '
 export type SlotId = 'head' | 'chest' | 'legs' | 'feet';
 export type ArmorId = `${'helm' | 'armor' | 'legs' | 'boots'}_${SetId}`;
 export type Worn = Record<SlotId, ArmorId | null>;
-export type ItemId = MaterialId | FoodId | BlockItemId | ArmorId | `core_${CoreId}` | `${WeaponClass}_${'stone' | 'copper' | 'iron' | 'obsidian' | 'diamond'}` | 'shadowbane' | 'widow_cutlass' | 'heatstrike' | 'skyreach' | 'ashura' | 'dawnpiercer' | 'glider' | 'arrow' | 'rod' | 'whistle' | 'watering_can' | 'raft' | 'sailboat' | 'houseboat' | 'lightcart' | 'wagon_seat' | 'wagon_chest' | 'wagon_pen' | 'bottle_map' | FishId | 'grilled_fish' | 'star_soup';
+export type ItemId = MaterialId | FoodId | BlockItemId | ArmorId | `core_${CoreId}` | `${WeaponClass}_${'stone' | 'copper' | 'iron' | 'obsidian' | 'diamond'}` | 'shadowbane' | 'widow_cutlass' | 'heatstrike' | 'skyreach' | 'ashura' | 'dawnpiercer' | 'glider' | 'arrow' | 'rod' | 'whistle' | 'watering_can' | 'raft' | 'sailboat' | 'houseboat' | 'lightcart' | 'wagon_seat' | 'wagon_chest' | 'wagon_pen' | 'bottle_map' | 'map_keep' | 'map_galleon' | 'map_nest' | 'map_far' | 'map_door' | 'map_grave' | 'map_scrap' | 'dream_candle' | FishId | 'grilled_fish' | 'star_soup';
 export interface ItemDef { id: ItemId; name: string; desc: string; kind: 'material' | 'food' | 'block' | 'armor' | 'core' | 'weapon' | 'gear'; stack: number; tier?: Tier; weapon?: WeaponClass; dmg?: number; heal?: number; def?: number; block?: number; prop?: string; core?: CoreId }
 export interface Stack { id: ItemId; n: number; core?: CoreId | null }
 export type Station = 'hand' | 'table' | 'forge' | 'campfire';
@@ -46,7 +46,7 @@ export interface Inventory { slots: (Stack | null)[]; sel: number; worn: Worn; /
 
 /* ---------- places ---------- */
 export type StructureKind = 'beacon' | 'village' | 'camp' | 'ruin' | 'keep' | 'nest' | 'galleon' | 'greattree' | 'cavemouth'
-  /* 4.0 */ | 'hotspring' | 'oasis' | 'moonshrine' | 'jungletemple' | 'stilts' | 'observatory' | 'fairyring' | 'crystalspire' | 'caravan' | 'treehouse' | 'wreck' | 'giantbones' /* 5.0 */ | 'kingdom' | 'abyss';
+  /* 4.0 */ | 'hotspring' | 'oasis' | 'moonshrine' | 'jungletemple' | 'stilts' | 'observatory' | 'fairyring' | 'crystalspire' | 'caravan' | 'treehouse' | 'wreck' | 'giantbones' /* 5.0 */ | 'kingdom' | 'abyss' /* 6.0, only in Yesterday */ | 'evening' | 'evebeacon' | 'threshold';
 /** x,y,z = the centre at floor level; r = radius of the footprint. */
 export interface Structure { id: string; kind: StructureKind; name: string; x: number; y: number; z: number; r: number; biome: Biome; tier: number; spots: { type: string; x: number; y: number; z: number }[] }
 /** Props the hero can use. */
@@ -54,7 +54,8 @@ export type UsePropType = 'beacon' | 'chest' | 'table' | 'forge' | 'campfire' | 
 
 /* ---------- fighting ---------- */
 export interface Hit { x: number; y: number; z: number; dirX: number; dirZ: number; reach: number; /** cos of half angle: 1 = needle, 0 = half circle, -1 = all round */ arc: number; dmg: number; kb: number; core?: CoreId | null; stun?: number }
-export type EnemyId = 'slime' | 'shade' | 'skeleton' | 'spider' | 'bandit' | 'golem' | 'wisp' | 'orc' | 'scorpion' | 'frostling' | 'bat' | 'mimic' | 'husk' | 'seer' | 'bellback';
+export type EnemyId = 'slime' | 'shade' | 'skeleton' | 'spider' | 'bandit' | 'golem' | 'wisp' | 'orc' | 'scorpion' | 'frostling' | 'bat' | 'mimic' | 'husk' | 'seer' | 'bellback'
+  /* 6.2 */ | 'undead' | 'undead_knight' | 'undead_giant';
 export type BossId = 'warden' | 'widow' | 'dragon' | 'dark';
 
 /* ---------- sound ---------- */
@@ -76,7 +77,9 @@ export type Brush = 'single' | 'paint' | 'line' | 'box' | 'pick';
 export interface BuildState { creative: boolean; brush: Brush; flying: boolean; canUndo: boolean; canRedo: boolean; /** hint under the cursor: "Out of reach", "12 blocks"... */ note: string }
 
 /* ---------- save ---------- */
+export interface Chart { k: 'keep' | 'galleon' | 'nest' | 'far' | 'door' | 'grave'; x: number; z: number; r: number; id: string; name: string; note: string; icon: string }
 export interface SaveState {
+  /** 6.0: maps bought from the map seller and not walked out yet: what, middle and radius of the circle on the map, and the place itself */ charts?: Chart[];
   /** 5.5 */ ship?: import('./ship').ShipSave; trains?: import('./rails').Train[]; /** the X of the map being followed */ treasure?: { x: number; z: number };
   /** 5.4 */ boats?: { k: 'raft' | 'sailboat'; x: number; z: number; yaw: number }[]; /** when each sapling was planted */ sprouts?: Record<string, number>;
   /** 5.3: bodies that still hold what was carried */ graves?: { k: string; x: number; y: number; z: number; left: number; worn: Worn }[];
@@ -122,7 +125,7 @@ export type GameEvent = { k: 'hunt'; id: string } | { k: 'tame'; id: string } | 
 export interface UIApi {
   /** true while a window, dialogue or the title is open: the game pauses and ignores input */ open: boolean;
   update(dt: number): void; refresh(): void; closeAll(): void;
-  bag(): void; craft(at: Station): void; map(): void; chest(id: string, title?: string): void; bodies: () => { x: number; z: number }[]; boats: () => { x: number; z: number; icon?: string }[]; trade(who: string, offers: Offer[]): void; socket(): void; pauseMenu(): void;
+  bag(): void; craft(at: Station): void; map(): void; chest(id: string, title?: string): void; bodies: () => { x: number; z: number }[]; boats: () => { x: number; z: number; icon?: string }[]; /** 6.0: places with a mark on the rim of the little map, however far */ ways: () => { x: number; z: number; icon: string }[]; trade(who: string, offers: Offer[]): void; socket(): void; pauseMenu(): void;
   talk(lines: Line[]): Promise<number>; /** index of the last choice */
   toast(text: string, icon?: ItemId): void; banner(title: string, sub?: string): void; say(text: string, secs?: number): void; quest(title: string | null, text?: string, target?: { x: number; z: number } | null, tips?: { text: string; ok: boolean }[], quiet?: boolean): void;
   bossBar(name: string | null, frac?: number): void;
@@ -138,7 +141,7 @@ export interface UIApi {
   /** hides the whole HUD and shows only a shutter and a close button */ photo(on: boolean): void;
   fade(to: 0 | 1, secs: number, color?: string): Promise<void>; /** the film before a new story */ prologue(lumi: THREE.Vector3, yaw: number): Promise<void>; cards(lines: string[]): Promise<void>; /** cinematic text on black */
 }
-export interface EnemiesApi { update(dt: number): void; /** returns how many were hit */ strike(h: Hit): number; spawn(id: EnemyId, x: number, z: number, y?: number): void; startBoss(id: BossId, x: number, y: number, z: number): void; boss: { id: BossId; hp: number; max: number; x: number; y: number; z: number } | null; nearest(x: number, z: number, r: number): { x: number; y: number; z: number } | null; clear(): void; count: number }
+export interface EnemiesApi { update(dt: number): void; /** returns how many were hit */ strike(h: Hit): number; spawn(id: EnemyId, x: number, z: number, y?: number): void; startBoss(id: BossId, x: number, y: number, z: number): void; boss: { id: BossId; hp: number; max: number; x: number; y: number; z: number } | null; nearest(x: number, z: number, r: number): { x: number; y: number; z: number } | null; /** like nearest, but a locked foe comes first */ aimAt(x: number, z: number, r: number): { x: number; y: number; z: number } | null; clear(): void; count: number }
 /** One long recording that a film keeps time by. */
 export interface Reel { /** may it be heard yet? browsers wait for the first touch */ readonly awake: boolean; play(from: number): void; pause(): void; /** seconds into it, or null while it does not run */ time(): number | null; stop(secs: number): void }
 export interface SoundApi { resume(): void; /** null: music is off, or there is no such recording */ reel(name: string): Promise<Reel | null>; /** no piece of music for so long */ hush(secs: number): void; sfx(n: Sfx, vol?: number, pan?: number, far?: number): void; update(dt: number, s: { night: number; dark: number; biome: Biome; danger: number; boss: boolean; underground: number; rain: number; title: boolean; dream?: boolean; siege?: boolean; /** 4.0: colours the music and brings its own sounds */ season?: SeasonId; weather?: WeatherId; gale?: number }): void; sleep(on: boolean): void; music: number; effects: number }

@@ -18,7 +18,7 @@ export class Powers {
   private add: Cloud; private halo: Cloud; private beam: { x: number; y: number; z: number; yaw: number; t: number; len: number; hit: boolean; dmg: number } | null = null; private bolts: Bolt[] = []; private ring: { x: number; y: number; z: number; t: number; tick: number; dmg: number } | null = null; private flare: { t: number; x: number; y: number; z: number; dmg: number; done: boolean } | null = null; private t = 0; private told = false; private own = false;
   constructor(private g: Game, private E: Enemies, private combat: HeroCombat, private stars: Stars) {
     this.add = new Cloud(g.scene, 'add', 260); this.halo = new Cloud(g.scene, 'halo', 60);
-    g.on(e => { if (e.k === 'hit' && !this.own) this.fill(0.022 + Math.min(0.03, e.dmg * 0.0012)); else if (e.k === 'kill') this.fill(e.elite ? 0.3 : 0.07); });
+    g.on(e => { if (e.k === 'hit' && !this.own) this.fill(0.022 + Math.min(0.03, e.dmg * 0.0012)); else if (e.k === 'kill') this.fill(e.elite ? 0.3 : e.id === 'undead' ? 0.015 : 0.07); });
   }
   get known(): PowerId[] { return (Object.keys(POWER) as PowerId[]).filter(k => k === 'flare' ? this.g.save.lit.length > 0 : this.stars.has(POWER[k].star!)); }
   get now(): PowerId | null { const k = this.known; return k.includes(this.g.save.power as PowerId) ? (this.g.save.power as PowerId) : k[0] ?? null; }
@@ -31,7 +31,7 @@ export class Powers {
     const g = this.g, p = this.now, h = g.hero; if (!p) { g.sfx('deny', 0.5); return false; } if (this.light < this.cost || this.beam || this.flare) { g.sfx('deny', 0.5); return false; }
     this.light -= this.cost; const D = this.strength(), x = h.pos.x, y = h.visY, z = h.pos.z; g.sfx('power'); g.save.flags['did:power'] = 1; g.log('power:' + p); g.log('power');
     if (p === 'flare') { this.flare = { t: 0, x, y, z, dmg: D * 2.4, done: false }; h.inv = Math.max(h.inv, 0.55); }
-    else if (p === 'lance') { const e = this.E.nearest(x, z, 11); let yaw = h.yaw; if (e) { const a = Math.atan2(e.x - x, e.z - z), d = Math.atan2(Math.sin(a - yaw), Math.cos(a - yaw)); if (Math.abs(d) < 1) yaw = a; } h.yaw = yaw; this.beam = { x, y: y + 0.8, z, yaw, t: 0, len: 13, hit: false, dmg: D * 4.2 }; }
+    else if (p === 'lance') { const e = this.E.aimAt(x, z, 11); let yaw = h.yaw; if (e) { const a = Math.atan2(e.x - x, e.z - z), d = Math.atan2(Math.sin(a - yaw), Math.cos(a - yaw)); if (Math.abs(d) < 1 || this.E.auto || this.E.focus) yaw = a; } h.yaw = yaw; this.beam = { x, y: y + 0.8, z, yaw, t: 0, len: 13, hit: false, dmg: D * 4.2 }; }
     else if (p === 'fall') { for (let i = 0; i < 10; i++) this.bolts.push({ x: 0, y: -1, z: 0, t: -0.15 - i * 0.14, dmg: D * 1.5 }); }
     else { this.ring = { x, y: h.pos.y, z, t: 0, tick: 0, dmg: D * 0.45 }; this.glows.push({ x, y: y + 1, z, r: 9, t: 6.5 }); g.heal(2); }
     return true;

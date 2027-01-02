@@ -75,6 +75,7 @@ const PAL: Record<number, [RGB, RGB]> = {
   [B.roof_teal]: two('#44665f', '#365350'), [B.roof_plum]: two('#5e4854', '#4b3a46'), [B.roof_amber]: two('#a8743f', '#8f5f36'), [B.slate]: two('#626a76', '#525a66'), [B.marble]: two('#cbc6c0', '#b6b1ad'),
   [B.paver]: two('#a89b8a', '#94887b'), [B.timber]: two('#6a4a38', '#573c30'), [B.hedge]: two('#4b9164', '#377a5c'), [B.amber_lamp]: [glow('#ffb648', 2.1), glow('#ff9a3a', 2)], [B.stained_glass]: two('#d886a8', '#c479b8'),
   // 4.0
+  [B.grave_turf]: two('#7f8d72', '#566a5f'), [B.grave_soil]: two('#665159', '#4b3b46'),
   [B.lush_turf]: two('#47b455', '#1a8262'), [B.mud]: two('#8a6a5c', '#6a5058'), [B.gold_turf]: two('#e8c47a', '#d49a5c'), [B.myco_turf]: two('#5b4aa2', '#33588e'), [B.prism_rock]: two('#b69cf0', '#7f9ae2'), [B.ash_sand]: two('#8d8290', '#6d6270'), [B.ice]: two('#c4ebf6', '#9ccbea'),
   [B.bamboo_wall]: two('#d8cc74', '#b4bc62'), [B.crystal_block]: [glow('#8050ff', 1.55), glow('#3c94ff', 1.55)], [B.shroom_block]: two('#cf5f94', '#8f55b4'), [B.shroom_stem]: two('#f3e8da', '#dccdd6'), [B.palm_log]: two('#c69a72', '#ab7f60'),
   // 4.2: the Hollow Keep, drab on purpose
@@ -83,7 +84,7 @@ const PAL: Record<number, [RGB, RGB]> = {
 const NB = 80, PA = new Float32Array(NB * 6); for (const k in PAL) PAL[k].forEach((c, i) => PA.set([c.r, c.g, c.b], +k * 6 + i * 3));
 const flatC = (h: string, k = 1) => { const c = glow(h, k); return [c.r, c.g, c.b]; };
 // earth lies in layers: every block shows two of them, and the line between wanders on from block to block
-const STRATA = ['#6d4058', '#9c5a50', '#c58a55', '#a9644f', '#7d4a56', '#d3a063', '#94554f'].map(h => flatC(h)), DUNE = ['#e3a985', '#f2cfa0', '#eabd8e', '#f6dcb4', '#dd9f80'].map(h => flatC(h));
+const STRATA = ['#6d4058', '#9c5a50', '#c58a55', '#a9644f', '#7d4a56', '#d3a063', '#94554f'].map(h => flatC(h)), TOMB = ['#3f3240', '#5b4750', '#4b3b46', '#6c5660', '#46363f', '#7a6a66', '#54424c'].map(h => flatC(h)), DUNE = ['#e3a985', '#f2cfa0', '#eabd8e', '#f6dcb4', '#dd9f80'].map(h => flatC(h));
 const PEBBLE = [flatC('#d9c6b8'), flatC('#8b7f96'), flatC('#efe2cf')], ROOT = flatC('#5a3546'), QUARTZ = flatC('#dcebf7', 1.05), PETAL = [flatC('#ffd0de'), flatC('#fff1f4'), flatC('#f49dbb')], CLOVER = flatC('#3f8f6c'), MOSS = flatC('#7fae7e'), MOSS2 = flatC('#5f9475');
 const LEAD = flatC('#4a4460'), WARM = flatC('#ffc56a', 1.5), WARM2 = flatC('#ff9f6a', 1.35), COOL = flatC('#7fd0d8', 1.05), COOL2 = flatC('#6fa4d8', 1.02), ROSE = flatC('#f08aa0', 1.15), VIOLET = flatC('#a582dc', 1.1), GILT = flatC('#ffd98a', 1.25), PEG = flatC('#6e4038'), CREAM = flatC('#fff0d2'), AMBER = flatC('#ffc45a', 2.2);
 const LAMPLIT = flatC('#ffcf6a', 1.9), CORE = flatC('#fff2b8', 2.8), BLOSSOM = flatC('#ffc4d6');
@@ -92,10 +93,10 @@ const LUSH = [flatC('#8fe06a'), flatC('#1c7a5c'), flatC('#c6ee7a')], TROPIC = [f
 /* ---------- soft edges ---------- */
 // Blocks of a kind that lean on open air have their top edge cut back: how far in, how far down. Collision stays a plain cube.
 const CLS = new Uint8Array(NB), INS = [0, 0.11, 0, 0.14, 0.1, 0.14], DRP = [0, 0.13, 0, 0.14, 0.1, 0.14];
-for (const b of [B.grass, B.forest, B.petal_grass, B.dirt, B.stone, B.sand, B.snow, B.path, B.farmland, B.wet_soil, B.basalt, B.copper, B.iron, B.coal, B.diamond, B.obsidian, B.lush_turf, B.mud, B.gold_turf, B.myco_turf, B.prism_rock, B.ash_sand, B.ice]) CLS[b] = 1;
+for (const b of [B.grass, B.forest, B.petal_grass, B.dirt, B.stone, B.sand, B.snow, B.path, B.farmland, B.wet_soil, B.basalt, B.copper, B.iron, B.coal, B.diamond, B.obsidian, B.lush_turf, B.mud, B.gold_turf, B.myco_turf, B.prism_rock, B.ash_sand, B.ice, B.grave_turf, B.grave_soil]) CLS[b] = 1;
 CLS[B.leaves] = 3; CLS[B.hedge] = 4; CLS[B.amber_lamp] = 5; CLS[B.shroom_block] = 3; CLS[B.crystal_block] = 4;
-const CAP = new Uint8Array(NB); CAP[B.grass] = CAP[B.forest] = CAP[B.petal_grass] = CAP[B.snow] = CAP[B.lush_turf] = CAP[B.gold_turf] = CAP[B.myco_turf] = 1; // a skin of moss or snow over earth
-const TURF = new Uint8Array(NB); TURF[B.grass] = TURF[B.forest] = TURF[B.petal_grass] = TURF[B.snow] = TURF[B.sand] = TURF[B.lush_turf] = TURF[B.gold_turf] = TURF[B.myco_turf] = TURF[B.mud] = TURF[B.ash_sand] = 1;
+const CAP = new Uint8Array(NB); CAP[B.grass] = CAP[B.forest] = CAP[B.petal_grass] = CAP[B.snow] = CAP[B.lush_turf] = CAP[B.gold_turf] = CAP[B.myco_turf] = CAP[B.grave_turf] = 1; // a skin of moss or snow over earth
+const TURF = new Uint8Array(NB); TURF[B.grass] = TURF[B.forest] = TURF[B.petal_grass] = TURF[B.snow] = TURF[B.sand] = TURF[B.lush_turf] = TURF[B.gold_turf] = TURF[B.myco_turf] = TURF[B.mud] = TURF[B.ash_sand] = TURF[B.grave_turf] = 1;
 
 const FACES = [
   { n: [1, 0, 0], u: [0, 0, -1], v: [0, 1, 0], o: [1, 0, 1] }, { n: [-1, 0, 0], u: [0, 0, 1], v: [0, 1, 0], o: [0, 0, 0] },
@@ -237,6 +238,11 @@ case B.roof_red: case B.roof_blue: case B.roof_teal: case B.roof_plum: case B.ro
     case B.marble: patch(0, 0.3 + r * 0.2, 0.4, 0.5, 0.42, 0.55, 0, 0.36 + r * 0.2, 0.84); patch(0.4, 0.5, 1, 0.34 + r * 0.3, 1, 0.38 + r * 0.3, 0.42, 0.55, 0.86); return;
     case B.paver: { cr *= 0.74; cg *= 0.74; cb *= 0.74; const n = (x & 1) ^ (z & 1); rowOfScales(0, 0.8, n === 1, 1, 1.3, 1.42); rowOfScales(0.5, 0.8, n === 0, 1, 1.3, 1.42); return; }
     /* ----- 4.0: the new lands ----- */
+    case B.grave_turf: if (side !== 1) return; // trodden flat by people who were not in a hurry
+      if (r < 0.34) for (let k = 0; k < 2; k++) { const a = 0.08 + roll() * 0.55, e = 0.14 + k * 0.4 + roll() * 0.16; patch(a, e, a + 0.08, e - 0.03, a + 0.34, e + 0.07, a + 0.26, e + 0.1, k ? 1.14 : 0.86); }
+      else if (r < 0.42) { const a = 0.24 + roll() * 0.3, e = 0.24 + roll() * 0.3; patch(a, e, a + 0.3, e - 0.04, a + 0.36, e + 0.26, a + 0.06, e + 0.32, 0.72); } else if (r < 0.455) { const a = 0.2 + roll() * 0.5, e = 0.2 + roll() * 0.5; bar(a, e, a + 0.2, e + 0.07, GILLS); bar(a - 0.03, e - 0.03, a + 0.04, e + 0.1, GILLS); bar(a + 0.16, e - 0.03, a + 0.23, e + 0.1, GILLS); } return;
+    case B.grave_soil: if (side !== 1) return; // turned over, and not by a spade
+      if (r < 0.5) { const a = 0.1 + roll() * 0.4, e = 0.14 + roll() * 0.4; patch(a, e, a + 0.3, e - 0.05, a + 0.36, e + 0.18, a + 0.05, e + 0.24, 1.2); patch(a + 0.3, e + 0.3, a + 0.52, e + 0.26, a + 0.5, e + 0.42, a + 0.26, e + 0.44, 0.78); } else if (r < 0.6) for (let k = 0; k < 3; k++) { const a = 0.25 + k * 0.16; patch(a, 0.2, a + 0.05, 0.2, a + 0.12, 0.74, a + 0.07, 0.74, 0.66); } return;
     case B.lush_turf: if (side !== 1) return; // broad leaves pressed flat, two by two
       if (r < 0.42) { const a = 0.3 + roll() * 0.4, e = 0.3 + roll() * 0.4, k = LUSH[r < 0.12 ? 0 : r < 0.38 ? 1 : 2]; patch(a, e, a + 0.12, e + 0.03, a + 0.26, e + 0.26, a + 0.05, e + 0.2, k); patch(a, e, a - 0.05, e + 0.2, a - 0.26, e + 0.26, a - 0.12, e + 0.03, k); if (r < 0.1) patch(a - 0.02, e - 0.22, a + 0.1, e - 0.14, a + 0.02, e, a - 0.1, e - 0.08, LUSH[1]); }
       else if (r < 0.52) { const a = 0.3 + roll() * 0.4, k = TROPIC[(r * 97) % 3 | 0]; bar(a, 0.44, a + 0.12, 0.56, k); bar(a + 0.04, 0.36, a + 0.08, 0.64, k); } return;
@@ -313,9 +319,9 @@ export function meshChunk(w: World, c: Chunk): THREE.BufferGeometry {
       if (f === 2) continue; const F = FS[f]; if (VOL[at + F.dn]) continue; s.room(260, 400); shine(at, id, F, f, i, j, ao, tn);
       const top = f === 3 ? y + F.o[1] : (f === 0 ? oE : f === 1 ? oW : f === 4 ? oS : oN) ? yL : y1; for (let k = 0; k < 4; k++) { const a = k === 1 || k === 2 ? 1 : 0, e = k >= 2 ? 1 : 0; Q[k * 3] = x + F.o[0] + F.u[0] * a + F.v[0] * e; Q[k * 3 + 1] = f === 3 ? top : e ? top : y; Q[k * 3 + 2] = z + F.o[2] + F.u[2] * a + F.v[2] * e; }
       qx = F.n[0]; qy = F.n[1]; qz = F.n[2]; light = (ao[0] + ao[1] + ao[2] + ao[3]) / 4; dice = Math.imul(x, 73856093) ^ Math.imul(z, 19349663) ^ Math.imul(y * 8 + f, 83492791);
-      const earth = f !== 3 && (skin || id === B.dirt || id === B.farmland || id === B.wet_soil || id === B.path || id === B.sand || id === B.mud);
+      const earth = f !== 3 && (skin || id === B.dirt || id === B.farmland || id === B.wet_soil || id === B.path || id === B.sand || id === B.mud || id === B.grave_soil);
       if (earth && !(skin && rock && up)) { // two layers of earth; under turf the upper one is the moss itself, rolling over the edge in one smooth line
-        const L = id === B.sand ? DUNE : STRATA, n = L.length, band = (k: number) => L[(((y * 2 + k) % n) + n) % n], wave = (t: number) => { const q = t * 5.3 + y * 0.31, m = q - Math.floor(q); return Math.abs(m - 0.5) * 2; };
+        const L = id === B.sand ? DUNE : id === B.grave_turf || id === B.grave_soil ? TOMB : STRATA, n = L.length, band = (k: number) => L[(((y * 2 + k) % n) + n) % n], wave = (t: number) => { const q = t * 5.3 + y * 0.31, m = q - Math.floor(q); return Math.abs(m - 0.5) * 2; };
         const cap = skin && up, e0 = cap ? 0.8 - wave(tn[0]) * 0.3 : 0.28 + wave(tn[0]) * 0.44, e1 = cap ? 0.8 - wave(tn[1]) * 0.3 : 0.28 + wave(tn[1]) * 0.44, lo = band(0), hi = band(1);
         const put = (a: number, e: number, q: number[], m: number) => s.dot(bend(0, a, e), bend(1, a, e), bend(2, a, e), qx, qy, qz, q[0] * m, q[1] * m, q[2] * m);
         s.quad(put(0, 0, lo, ao[0]), put(1, 0, lo, ao[1]), put(1, e1, lo, ao[1]), put(0, e0, lo, ao[0])); let tC = hi; if (cap) { const p = id * 6, t = tn[0]; tC = [0, 1, 2].map(q => (PA[p + q] + (PA[p + 3 + q] - PA[p + q]) * t) * 0.84); }
@@ -490,7 +496,7 @@ export function meshProps(props: Prop[]): THREE.BufferGeometry {
 
 /* ---------- the distance ---------- */
 /** two shades of a block, six numbers from k * 6 */ export const SHADES = PA;
-/** the average colour of cut earth, sand and rock */ export const CUT: Record<number, number[]> = { [B.dirt]: flatC('#96584f'), [B.sand]: flatC('#eabf93') };
+/** the average colour of cut earth, sand and rock */ export const CUT: Record<number, number[]> = { [B.dirt]: flatC('#96584f'), [B.sand]: flatC('#eabf93'), [B.grave_soil]: flatC('#54424c') };
 /** does a wall of this block show the earth under its skin? */ export const skinned = (id: number) => CAP[id] === 1;
 export interface Far { h: number; boxes: [number, number, number, number, number, number, number, number, number, number][] }
 const FARS = new Map<string, Far | null>();

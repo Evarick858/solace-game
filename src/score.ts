@@ -82,7 +82,7 @@ export class Music {
     if (!this.fighting && this.hot > (t - this.won < 15 ? 1 : 2.5)) this.fighting = true; else if (this.fighting && this.cool > 4) { this.fighting = false; this.hot = 0; this.won = t; } // a slime in passing is no battle; one wolf running off and coming back is one fight
     if (!f.lord) this.lordDown = false; if (s.title) { this.fighting = false; return 'title'; }
     if (f.lord && !this.lordDown) return (LORD[f.lord] ?? 'warden') + Math.min(3, Math.max(1, f.act)); if (s.siege) return 'siege'; if (this.fighting && !f.lord) return 'fight'; if (s.dream) return 'dream'; if (this.under) return 'cave'; if (this.dark) return 'dark';
-    return this.night && !this.odd ? 'night' : s.biome; // at night every second piece is the land's own
+    return this.night && !this.odd ? 'night' : s.biome === 'grave' ? 'ash' : s.biome; // at night every second piece is the land's own
   }
 
   update(dt: number, s: SoundState, f: FightState) {

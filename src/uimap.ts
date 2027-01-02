@@ -1,13 +1,13 @@
 // The painted world for the minimap and the full map. Terrain is drawn once per chunk into region bitmaps, one pixel per block.
 import type { CaveSight } from './cavesight';
-import { CS, SEA, inAbyss } from './world';
+import { CS, SEA, inAbyss, inEve } from './world';
 import { iconBitmap } from './icons';
 import type { Game, Structure } from './api';
 
 const RC = 8, RB = RC * CS; // chunks and blocks per region bitmap
 interface Region { x: CanvasRenderingContext2D; done: Uint8Array }
 const hex = (s: string) => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
-const LAND = { meadow: hex('#7db274'), forest: hex('#46906f'), desert: hex('#ecd08e'), snow: hex('#e6eef8'), blossom: hex('#eab6cc'), jungle: hex('#2fa052'), marsh: hex('#806a5a'), savanna: hex('#dda94e'), glowwood: hex('#5a4fa8'), crystal: hex('#b39cec'), ash: hex('#70626e') }, SAND = hex('#e3c88a'), WATER = hex('#3f8fb0'), DEEP = hex('#2a5f8c'), ROCK = hex('#8696b8');
+const LAND = { meadow: hex('#7db274'), forest: hex('#46906f'), desert: hex('#ecd08e'), snow: hex('#e6eef8'), blossom: hex('#eab6cc'), jungle: hex('#2fa052'), marsh: hex('#806a5a'), savanna: hex('#dda94e'), glowwood: hex('#5a4fa8'), crystal: hex('#b39cec'), ash: hex('#70626e'), grave: hex('#5f6f66') }, SAND = hex('#e3c88a'), WATER = hex('#3f8fb0'), DEEP = hex('#2a5f8c'), ROCK = hex('#8696b8');
 type Pt = { x: number; z: number };
 
 /* The twelve places of 4.0, drawn from small rectangles: colour, then x y width height in base 16. */
@@ -53,7 +53,7 @@ export class WorldMap {
 
   /** Call every frame: marks the land around the hero and notices places. */
   follow(dt: number) {
-    if (this.g.dreaming || inAbyss(this.g.hero.pos.x, this.g.hero.pos.z)) return;
+    if (this.g.dreaming || inAbyss(this.g.hero.pos.x, this.g.hero.pos.z) || inEve(this.g.hero.pos.x, this.g.hero.pos.z)) return;
     const p = this.g.hero.pos, cx = Math.floor(p.x / CS), cz = Math.floor(p.z / CS), k = cx + ',' + cz, f = this.g.save.flags;
     if (k !== this.cell) { this.cell = k; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (i * i + j * j < 7) { const [q, b] = this.bit(cx + i, cz + j); if (!((f[q] ?? 0) & b)) f[q] = (f[q] ?? 0) | b; } }
     if ((this.look -= dt) <= 0) { this.look = 0.7; this.gather(this.g.world.structures?.(p.x, p.z, 70) ?? []); }
@@ -116,7 +116,7 @@ export class WorldMap {
     const e0 = g.enemies?.nearest?.(p.x, p.z, 30), e = e0 && cave && cave.at(e0.x, e0.z) < 0.45 ? null : e0, bs = g.enemies?.boss; if (e) { const [a, b, out] = at(e.x, e.z); if (!out) this.dot(x, a, b, '#ef6f5e'); } if (bs) { const [a, b] = at(bs.x, bs.z, true); this.mark(x, 'skull', a, b); }
     if (cave && cave.on > 0.5 && cave.exit) { const [a, b] = at(cave.exit.x, cave.exit.z, true); this.mark(x, 'cavemouth', a, b); }
     for (const q of g.ui.boats()) { const [a, b, out] = at(q.x, q.z); if (!out) this.mark(x, q.icon ?? 'sailboat', a, b); }
-    for (const q of g.ui.bodies()) { const [a, b] = at(q.x, q.z, true); this.mark(x, 'skull', a, b); }
+    for (const q of g.ui.bodies()) { const [a, b] = at(q.x, q.z, true); this.mark(x, 'skull', a, b); } for (const q of g.ui.ways()) { const [a, b] = at(q.x, q.z, true); this.mark(x, q.icon, a, b); } if (inEve(p.x, p.z)) target = ping = null;
     if (target) { const [a, b] = at(target.x, target.z, true); this.mark(x, 'quest', a, b); } if (ping) { const [a, b] = at(ping.x, ping.z, true); this.mark(x, ping.icon ?? 'star', a, b); } this.arrow(x, R, R, yaw, 1);
   }
   private dot(x: CanvasRenderingContext2D, a: number, b: number, c: string) { x.fillStyle = '#0b1216'; x.fillRect(Math.round(a) - 3, Math.round(b) - 3, 7, 7); x.fillStyle = c; x.fillRect(Math.round(a) - 2, Math.round(b) - 2, 5, 5); }
@@ -139,7 +139,8 @@ export class WorldMap {
   }
   closeBig() { this.big = null; }
   resize() { const m = this.big; if (!m) return; m.cv.width = Math.max(1, m.cv.clientWidth); m.cv.height = Math.max(1, m.cv.clientHeight); m.dirty = true; }
-  zoom(d: number) { const m = this.big; if (!m) return; m.k = Math.max(1, Math.min(5, m.k + d)); m.dirty = true; }
+  zoom(d: number) { const m = this.big; if (!m) return; m.k = d < 0 && m.k <= 1 ? 0.5 : Math.min(5, Math.floor(m.k) + d); m.dirty = true; }
+  /** the widest look, for a circle from a bought map */ wide() { const m = this.big; if (m) { m.k = 0.5; m.dirty = true; } }
   /** in screen pixels */
   pan(dx: number, dy: number) { const m = this.big; if (!m) return; const c = Math.cos(m.yaw), s = Math.sin(m.yaw); m.x += (dx * c + dy * s) / m.k; m.z += (-dx * s + dy * c) / m.k; m.dirty = true; }
   center(s: Pt | null) { const m = this.big; if (!m) return; m.x = s ? s.x : this.g.hero.pos.x; m.z = s ? s.z : this.g.hero.pos.z; m.dirty = true; }
@@ -152,6 +153,8 @@ export class WorldMap {
     for (const n of this.g.npcs?.list?.() ?? []) if (this.seen(Math.floor(n.x / CS), Math.floor(n.z / CS))) { const [a, b] = this.screen(n.x, n.z); this.dot(x, a, b, '#8fbf6a'); }
     for (const q of this.g.ui.boats()) { const [a, b] = this.screen(q.x, q.z); this.mark(x, q.icon ?? 'sailboat', a, b, 2); }
     for (const q of this.g.ui.bodies()) { const [a, b] = this.screen(q.x, q.z); this.mark(x, 'skull', a, b, 2); }
+    // maps bought from Tally: a circle in red ink, or a mark; off the edge they wait at the rim
+    for (const q of this.g.save.charts ?? []) { const [a, b] = this.screen(q.x, q.z), r = q.r * k; if (r) { x.save(); x.beginPath(); x.arc(a, b, r, 0, 7); x.fillStyle = '#c2402e1c'; x.fill(); x.setLineDash([9, 6]); x.lineWidth = 3; x.strokeStyle = '#b5352a'; x.stroke(); x.restore(); } const o = a + r < 20 || b + r < 20 || a - r > W - 20 || b - r > H - 20; this.mark(x, q.icon, o || !r ? Math.max(18, Math.min(W - 18, a)) : a, o || !r ? Math.max(18, Math.min(H - 18, b)) : Math.max(18, b - r), 2); }
     if (target) { const [a, b] = this.screen(target.x, target.z), q = 18; this.mark(x, 'quest', Math.max(q, Math.min(W - q, a)), Math.max(q, Math.min(H - q, b)) - (a === Math.max(q, Math.min(W - q, a)) ? 14 : 0), 2); }
     const [a, b] = this.screen(this.g.hero.pos.x, this.g.hero.pos.z); this.arrow(x, a, b, m.yaw, 2);
   }

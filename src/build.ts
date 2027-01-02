@@ -4,15 +4,15 @@ import type { Brush, Game, ItemId } from './api';
 import { ITEMS } from './items';
 import { uniforms } from './pixel';
 import * as W from './world';
-import { B, H, Prop, SEA, SOLID_PROP } from './world';
+import { B, H, Prop, SEA, SOLID_PROP, inEve } from './world';
 
 export interface Target { x: number; y: number; z: number; /** outward normal of the face that was hit */ nx: number; ny: number; nz: number; p: Prop | null; /** only the water surface */ wet?: boolean }
 export interface Hooks { /** a rail was put down: join it up */ rail?(x: number, y: number, z: number): void; /** a tool bit into a block: show it */ work?(x: number, y: number, z: number, m: 'wood' | 'rock' | 'soft', broke: boolean, cols?: readonly string[]): void; /** what the hero would touch without a cursor */ front(): { kind: 'prop'; p: Prop } | { kind: 'dig' | 'put'; x: number; y: number; z: number } | null; blocked(x: number, y: number, z: number): boolean; hitProp(p: Prop): void; refuse(x: number, y: number, z: number): string | null; /** places that will not be changed: may neither be dug nor built on */ ward(x: number, y: number, z: number): string | null; plant(id: ItemId, x: number, y: number, z: number): void; changed(): void }
 type Cell = [number, number, number]; interface Step { cells: [number, number, number, number, number][]; props: { add: boolean; type: string; x: number; y: number; z: number; rot: number }[] }
 
-const TALL: Record<string, number> = { oak: 3, autumn: 3, pine: 3, snowpine: 3, birch: 3, blossom: 3, willow: 3, deadtree: 2, cactus: 2, boulder: 1, beacon: 3, lanterntree: 3, lamppost: 2, stringpost: 2, statue: 2, banner: 2, windchime: 2, palm: 3, mangotree: 3, bamboo: 3, banyan: 3, thorntree: 3, bottletree: 3, mangrove: 3, candletree: 3, podtree: 3, moontree: 3, crystaltree: 3, glasswillow: 3, chartree: 3, honeytree: 3, gianthood: 3, junglegiant: 5, tallcap: 2, antspire: 2, skull_post: 2, silk_net: 2 };
+const TALL: Record<string, number> = { oak: 3, autumn: 3, pine: 3, snowpine: 3, birch: 3, blossom: 3, willow: 3, deadtree: 2, cactus: 2, boulder: 1, beacon: 3, lanterntree: 3, lamppost: 2, stringpost: 2, statue: 2, banner: 2, windchime: 2, palm: 3, mangotree: 3, bamboo: 3, bonewood: 3, crypt: 3, gravelamp: 2, banyan: 3, thorntree: 3, bottletree: 3, mangrove: 3, candletree: 3, podtree: 3, moontree: 3, crystaltree: 3, glasswillow: 3, chartree: 3, honeytree: 3, gianthood: 3, junglegiant: 5, tallcap: 2, antspire: 2, skull_post: 2, silk_net: 2 };
 const WOODY = new Set<number>([B.plank, B.log, B.leaves, B.thatch, B.hedge, B.timber, B.wool, B.elder_wood, B.rope_bridge]);
-const DUST: [Set<number>, string[]][] = [[new Set<number>([B.sand]), ['#ecd08e', '#dcb878']], [new Set<number>([B.snow, B.wool, B.glass, B.marble, B.plaster_cream, B.stained_glass]), ['#eef4fb', '#d3e2f2']], [new Set<number>([B.dirt, B.grass, B.forest, B.path, B.farmland]), ['#8a5f5a', '#744d58']], [new Set<number>([B.plank, B.log, B.thatch, B.timber, B.amber_lamp, B.elder_wood, B.rope_bridge]), ['#d9a070', '#a5674e']], [new Set<number>([B.leaves, B.hedge]), ['#5fa866', '#a6dca0']], [new Set<number>([B.petal_grass, B.plaster_rose]), ['#f4c0cc', '#e2a99a']], [new Set<number>([B.roof_red, B.roof_amber]), ['#e0705a', '#a03c44']], [new Set<number>([B.roof_blue, B.roof_teal, B.roof_plum, B.slate]), ['#6a80cc', '#45aca2', '#566083']], [new Set<number>([B.plaster_sage, B.plaster_sky]), ['#aecb9f', '#9fc4d8']]];
+const DUST: [Set<number>, string[]][] = [[new Set<number>([B.sand]), ['#ecd08e', '#dcb878']], [new Set<number>([B.snow, B.wool, B.glass, B.marble, B.plaster_cream, B.stained_glass]), ['#eef4fb', '#d3e2f2']], [new Set<number>([B.dirt, B.grass, B.forest, B.path, B.farmland, B.grave_soil, B.grave_turf]), ['#8a5f5a', '#744d58']], [new Set<number>([B.plank, B.log, B.thatch, B.timber, B.amber_lamp, B.elder_wood, B.rope_bridge]), ['#d9a070', '#a5674e']], [new Set<number>([B.leaves, B.hedge]), ['#5fa866', '#a6dca0']], [new Set<number>([B.petal_grass, B.plaster_rose]), ['#f4c0cc', '#e2a99a']], [new Set<number>([B.roof_red, B.roof_amber]), ['#e0705a', '#a03c44']], [new Set<number>([B.roof_blue, B.roof_teal, B.roof_plum, B.slate]), ['#6a80cc', '#45aca2', '#566083']], [new Set<number>([B.plaster_sage, B.plaster_sky]), ['#aecb9f', '#9fc4d8']]];
 const dust = (id: number) => DUST.find(d => d[0].has(id))?.[1] ?? ['#8c94a8', '#a3abba', '#6d7489'];
 const REACH = 5.4, FAR = 30, T = W as unknown as { BLOCK_HARD: Record<number, number>; BLOCK_DROP: Record<number, ItemId>; BLOCK_TIER: Record<number, number> };
 
@@ -60,7 +60,7 @@ export class Build {
   /** Action pressed with a tool or a block in hand. Returns false when the press belongs to fighting instead. */
   press(mouse: boolean): boolean {
     const g = this.g, m = this.tool; if (!m) return false; const e = g.enemies.nearest(g.hero.pos.x, g.hero.pos.z, 2.8); if (e && !g.creative && m === 'dig') return false;
-    this.held = true; this.mouse = mouse; this.busy = 0; this.lastCell = ''; this.plane = null; this.from = null; this.touchMoved = false; this.now = { cells: [], props: [] };
+    this.held = true; this.mouse = mouse; if (this.tool !== 'dig' || this.g.creative) this.busy = 0; /* tapping quickly does not make a tool any quicker */ this.lastCell = ''; this.plane = null; this.from = null; this.touchMoved = false; this.now = { cells: [], props: [] };
     if (!mouse) { const c = this.keep && this.t - this.keep.t < 6 ? this.keep : null, f = this.front(), hero = this.screen(g.hero.pos.x, g.hero.pos.y + 0.6, g.hero.pos.z); this.aimed = true; if (g.view.first) { this.cx = innerWidth / 2; this.cy = innerHeight / 2; this.touchMoved = true; } else if (c) { this.cx = hero[0] + c.dx; this.cy = hero[1] + c.dy; this.touchMoved = true; } else if (f) [this.cx, this.cy] = this.screen(f.x + 0.5, f.y + (f.p ? 0.5 : 1), f.z + 0.5); else [this.cx, this.cy] = this.screen(g.hero.pos.x + Math.sin(g.hero.yaw) * 1.2, g.hero.pos.y, g.hero.pos.z + Math.cos(g.hero.yaw) * 1.2); }
     this.look(); if (this.brush === 'line' || this.brush === 'box') this.from = this.cellOf(this.target); else if (mouse && (m === 'put' || this.brush === 'pick')) this.act();
     return true;
@@ -140,7 +140,7 @@ export class Build {
     const g = this.g, t = this.target!; void dt; if (this.busy > 0) return; if (this.finger) this.arm();
     if (g.creative) { this.busy = 0.13; if (t.p ? this.erase([t.p.x, t.p.y, t.p.z]) : this.erase([t.x, t.y, t.z])) { g.sfx('break', 0.5); g.hero.play('jab', 0.16); this.h.changed(); } return; }
     this.busy = 0.36 / g.stats.haste; const wood = t.p ? /tree|oak|pine|birch|autumn|blossom|willow|palm|cactus|trunk/.test(t.p.type) : WOODY.has(g.world.get(t.x, t.y, t.z)), n = ++this.blows & 1, y = t.y - Math.floor(g.hero.pos.y + 0.05); g.hero.play(wood ? (n ? 'fell1' : 'fell0') : y < 0 ? 'mineLow' : y > 1 ? 'mineHigh' : n ? 'mine1' : 'mine0', this.busy * 0.95); const q = t.p, key = [t.x, t.y, t.z].join();
-    setTimeout(() => { if (!this.held) return; this.hit = 1; if (q) this.h.hitProp(q); else if ([this.target?.x, this.target?.y, this.target?.z].join() === key) this.strike(t.x, t.y, t.z); }, this.busy * 480);
+    const own = !this.finger; setTimeout(() => { if (!this.held && (!own || g.ui.open || g.hp <= 0)) return; /* a tap is a whole blow too */ this.hit = 1; if (q) this.h.hitProp(q); else if ([this.target?.x, this.target?.y, this.target?.z].join() === key) this.strike(t.x, t.y, t.z); }, this.busy * 480);
   }
   private blows = 0; private told = -99;
   /** One blow against one block, by the rules of the tool in hand. */
@@ -152,7 +152,7 @@ export class Build {
     this.dig.n += (0.6 + tier * 0.45) * g.stats.gather * (good ? 1 : tier ? 0.2 : 0.5); this.h.work?.(x + 0.5, y + 0.7, z + 0.5, WOODY.has(id) ? 'wood' : 'rock', this.dig.n >= tough, dust(id)); if (this.dig.n < tough) return; this.dig.key = ''; w.set(x, y, z, B.air); g.sfx('break', 0.7); g.bits.burst(x + 0.5, y + 0.5, z + 0.5, dust(id), 12, 3.2); const o = T.BLOCK_DROP[id]; if (o) g.drop(x + 0.5, y + 0.5, z + 0.5, o); this.h.changed();
   }
   private erase(c: Cell): boolean {
-    const w = this.g.world, [x, y, z] = c, q = w.propAt(x, z, y); if (q && q.y === y) { if (this.h.refuse(x, y, z)) return false; w.removeProp(q); this.now?.props.push({ add: false, type: q.type, x, y, z, rot: q.rot }); this.g.bits.burst(x + 0.5, y + 0.4, z + 0.5, ['#8cc156', '#cbbf9a'], 6, 2.4); return true; }
+    const w = this.g.world, [x, y, z] = c, q = w.propAt(x, z, y); if (inEve(x, z)) return false; if (q && q.y === y) { if (this.h.refuse(x, y, z)) return false; w.removeProp(q); this.now?.props.push({ add: false, type: q.type, x, y, z, rot: q.rot }); this.g.bits.burst(x + 0.5, y + 0.4, z + 0.5, ['#8cc156', '#cbbf9a'], 6, 2.4); return true; }
     const id = w.get(x, y, z); if (!id || id === B.bedrock) return false; const up = w.propAt(x, z, y + 1); if (up && up.y === y + 1) this.now?.props.push({ add: false, type: up.type, x, y: y + 1, z, rot: up.rot }); this.now?.cells.push([x, y, z, id, 0]); w.set(x, y, z, 0); this.g.bits.burst(x + 0.5, y + 0.5, z + 0.5, dust(id), 5, 2.6); return true;
   }
 

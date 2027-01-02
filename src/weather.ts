@@ -8,7 +8,7 @@ type Odds = Partial<Record<WeatherId, number>>;
 const CALM = 7; // how often nothing at all happens, against the numbers below
 const LAND: Record<Biome, Odds> = {
   meadow: { rain: 3, storm: 1.2, fog: 1, wind: 2 }, forest: { rain: 3, storm: 1, fog: 2, wind: 1.2 }, blossom: { petals: 4, rain: 2, fog: 1, wind: 1 }, desert: { sandstorm: 3, heat: 3.5, wind: 2 }, snow: { snowfall: 6, blizzard: 2, wind: 1, fog: 1, aurora: 3 },
-  jungle: { rain: 7, storm: 2.5, fog: 4 }, marsh: { fog: 7, rain: 4, storm: 1, spores: 1.5 }, savanna: { heat: 4, storm: 2, wind: 2.5 }, glowwood: { spores: 7, fog: 2, rain: 1.5, petals: 0.5 }, crystal: { aurora: 6, wind: 4, hail: 1.5, snowfall: 1 }, ash: { ashfall: 8, wind: 1, storm: 0.8, heat: 1 },
+  jungle: { rain: 7, storm: 2.5, fog: 4 }, marsh: { fog: 7, rain: 4, storm: 1, spores: 1.5 }, savanna: { heat: 4, storm: 2, wind: 2.5 }, glowwood: { spores: 7, fog: 2, rain: 1.5, petals: 0.5 }, crystal: { aurora: 6, wind: 4, hail: 1.5, snowfall: 1 }, ash: { ashfall: 8, wind: 1, storm: 0.8, heat: 1 }, grave: { fog: 9, rain: 1.6, storm: 1, wind: 1.2 },
 };
 const YEAR: Record<SeasonId, Odds> = { // multiplies the land's own habits
   spring: { rain: 1.2, petals: 1.5, storm: 0.7, heat: 0.5, hail: 0.5 }, summer: { rain: 0.6, storm: 1.7, fog: 0.3, heat: 1.6, petals: 0.3, wind: 0.7 }, autumn: { rain: 1.2, fog: 1.8, wind: 2, petals: 0.2, heat: 0.4 }, winter: { rain: 0, storm: 0, petals: 0, heat: 0.2, snowfall: 1.6, blizzard: 1.6, sandstorm: 0.6, fog: 0.8 }, starveil: { rain: 0.4, storm: 0.3, fog: 0.4, wind: 0.6 },
